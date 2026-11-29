@@ -13,5 +13,5 @@
     "lib": ["es2023", "dom"],
     "types": ["node"]
   },
-  "files": ["lib/traffic/traffic.test.ts", "lib/traffic/route.test.ts", "lib/traffic/usage.test.ts", "lib/traffic/track.test.ts"]
+  "files": ["lib/traffic/traffic.test.ts", "lib/traffic/route.test.ts", "lib/traffic/usage.test.ts", "lib/traffic/track.test.ts", "lib/health/probe.test.ts"]
 }
