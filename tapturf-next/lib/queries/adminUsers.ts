@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { confirmedById, toPeople, type Confirmed, type ContactEmailRow, type DetailsRow, type Person, type TickRow, type VerifiedRow } from "@/lib/admin/people";
+import { confirmedById, toPeople, withGiven, type Confirmed, type ContactEmailRow, type DetailsRow, type GivenRow, type Person, type TickRow, type VerifiedRow } from "@/lib/admin/people";
 import { googleOnlyPeople } from "@/lib/admin/links";
 import { googleUnfinishedRows, signInLinkRows } from "@/lib/queries/adminLinks";
 import { ownerRead } from "@/lib/admin/db";
@@ -75,6 +75,20 @@ export const adminTickRows = cache(async (): Promise<TickRow[] | null> => {
   return s.ok ? s.data : null;
 });
 
+/**
+ * The usernames TapTurf gave that are still waiting to be kept, through
+ * admin_usernames_given() with the same owner check. They are private
+ * (private.username_assigned): this is for the admin's people list only.
+ * One read per render; null when not allowed or failing (or before
+ * 20261202_admin_usernames_given.sql), so the list says what it said before.
+ */
+export const adminGivenRows = cache(async (): Promise<GivenRow[] | null> => {
+  const s = await ownerRead("admin_usernames_given", ({ supabase, token }, signal) =>
+    readAllPages<GivenRow>((from, to) => supabase.rpc("admin_usernames_given", { p_firebase_token: token }).range(from, to).abortSignal(signal), "admin_usernames_given"),
+  );
+  return s.ok ? s.data : null;
+});
+
 /** adminVerifiedRows by account; null when that read failed. */
 export async function adminConfirmed(): Promise<Map<string, Confirmed> | null> {
   return confirmedById(await adminVerifiedRows());
@@ -94,7 +108,7 @@ export async function adminConfirmed(): Promise<Map<string, Confirmed> | null> {
 export const signupPeople = cache(async (): Promise<{ people: Person[] | null; readAt: number }> => {
   // The typed emails come separately (admin_people's columns can't grow); without them the list still loads.
   // So do the ways in added from the profile, and the Google sign-ins that made no account.
-  const [rows, contacts, verified, links, unfinished, ticks, map] = await Promise.all([
+  const [rows, contacts, verified, links, unfinished, ticks, map, given] = await Promise.all([
     ownerRead("admin_people", ({ supabase, token }, signal) =>
       readAllPages<DetailsRow>((from, to) => supabase.rpc("admin_people", { p_firebase_token: token }).range(from, to).abortSignal(signal), "admin_people"),
     ),
@@ -109,13 +123,15 @@ export const signupPeople = cache(async (): Promise<{ people: Person[] | null; r
     adminTickRows(),
     // Who used the map signed in (the Map section reads the same); without it the list doesn't say.
     adminMapUsage(),
+    // The usernames given and not kept yet; without it the list says "Not picked yet" as before.
+    adminGivenRows(),
   ]);
   if (!rows.ok) return { people: null, readAt: Date.now() };
   try {
     // A Google sign-in that never came back used to get an empty account from the auth trigger;
     // now it gets none, so it is counted here instead and the sign-ups series keeps its meaning.
     const mapUse = mapUseById(map.ok ? map.data : null);
-    const people = [...toPeople(rows.data, contacts.ok ? contacts.data : [], verified, links, ticks), ...googleOnlyPeople(unfinished)]
+    const people = [...withGiven(toPeople(rows.data, contacts.ok ? contacts.data : [], verified, links, ticks), given), ...googleOnlyPeople(unfinished)]
       .sort((a, b) => b.joinedAt - a.joinedAt || (a.id < b.id ? -1 : 1))
       .map((p) => {
         const m = p.noAccount ? undefined : mapUse.get(p.id);

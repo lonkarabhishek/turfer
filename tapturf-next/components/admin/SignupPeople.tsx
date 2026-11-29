@@ -5,6 +5,8 @@ import { ChevronDown, Search, X } from "lucide-react";
 import {
   HALF_TEXT,
   METHOD_NAMES,
+  GIVEN_DETAIL,
+  GIVEN_NOTE,
   NO_CITY,
   ago,
   cityLabel,
@@ -308,6 +310,12 @@ function Row({ p, now, open, onToggle, panelId }: { p: Person; now: number; open
               <NameWithTick name={p.name ?? "No name"} ticked={p.tick?.verified === true} />
             </span>
             {p.username && <span className="min-w-0 max-w-full truncate text-[13px] text-primary-500">@{p.username}</span>}
+            {/* A username TapTurf gave, still waiting to be kept: private, so it is muted and never a link. */}
+            {!p.username && p.given && (
+              <span title={GIVEN_DETAIL} className="min-w-0 max-w-full truncate text-[13px] text-primary-400">
+                @{p.given} <span className="text-[11px]">({GIVEN_NOTE})</span>
+              </span>
+            )}
             <MethodBadge method={p.method} />
             {p.signInUnfinished && (
               <span title="Picked a Google account but never came back to TapTurf" className="inline-block rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
@@ -593,6 +601,12 @@ function Details({ p, now, id }: { p: Person; now: number; id: string }) {
                 @{p.username}
               </a>
               <span className="text-primary-500">{p.taggable === false ? ", can't be tagged" : ", can be tagged"}</span>
+            </>
+          ) : p.given ? (
+            <>
+              <span className="text-primary-700">@{p.given}</span>
+              <span className="text-primary-500">, {GIVEN_NOTE}</span>
+              <span className="block text-[12px] text-primary-500">{GIVEN_DETAIL}</span>
             </>
           ) : (
             <span className="text-primary-400">Not picked yet</span>

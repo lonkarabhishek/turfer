@@ -160,3 +160,21 @@ test("assigned: Not now hides the card for 7 days on this device, for that accou
   // Only the account id and a time are kept: never the username.
   assert.doesNotMatch(v, /asha|username/);
 });
+
+test("assigned: the card is on the signed-in home too, the same card, and Change opens Profile", () => {
+  const src = (p: string) => fs.readFileSync(path.join(process.cwd(), p), "utf8");
+  const home = src("components/home/LoggedInHome.tsx");
+  // Under the greeting, before anything that waits on the games: it shows for someone with no games yet as well.
+  const card = home.indexOf("<AssignedUsernameCard");
+  assert.ok(card > home.indexOf("</header>") && card < home.indexOf("Loading skeleton"));
+  assert.equal(home.split("<AssignedUsernameCard").length - 1, 1, "once on the page");
+  assert.match(home, /<AssignedUsernameCard\s+className="mb-6"\s+onChange=\{\(\) => \{\s+\/\/[^\n]*\n\s+askUsernameEdit\(\);\s+router\.push\("\/dashboard\?tab=profile"\);\s+\}\}\s+\/>/);
+  // One card, so one set of words, one Keep it and one Not now for every place it shows.
+  const one = src("components/account/AssignedUsernameCard.tsx");
+  assert.match(one, /if \(!userId \|\| !assigned \|\| !assignedCardShown\(userId, assigned\)\) return null;/, "nothing drawn for someone who chose already, or who said Not now");
+  assert.match(one, /localStorage\.setItem\(SNOOZE_KEY, snoozeValue\(readSnooze\(\), userId, Date\.now\(\)\)\)/, "Not now on home hides it on Me as well");
+  // Home is the signed-in home: someone signed out never has this component drawn, and it asks nothing for them.
+  assert.match(src("components/account/useAssignedUsername.ts"), /const ask = !!userId && !user\?\.username;/);
+  // The given name is never written to this device or sent anywhere from home.
+  assert.doesNotMatch(home, /assigned|useAssignedUsername\(/);
+});

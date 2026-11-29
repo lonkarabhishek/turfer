@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowUpRight, Trophy, Users, Target, Calendar, Clock, MapPin,
   Plus, Search, Zap, Gamepad2, LogOut, Compass, Inbox,
@@ -20,6 +21,8 @@ import type { CityLineProps } from "@/lib/cityLine";
 import type { HomeScope } from "@/lib/home/select";
 import { CityLine } from "@/components/city/CityLine";
 import { UserAvatar } from "@/components/account/UserAvatar";
+import { AssignedUsernameCard } from "@/components/account/AssignedUsernameCard";
+import { askUsernameEdit } from "@/components/account/useAssignedUsername";
 import { StreakNudge } from "@/components/profile/StreakNudge";
 import { usePlayed } from "@/components/profile/usePlayed";
 import { turfersMeaning, turfersWord } from "@/lib/profile/turfers";
@@ -44,6 +47,7 @@ import { gamePath } from "@/lib/utils/gamePath";
  */
 export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLineProps }) {
   const { user, logout, signedInWith } = useAuth();
+  const router = useRouter();
   // The city this page was rendered for (server props): no pref listener,
   // a city change re-renders the page with new props.
   const city = scope.kind === "city" ? { id: scope.id, label: scope.label } : null;
@@ -138,6 +142,19 @@ export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLine
             <CityLine {...line} />
           </div>
         </header>
+
+        {/* ─── "Your username is @asha_rao": Keep it or Change ─── */}
+        {/* The same card as the Me tab's, here because home is the page people land on after signing in
+            (the site owner, 29 Nov 2026: recent accounts had a username waiting and none had kept it).
+            Shown to its person only, nothing drawn once they have chosen; Not now hides it here and on Me. */}
+        <AssignedUsernameCard
+          className="mb-6"
+          onChange={() => {
+            // The Profile section, with the cursor in its username box.
+            askUsernameEdit();
+            router.push("/dashboard?tab=profile");
+          }}
+        />
 
         {/* ─── Loading skeleton ─────────────────────────────── */}
         {loading ? (

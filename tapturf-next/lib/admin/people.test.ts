@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
+  GIVEN_DETAIL,
+  GIVEN_NOTE,
   HALF_TEXT,
   NO_CITY,
   ago,
@@ -31,6 +35,7 @@ import {
   toPeople,
   userCity,
   whatsappLink,
+  withGiven,
   type DetailsRow,
 } from "./people";
 import { googleOnlyPeople } from "./links";
@@ -405,4 +410,62 @@ test("Verified only, the admin home's tick count and the tool users' ticks", () 
   assert.equal(tickedOnly("verified"), true);
   assert.equal(tickedOnly(["verified", "x"]), true);
   for (const x of [undefined, null, "", "Verified", "1", ["x", "verified"], 1]) assert.equal(tickedOnly(x), false);
+});
+
+test("a username TapTurf gave shows in the admin as given, not kept yet, and never as a public one", () => {
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "22222222-2222-4222-8222-222222222222";
+  const C = "33333333-3333-4333-8333-333333333333";
+  const L = "44444444-4444-4444-8444-444444444444";
+  const people = [
+    ...toPeople([row({ id: A, name: "Asha", username: null }), row({ id: B, name: "Vikram", username: "vik", taggable: true }), row({ id: C, name: "Meera", username: null })]),
+    ...googleOnlyPeople([{ auth_uid: L, email: "ravi@example.com", name: "Ravi", created_at: "2026-10-26T04:00:00Z", last_sign_in_at: null, state: "not_finished" }]),
+  ];
+  const by = (list: ReturnType<typeof withGiven>, id: string) => list.find((p) => p.id === id)!;
+
+  // The read failed, or its file is not applied: everyone as they were (the list says what it said before).
+  const before = withGiven(people, null);
+  assert.deepEqual(before, people);
+  assert.ok(before.every((p) => !("given" in p)));
+
+  const out = withGiven(people, [
+    { user_id: A.toUpperCase(), username: "asha_rao" },
+    // A row for someone with a public username is never shown as waiting.
+    { user_id: B, username: "vikram" },
+    // Not a name, not an account, a sign-in that made no account: nothing.
+    { user_id: C, username: "  " },
+    { user_id: "99999999-9999-4999-8999-999999999999", username: "ghost" },
+    { user_id: L, username: "ravi" },
+  ]);
+  assert.equal(by(out, A).given, "asha_rao");
+  assert.equal(by(out, A).username, null, "a given name is never put where the public one goes");
+  assert.equal(by(out, B).given, null);
+  assert.equal(by(out, B).username, "vik");
+  assert.equal(by(out, C).given, null);
+  assert.ok(!("given" in by(out, L)), "a sign-in with no account is left as it was");
+  assert.equal(out.length, people.length);
+  assert.ok(!("given" in people[0]), "the list it was given is not changed");
+
+  // Search finds a given name, with or without the @.
+  assert.ok(matches(by(out, A), "asha_r"));
+  assert.ok(matches(by(out, A), "@asha_rao"));
+  assert.ok(!matches(by(out, C), "asha_rao"));
+
+  // The words: plain, no hurry, and they say it is private.
+  assert.equal(GIVEN_NOTE, "given, not kept yet");
+  assert.match(GIVEN_DETAIL, /stays private until they tap Keep it or save another/);
+  assert.doesNotMatch(`${GIVEN_NOTE} ${GIVEN_DETAIL}`, /book|hurry|[\u2014\u2013]/i);
+
+  // The list: a given name is muted text beside the note, and the only profile link is to a public username.
+  const ui = readFileSync(join(process.cwd(), "components/admin/SignupPeople.tsx"), "utf8");
+  assert.match(ui, /\{!p\.username && p\.given && \(\s+<span title=\{GIVEN_DETAIL\}[^>]*>\s+@\{p\.given\} <span className="text-\[11px\]">\(\{GIVEN_NOTE\}\)<\/span>/);
+  assert.match(ui, /\) : p\.given \? \(\s+<>\s+<span className="text-primary-700">@\{p\.given\}<\/span>\s+<span className="text-primary-500">, \{GIVEN_NOTE\}<\/span>\s+<span className="block text-\[12px\] text-primary-500">\{GIVEN_DETAIL\}<\/span>/);
+  assert.equal(ui.split("/u/${p.").length - 1, 1, "one profile link");
+  assert.match(ui, /href=\{`\/u\/\$\{p\.username\}`\}/);
+  assert.doesNotMatch(ui, /\/u\/\$\{p\.given/);
+
+  // The read: owner only, by the owner's own session, and the list still builds without it.
+  const q = readFileSync(join(process.cwd(), "lib/queries/adminUsers.ts"), "utf8");
+  assert.match(q, /ownerRead\("admin_usernames_given", \(\{ supabase, token \}, signal\) =>\s+readAllPages<GivenRow>\(\(from, to\) => supabase\.rpc\("admin_usernames_given", \{ p_firebase_token: token \}\)\.range\(from, to\)\.abortSignal\(signal\), "admin_usernames_given"\),\s+\);\s+return s\.ok \? s\.data : null;/);
+  assert.match(q, /withGiven\(toPeople\(rows\.data, contacts\.ok \? contacts\.data : \[\], verified, links, ticks\), given\)/);
 });

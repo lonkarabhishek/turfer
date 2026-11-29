@@ -92,7 +92,38 @@ export type Person = {
   noAccount: boolean;
   /** Their use of the map while signed in (admin_map_usage): null when they never used it, absent when that can't be said. */
   map?: MapUse | null;
+  /**
+   * The username TapTurf gave them that they have not kept yet
+   * (admin_usernames_given). Private: nobody but its person and the site
+   * owner sees it, and it finds nobody. Null when they have none waiting,
+   * absent when that can't be said.
+   */
+  given?: string | null;
 };
+
+/** One row as admin_usernames_given returns it. */
+export type GivenRow = { user_id: string; username: string | null };
+
+/** Beside a given username in the admin: it is theirs to keep, and still private. */
+export const GIVEN_NOTE = "given, not kept yet";
+export const GIVEN_DETAIL = "TapTurf gave this one. It stays private until they tap Keep it or save another, so there is no profile link yet.";
+
+/**
+ * The people with the username each was given and has not kept. An account
+ * with a public username has none waiting, whatever the rows say; a Google
+ * sign-in that made no account has none. Rows null (the read failed, or
+ * 20261202_admin_usernames_given.sql is not applied): the people as they
+ * were, so the list says what it said before.
+ */
+export function withGiven(people: readonly Person[], rows: readonly GivenRow[] | null): Person[] {
+  if (!rows) return [...people];
+  const by = new Map<string, string>();
+  for (const r of rows) {
+    const name = typeof r.username === "string" ? r.username.trim() : "";
+    if (typeof r.user_id === "string" && name) by.set(r.user_id.toLowerCase(), name);
+  }
+  return people.map((p) => (p.noAccount ? p : { ...p, given: p.username ? null : (by.get(p.id.toLowerCase()) ?? null) }));
+}
 
 /** What a sign-in confirmed: their email (by Google, or the old app's confirm link) and their phone (by a code TapTurf checked). */
 export type Confirmed = { email: "google" | "link" | null; phone: boolean };
@@ -488,7 +519,7 @@ export function joinedBetween(people: readonly Person[], start: number, end: num
 }
 
 /**
- * Search by name, email, @username, city or any part of the phone number.
+ * Search by name, email, @username (a given one too), city or any part of the phone number.
  * A number written the Indian way (+91, 0091 or a leading 0) also finds
  * the 10 digits it stands for; digits also match names and emails.
  */
@@ -505,7 +536,7 @@ export function matches(p: Person, query: string): boolean {
     if (national.length >= 3 && (p.phone ?? "").replace(/\D/g, "").includes(national)) return true;
   }
   const where = cityOf(p);
-  return [p.name, p.email, p.links?.googleEmail ?? null, p.contact?.email ?? null, p.username, where ? cityLabel(where.id) : null].some((s) => s?.toLowerCase().includes(q));
+  return [p.name, p.email, p.links?.googleEmail ?? null, p.contact?.email ?? null, p.username, p.given ?? null, where ? cityLabel(where.id) : null].some((s) => s?.toLowerCase().includes(q));
 }
 
 /* ------------------------------------------------------------------ */

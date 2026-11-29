@@ -115,7 +115,18 @@ for (const h of HEADER) {
 const calls = new Set([...code.matchAll(/\b(public|private)\.(\w+)\s*\(/g)].map((m) => `${m[1]}.${m[2]}`).filter((f) => !MADE.includes(f) && f !== "private.username_assigned" && f !== "public.notifications" && f !== "private.push_sends"));
 eq([...calls].sort(), CALLED, "it calls exactly those functions");
 for (const fn of MADE) eq(repoDef(fn), null, `${fn} is new: no earlier file has it`);
-for (const file of FILES.filter((f) => f !== NAME)) ok(!/username_assigned|username_ensure|username_choose|username_check_all|username_from_name|username_is_free/.test(TEXT.get(file)), `${file} knows nothing of the given names: no earlier or later function can read one`);
+// One file may read the given names, and only for the site owner (29 Nov 2026: the admin's people list shows a name
+// that is still waiting, "given, not kept yet"; scripts/sql-tests/admin_usernames_given.check.mjs runs it).
+const ADMIN_GIVEN = "20261202_admin_usernames_given.sql";
+for (const file of FILES.filter((f) => f !== NAME && f !== ADMIN_GIVEN)) ok(!/username_assigned|username_ensure|username_choose|username_check_all|username_from_name|username_is_free/.test(TEXT.get(file)), `${file} knows nothing of the given names: no earlier or later function can read one`);
+{
+  const given = (TEXT.get(ADMIN_GIVEN) ?? "").replace(/^[ \t]*--.*$/gm, "");
+  ok(given.length > 0, `${ADMIN_GIVEN} is in the repo`);
+  eq([...given.matchAll(/create\s+(?:or\s+replace\s+)?function\s+(\w+\.\w+)\s*\(/gi)].map((m) => m[1]), ["public.admin_usernames_given"], "the one file that reads a given name makes one function");
+  ok(/begin\s+if public\._is_site_owner\(p_firebase_token\) is not true then\s+raise exception 'not allowed' using errcode = '42501';\s+end if;\s+return query/.test(given), "which answers the site owner and nobody else, before it reads anything");
+  ok(!/username_ensure|username_choose|username_check_all|username_from_name|username_is_free/.test(given), "and it gives, keeps and frees no name");
+  ok(!/\b(insert|update|alter)\b/i.test(given), "and writes nothing");
+}
 
 // Every function in the repo whose latest body reads public.usernames: the list this file was checked against.
 // A new reader shows up here, so it gets looked at too.
@@ -128,6 +139,7 @@ const READERS = {
   "private.profile_json": "own", "public.owner_home": "own", "private.account_is_empty": "any",
   "public.admin_live_links2": "admin", "public.admin_map_usage": "admin", "public.admin_owner_claims": "admin", "public.admin_people": "admin",
   "public.admin_tool_activity": "admin", "public.admin_tool_users": "admin", "public.admin_user_details": "admin",
+  "public.admin_usernames_given": "admin",
   "public.username_check": "write", "public.username_pick": "write", "public.username_set": "write",
 };
 {
