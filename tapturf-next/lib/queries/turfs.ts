@@ -520,6 +520,25 @@ const listMeta = unstable_cache(cacheKeyed("turf-list-meta", readListMeta), ["tu
 const listMetaFresh = cache(readListMeta);
 
 /**
+ * When the turf list was last built (turf_list_version's `built`, epoch
+ * ms; every list post builds first, and the lists are built at least
+ * hourly), as this render read it: the same read the rows make (React
+ * cache, once per render), so a list page pays nothing more for it. Null
+ * when there is no snapshot yet, the answer has no such time, or the read
+ * failed. For the live city list (lib/queries/cities.ts), which uses this
+ * process's copy while no list build has happened since it was read
+ * (lib/cache/cityHold.ts).
+ */
+export async function renderListBuild(): Promise<number | null> {
+  try {
+    const meta = await listMetaFresh();
+    return meta && meta.v > 0 && typeof meta.built === "number" && meta.built > 0 ? meta.built : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Every active turf row, from one copy per server process, keyed by the
  * list snapshot's version (lib/cache/rowStore.ts has the rules).
  *

@@ -1,13 +1,14 @@
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { createReadOnlyClient } from "@/lib/supabase/server";
-import { activeTurfRows, markStaleRender } from "@/lib/queries/turfs";
+import { activeTurfRows, markStaleRender, renderListBuild } from "@/lib/queries/turfs";
 import { CITIES, cityCopyFrom, cityInfo, isCitySlug, type CityInfo } from "@/lib/city";
 import { SPORT_PAGES, turfPlaysSport } from "@/lib/sports";
 import { MIN_TURFS_TO_INDEX } from "@/lib/sportCity";
 import { readCityCountRows } from "@/lib/build/reads";
 import { buildData } from "@/lib/build/data";
 import { cityCountsFromRows } from "@/lib/cache/cityCounts";
+import { createCityHold, RECENT_MS, type CityHold } from "@/lib/cache/cityHold";
 import { isUnavailable, Unavailable } from "@/lib/cache/unavailable";
 import { listScope, scopedRead } from "@/lib/queries/listScope";
 
@@ -44,7 +45,8 @@ function toLiveCities(data: readonly CountsRow[]): LiveCity[] {
 }
 
 // One read of the city_turf_counts view (see getLiveCities); while
-// building, the one the build-data step made (lib/build/data.ts).
+// building, the one the build-data step made (lib/build/data.ts). Only
+// liveHold calls it: every reader below goes through this process's copy.
 async function readLiveCities(): Promise<LiveCity[]> {
   let data = buildData("cities");
   if (!data) {
@@ -57,6 +59,19 @@ async function readLiveCities(): Promise<LiveCity[]> {
   }
   return toLiveCities(data as CountsRow[]);
 }
+
+/**
+ * This process's copy of the view's answer (lib/cache/cityHold.ts has the
+ * rules and the why): a render that read when the turf list was last built
+ * uses the copy read since that build, a reader that knows no build uses a
+ * copy a few minutes old at most, and only then is the view read. On
+ * globalThis, as the row store is, so the page and route-handler bundles
+ * share one copy and one read; next dev makes a new one per evaluation (see
+ * rowStore in turfs.ts). An empty answer is never kept.
+ */
+const makeLiveHold = () => createCityHold<LiveCity[]>({ read: readLiveCities, worthKeeping: (cities) => cities.length > 0 });
+const holder = globalThis as typeof globalThis & { __tapturfLiveCityHold?: CityHold<LiveCity[]> };
+const liveHold = process.env.NODE_ENV === "development" ? makeLiveHold() : (holder.__tapturfLiveCityHold ??= makeLiveHold());
 
 /**
  * The last good lists this process read, shared by the page and
@@ -107,6 +122,14 @@ async function liveCitiesFromRows(err: unknown): Promise<LiveCity[]> {
  * cache, and /<city> and /c/<city> asked 3 times each (metadata, layout or
  * page, the list), so a purge's burst of rebuilds ran city_turf_counts 3
  * times per page (3,524 calls by 27 Oct, 200 ms on average, up to 2.9 s).
+ * And once per list build per process (29 Nov, liveHold): once per render
+ * was still about one read a minute, 26,752 from 11 to 29 Nov at 338 ms
+ * each, the statement the database spent the most time on, since every
+ * regeneration of a home or games page asked again. The counts move only
+ * with a turf write, and every such write is followed by a list build
+ * before its purge, so a render uses this process's copy read since the
+ * last build (an hour at most), and the entry's own refresh a copy at most
+ * 5 minutes old.
  * When the read fails (about 2,000 "Live cities read failed" a week in
  * early Nov), the page gets the last good list there is: this process's
  * hourly copy, else its footer copy, else the list worked out from the
@@ -120,16 +143,21 @@ async function liveCitiesFromRows(err: unknown): Promise<LiveCity[]> {
  * (servedAfterFailure: /<city> and the sitemap count the turf rows
  * instead).
  */
-const getLiveCitiesCached = unstable_cache(readLiveCities, ["live-cities"], { revalidate: 3600 });
+const readLiveCitiesRecent = () => liveHold.recent(RECENT_MS);
+const getLiveCitiesCached = unstable_cache(readLiveCitiesRecent, ["live-cities"], { revalidate: 3600 });
 let liveFailLoggedAt = -Infinity;
 // The answers served after a failed read (each its own array).
 const keptAnswers = new WeakSet<LiveCity[]>();
-// A scoped list page (lib/queries/listScope.ts) reads the counts fresh,
-// once per render, and takes its scope's tag: through the hourly entry a
-// day-long city page would be kept an hour at most. Its own city's count
-// is then never older than its last purge; another city's count can be
-// up to its day old, as can the page itself (counts, never prices or hours).
-const freshLiveCities = cache(readLiveCities);
+// A scoped list page (lib/queries/listScope.ts) takes its scope's tag and
+// the counts as of the last list build it read (renderListBuild: the read
+// its rows make anyway), once per render: through the hourly entry a
+// day-long city page would be kept an hour at most. The view is read only
+// when this process has no copy read since that build (liveHold); a list
+// purge follows a build, so the render it causes reads the view again. Its
+// own city's count is then never older than its last purge; another city's
+// count can be up to its day old, as can the page itself (counts, never
+// prices or hours).
+const freshLiveCities = cache(async () => liveHold.at(await renderListBuild()));
 
 const liveCitiesIn = cache(async (scope: string | null): Promise<LiveCity[]> => {
   void scope; // the React cache key; scopedRead reads the scope itself
@@ -190,14 +218,19 @@ export function cityPageIndexable(c: Pick<CityCountRow, "n">): boolean {
  * A warm instance also keeps it in memory for an hour: a purged turf page
  * rebuilds with the data cache bypassed, and without the memo each of
  * those rebuilds re-ran the city_turf_counts query (20 Oct follow-up).
+ * When the memo is empty or an hour old, the entry's read takes this
+ * process's copy of the view's answer if any reader made one in the last
+ * hour (liveHold), so the footer asks the database only in a process where
+ * nothing else has.
  * A failed read gives the last good list this process has (its own, else
  * the hourly one getLiveCities read); with none it throws, and the footer
  * falls back to the curated cities for that render. Never the turf rows:
  * a page that reads none (a turf page, the blog) would load the whole
  * list, the reads that are failing, for its footer, and take its tag.
  */
-const getFooterCitiesCached = unstable_cache(readLiveCities, ["live-cities-footer"], { revalidate: 604800 });
 const FOOTER_MEMO_MS = 3_600_000;
+const readFooterCities = () => liveHold.recent(FOOTER_MEMO_MS);
+const getFooterCitiesCached = unstable_cache(readFooterCities, ["live-cities-footer"], { revalidate: 604800 });
 let footerMemo: { at: number; cities: LiveCity[] } | null = null;
 let footerPending: Promise<LiveCity[]> | null = null;
 
