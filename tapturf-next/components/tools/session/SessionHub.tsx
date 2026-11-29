@@ -270,7 +270,7 @@ function LiveBlock({ session, live }: { session: Session; live: HubLive }) {
     return (
       <section className={box}>
         {heading}
-        <p className="mt-1 text-[14px] leading-snug text-primary-800">Log in again to show this on the game page.</p>
+        <p className="mt-1 text-[14px] leading-snug text-primary-800">{fromGame ? "Log in again to show this on the game page." : "Log in to share a live link. Your session stays on this phone."}</p>
         <button type="button" onClick={live.onLogin} className={btn}>
           <LogIn className="w-4 h-4" aria-hidden /> Log in
         </button>

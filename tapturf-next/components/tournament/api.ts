@@ -3,9 +3,9 @@ import type { CreateBody, CreateResponse, MineItem, Op, PatchResponse, Tournamen
 
 /**
  * The browser's side of live tournaments: the calls to /api/tournament
- * (lib/tournament/types.ts has the flow). A sign-in goes with a create and
- * a claim when this device has one, read quietly (it never signs anyone
- * out). Every answer is read as JSON; a network failure or a page that is
+ * (lib/tournament/types.ts has the flow). A create takes a sign-in (the
+ * server refuses one without); it goes with a create and a claim when
+ * this device has one, read quietly (it never signs anyone out). Every answer is read as JSON; a network failure or a page that is
  * not JSON is unavailable.
  */
 
@@ -28,6 +28,11 @@ async function token(): Promise<string | null> {
   if (hasSignIn() === null) await signInKnown(5_000);
   const t = await signInToken();
   return "token" in t ? t.token : null;
+}
+
+/** Whether this device is signed in right now (starting a tournament takes a sign-in). Waits a moment for one still being read. */
+export async function signedInNow(): Promise<boolean> {
+  return (await token()) !== null;
 }
 
 let readyOnce: Promise<boolean> | null = null;

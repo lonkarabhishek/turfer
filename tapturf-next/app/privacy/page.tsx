@@ -234,9 +234,10 @@ const SECTIONS: LegalSection[] = [
           without signing in is not listed there. Change or remove the venue under Manage and it leaves that
           page within about ten minutes. This also applies to tournaments that were on before 27 November
           2026: if yours is one, we sent you a notice in the app. We also keep a one-way hash of your
-          network address (never the address itself) so one network cannot make tournaments in bulk. No login
-          is needed to run one. If you are signed in, the tournament is kept with your account so you can
-          manage it from another phone. A tournament you start while signed in shows your name, photo and a
+          network address (never the address itself) so one network cannot make tournaments in bulk. From 29
+          November 2026 you need to be signed in to start one (or to share a turf session&rsquo;s live
+          link), and it is kept with your account so you can manage it from another phone; one started
+          before then without signing in still works from the phone that set it up. A tournament you start while signed in shows your name, photo and a
           link to your profile on its page if your profile is public; turn off &ldquo;Let others find and
           tag me&rdquo; on the Me tab and they stop showing there within a couple of minutes. This also
           applies to tournaments started before 23 November 2026, when this page said your name did not go

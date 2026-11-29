@@ -7,13 +7,14 @@ import { CalendarDays, ChevronDown, Loader2, Plus, Radio, Trash2, Trophy } from 
 import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
 import { fixtureCount, makeFixtures } from "@/lib/tournament/fixtures";
+import { DRAFT_KEY, SIGN_IN_COPY, readDraft, writeDraft, type Draft } from "@/lib/tournament/draft";
 import { rangeLabel } from "@/lib/tournament/format";
 import { readCreate, readShort, teamRange } from "@/lib/tournament/payload";
 import { newSecret, saveEntry } from "@/lib/tournament/store";
 import { DEFAULT_TOURNAMENT_POINTS, MAX_TEAMS, type Playoffs, type Points, type Settings, type Venue } from "@/lib/tournament/types";
 import { Field, NumberInput, PrimaryButton, Segmented, TextInput } from "@/components/tools/inputs";
 import { VenuePicker } from "./VenuePicker";
-import { createTournament, errorText, tournamentsReady } from "./api";
+import { createTournament, errorText, signedInNow, tournamentsReady } from "./api";
 
 const TOOL = "live_tournament";
 
@@ -43,15 +44,20 @@ function teamsFor(kind: Kind, prev: TeamRow[]): TeamRow[] {
  * Setting up a live tournament (/tournament/new): name, format, teams,
  * overs and, folded away, the points, the venue and the dates. The
  * fixtures are made here from the format (lib/tournament/fixtures.ts) and
- * can all be changed later. No sign-up: this browser keeps the secret that
- * lets it manage the tournament; signed in, the tournament is kept with
- * the account too. Until the server can take tournaments (the database
- * migration), it says they are coming soon.
+ * can all be changed later. Starting one takes a sign-in (the site owner,
+ * 29 Nov 2026; the server refuses anyone else): someone signed out is
+ * sent to sign in from the button, and what they filled in waits in this
+ * tab (lib/tournament/draft.ts) and is back in the form when they return.
+ * This browser still keeps the secret that lets it manage the tournament,
+ * and it is kept with the account. Until the server can take tournaments
+ * (the database migration), it says they are coming soon.
  */
 export function TournamentCreate() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, settled, login } = useAuth();
   const [ready, setReady] = useState<boolean | null>(null);
+  /** Back from signing in with what was filled in before. */
+  const [restored, setRestored] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<Kind>("playoffs");
   const [legs, setLegs] = useState<1 | 2>(1);
@@ -76,6 +82,47 @@ export function TournamentCreate() {
       on = false;
     };
   }, []);
+
+  // What was filled in before a trip to the sign-in page (this tab only, 30 minutes), put back once.
+  useEffect(() => {
+    let d: Draft | null = null;
+    try {
+      d = readDraft(sessionStorage.getItem(DRAFT_KEY), Date.now());
+      sessionStorage.removeItem(DRAFT_KEY);
+    } catch {
+      /* storage blocked: an empty form */
+    }
+    if (!d) return;
+    const draft = d;
+    const t = setTimeout(() => {
+      setName(draft.name);
+      setKind(draft.kind);
+      setLegs(draft.legs);
+      setPlayoffs(draft.playoffs);
+      setTriFinal(draft.triFinal);
+      setSeries(draft.series);
+      setTeams(teamsFor(draft.kind, draft.teams));
+      setOvers(draft.overs);
+      setPoints(draft.points);
+      setVenue(draft.venue);
+      setStarts(draft.starts);
+      setEnds(draft.ends);
+      setMore(!!draft.venue || !!draft.starts || !!draft.ends);
+      setRestored(true);
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  /** Off to sign in, with the form kept for the way back. */
+  const signInFirst = () => {
+    try {
+      sessionStorage.setItem(DRAFT_KEY, writeDraft({ name, kind, legs, playoffs, triFinal, series, teams, overs, points, venue, starts, ends }, Date.now()));
+    } catch {
+      /* storage blocked: they fill it in again */
+    }
+    trackTool("tool_action", TOOL, { action: "sign_in_first" });
+    login();
+  };
 
   const pick = (k: Kind) => {
     setKind(k);
@@ -115,8 +162,15 @@ export function TournamentCreate() {
     const checked = readCreate(body);
     if ("error" in checked) return setError(errorText("bad", checked.field));
     setBusy(true);
+    // Starting one takes a sign-in: asked of this device first (it waits a moment for a sign-in still being read).
+    if (!(await signedInNow())) {
+      setBusy(false);
+      return signInFirst();
+    }
     const res = await createTournament(body);
     setBusy(false);
+    // The server would not take this device's sign-in (it ran out): sign in again, the form kept.
+    if (res.status === 401) return signInFirst();
     if (!("code" in res.body)) return setError(errorText(res.body.error, "field" in res.body ? (res.body as { field?: string }).field : undefined));
     const { code } = res.body;
     saveEntry(code, { secret, name: checked.ok.name, at: Date.now(), ...((res.body as { kept?: boolean }).kept && user ? { acct: user.id } : {}) });
@@ -138,6 +192,8 @@ export function TournamentCreate() {
     );
   }
 
+  /** Known to be signed out (never while the sign-in is still being read). */
+  const signedOut = settled && !user;
   const num = (k: keyof Points) => (v: string) => setPoints({ ...points, [k]: v === "" ? 0 : Math.max(0, Math.min(99, Number(v))) });
 
   return (
@@ -148,6 +204,11 @@ export function TournamentCreate() {
         void submit();
       }}
     >
+      {restored && user && (
+        <p role="status" className="rounded-2xl bg-accent-50 px-4 py-3 text-[14px] font-semibold text-primary-900">
+          {SIGN_IN_COPY.back}
+        </p>
+      )}
       <Field label="Tournament name" htmlFor="tc-name">
         <TextInput id="tc-name" value={name} onChange={setName} placeholder="Sunday Box League" maxLength={60} />
       </Field>
@@ -321,12 +382,10 @@ export function TournamentCreate() {
       )}
       <div>
         <PrimaryButton type="submit" disabled={busy} className="w-full h-14 px-4 text-[16px] sm:text-[17px]">
-          {busy ? <Loader2 className="w-5 h-5 motion-safe:animate-spin" aria-hidden /> : <Radio className="w-5 h-5" aria-hidden />} Create and get the link
+          {busy ? <Loader2 className="w-5 h-5 motion-safe:animate-spin" aria-hidden /> : <Radio className="w-5 h-5" aria-hidden />} {signedOut ? SIGN_IN_COPY.button : "Create and get the link"}
         </PrimaryButton>
-        <p className="mt-2 text-[12px] text-primary-500 text-center">
-          No sign-up needed: this phone keeps the key to manage it.{" "}
-          {user ? "It is kept with your account too, so you can manage it from any phone." : "Sign in to manage it from any phone."}
-        </p>
+        {/* Nothing while the sign-in is still being read: no line that changes under the button. */}
+        {(user || settled) && <p className="mt-2 text-[12px] leading-snug text-primary-500 text-center">{signedOut ? SIGN_IN_COPY.why : SIGN_IN_COPY.kept}</p>}
       </div>
     </form>
   );

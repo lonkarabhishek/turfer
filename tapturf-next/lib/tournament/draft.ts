@@ -1,0 +1,118 @@
+import { MAX_SERIES, MAX_TEAMS, NAME_MAX, SHORT_MAX, TEAM_MAX, type Points, type Venue } from "./types";
+
+/**
+ * Starting a live tournament takes a sign-in (the site owner, 29 Nov 2026:
+ * "for starting a tournament make sure someone is logged in as well"), and
+ * signing in leaves the page (/login, then back). So what the organiser
+ * filled in on /tournament/new waits in this tab while they sign in, and
+ * the form opens with it when they are back: Create is then one tap.
+ *
+ * sessionStorage only (this tab, gone when it closes), 30 minutes, the
+ * form's own fields and nothing else: no secret, no account. A draft that
+ * does not read whole is no draft. Relative imports only
+ * (npm run test:tournament).
+ */
+
+export const DRAFT_KEY = "tapturf_tournament_draft_v1";
+export const DRAFT_FOR_MS = 30 * 60_000;
+
+export type DraftKind = "league" | "playoffs" | "bilateral" | "tri";
+const KINDS: readonly DraftKind[] = ["league", "playoffs", "bilateral", "tri"];
+
+/** The create form as it stands (components/tournament/TournamentCreate.tsx). */
+export type Draft = {
+  name: string;
+  kind: DraftKind;
+  legs: 1 | 2;
+  playoffs: "semis" | "final";
+  triFinal: boolean;
+  series: number;
+  teams: { name: string; short: string }[];
+  overs: number;
+  points: Points;
+  venue: Venue | null;
+  starts: string;
+  ends: string;
+};
+
+/** The words on the create screen about signing in (never "book", no hurry). */
+export const SIGN_IN_COPY = {
+  /** The button for someone signed out. */
+  button: "Sign in to create",
+  /** Under it, signed out. */
+  why: "Starting a tournament needs a sign-in, so it is kept with your account and you can manage it from any phone. What you filled in stays here while you sign in.",
+  /** Under the button, signed in. */
+  kept: "It is kept with your account, so you can manage it from any phone.",
+  /** Over the form, back from signing in with the draft in place. */
+  back: "You're signed in. Check it over, then create.",
+  /** The Tournament Manager's "Go live", signed out. */
+  goLive: "Sign in to go live",
+  goLiveWhy: "Going live needs a sign-in, so the tournament is kept with your account.",
+} as const;
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const text = (v: unknown, max: number): string | null => (typeof v === "string" && v.length <= max ? v : null);
+const whole = (v: unknown, lo: number, hi: number): number | null => (typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+const day = (v: unknown): string | null => (v === "" ? "" : typeof v === "string" && DAY.test(v) ? v : null);
+
+function readVenue(v: unknown): Venue | null | undefined {
+  if (v === null) return null;
+  if (!isObj(v)) return undefined;
+  const id = text(v.id, 40);
+  const name = text(v.name, 200);
+  const slug = v.slug === null ? null : text(v.slug, 200);
+  const area = v.area === null ? null : text(v.area, 200);
+  if (!id || !name || slug === undefined || area === undefined) return undefined;
+  if ((v.slug !== null && slug === null) || (v.area !== null && area === null)) return undefined;
+  return { id, slug, name, area };
+}
+
+function readPoints(v: unknown): Points | null {
+  if (!isObj(v)) return null;
+  const win = whole(v.win, 0, 99);
+  const tie = whole(v.tie, 0, 99);
+  const nr = whole(v.nr, 0, 99);
+  const loss = whole(v.loss, 0, 99);
+  return win === null || tie === null || nr === null || loss === null ? null : { win, tie, nr, loss };
+}
+
+/** The draft kept in the tab, or null: none, not whole, or older than 30 minutes (or from a clock ahead of this one). */
+export function readDraft(raw: string | null, now: number): Draft | null {
+  if (!raw || raw.length > 20_000) return null;
+  let o: unknown;
+  try {
+    o = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isObj(o) || o.v !== 1 || typeof o.at !== "number" || !isObj(o.form)) return null;
+  if (now - o.at > DRAFT_FOR_MS || o.at - now > 60_000) return null;
+  const f = o.form;
+  const name = text(f.name, NAME_MAX * 2);
+  const kind = KINDS.find((k) => k === f.kind);
+  const legs = f.legs === 1 || f.legs === 2 ? f.legs : null;
+  const playoffs = f.playoffs === "semis" || f.playoffs === "final" ? f.playoffs : null;
+  const series = whole(f.series, 1, MAX_SERIES);
+  const overs = whole(f.overs, 1, 50);
+  const points = readPoints(f.points);
+  const venue = readVenue(f.venue);
+  const starts = day(f.starts);
+  const ends = day(f.ends);
+  if (name === null || !kind || legs === null || playoffs === null || typeof f.triFinal !== "boolean" || series === null || overs === null || !points || venue === undefined || starts === null || ends === null) return null;
+  if (!Array.isArray(f.teams) || f.teams.length < 2 || f.teams.length > MAX_TEAMS) return null;
+  const teams: Draft["teams"] = [];
+  for (const t of f.teams) {
+    if (!isObj(t)) return null;
+    const n = text(t.name, TEAM_MAX * 2);
+    const s = text(t.short, SHORT_MAX * 2);
+    if (n === null || s === null) return null;
+    teams.push({ name: n, short: s });
+  }
+  return { name, kind, legs, playoffs, triFinal: f.triFinal, series, teams, overs, points, venue, starts, ends };
+}
+
+/** What is kept in the tab for a draft made at `now`. */
+export function writeDraft(form: Draft, now: number): string {
+  return JSON.stringify({ v: 1, at: now, form });
+}

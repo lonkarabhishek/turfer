@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2, Radio } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
+import { SIGN_IN_COPY } from "@/lib/tournament/draft";
 import { fromLocal, type LocalTournament } from "@/lib/tournament/local";
 import { newSecret, saveEntry } from "@/lib/tournament/store";
-import { createTournament, errorText, tournamentsReady } from "./api";
+import { createTournament, errorText, signedInNow, tournamentsReady } from "./api";
 
 /** Which tournament kept in this browser went live as which code, by when it was started (the offline tool's own id). */
 const WENT_LIVE_KEY = "tapturf_tournament_went_live_v1";
@@ -48,12 +49,15 @@ function useReady(): boolean | null {
  * "Go live: share a link" on the Cricket Tournament Manager: the
  * tournament kept in this browser becomes a live one (lib/tournament/
  * local.ts), its results and table carried over, with a page anyone with
- * the link can follow. The offline tournament stays as it is here. Shows
- * nothing until the server can take live tournaments.
+ * the link can follow. The offline tournament stays as it is here. Going
+ * live takes a sign-in, as starting any live tournament does (the site
+ * owner, 29 Nov 2026): someone signed out is sent to sign in, and the
+ * tournament is still here when they are back. Shows nothing until the
+ * server can take live tournaments.
  */
 export function GoLive({ local, tool }: { local: LocalTournament; tool: string }) {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, settled, login } = useAuth();
   const ready = useReady();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,8 +87,15 @@ export function GoLive({ local, tool }: { local: LocalTournament; tool: string }
     if ("error" in body) return setError(body.error === "teams" ? "Every team needs its own name to go live." : "This tournament has too many matches to go live.");
     const secret = newSecret();
     setBusy(true);
+    // Going live takes a sign-in: to the sign-in page and back here (the tournament is kept in this browser).
+    if (!(await signedInNow())) {
+      setBusy(false);
+      trackTool("tool_action", tool, { action: "go_live_sign_in" });
+      return login();
+    }
     const res = await createTournament({ secret, ...body.ok });
     setBusy(false);
+    if (res.status === 401) return login();
     if (!("code" in res.body)) return setError(errorText(res.body.error, (res.body as { field?: string }).field));
     const made = res.body.code;
     saveEntry(made, { secret, name: body.ok.name, at: Date.now(), ...(res.body.kept && user ? { acct: user.id } : {}) });
@@ -104,8 +115,9 @@ export function GoLive({ local, tool }: { local: LocalTournament; tool: string }
         </p>
       )}
       <button type="button" onClick={() => void go()} disabled={busy} className="press-tight mt-3 w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 px-6 rounded-full bg-accent-500 text-white text-[15px] font-bold hover:bg-accent-600 disabled:opacity-60">
-        {busy ? <Loader2 className="w-4 h-4 motion-safe:animate-spin" aria-hidden /> : <Radio className="w-4 h-4" aria-hidden />} Go live: share a link
+        {busy ? <Loader2 className="w-4 h-4 motion-safe:animate-spin" aria-hidden /> : <Radio className="w-4 h-4" aria-hidden />} {settled && !user ? SIGN_IN_COPY.goLive : "Go live: share a link"}
       </button>
+      {settled && !user && <p className="mt-2 text-[12px] leading-snug text-white/70">{SIGN_IN_COPY.goLiveWhy}</p>}
     </div>
   );
 }
