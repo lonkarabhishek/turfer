@@ -4,7 +4,8 @@ import { eventItem, toTournament, type EventItem, type TurfTournament } from "..
 /**
  * The Live page (/live): what anyone can browse (the site owner,
  * 30 Nov 2026: "a page where we show live cricket scores, tournaments
- * etc? For anyone to just browse around"). Matches being scored right
+ * etc? For anyone to just browse around", then "Not only Cricket scores,
+ * any scores"). Matches of any sport being scored right
  * now, the tournaments that are on, and the last week's results: only
  * what its host made public (lib/live/visibility.ts) and only what is
  * kept with an account, as public.live_browse answers it
@@ -108,7 +109,8 @@ export const LIVE_PAGE = {
   /** The page's name in menus. */
   nav: "Live scores",
   heading: "Live scores",
-  intro: "Matches being scored on TapTurf right now, tournaments that are on, and the latest results. Tap one to follow it.",
+  /** Any sport, not only cricket (the site owner, 30 Nov 2026: "Not only Cricket scores, any scores"): every match scored with the Live Cricket Scorer or the Live Scoreboard. */
+  intro: "Cricket, football, badminton, pickleball, any sport: matches being scored on TapTurf right now, tournaments that are on, and the latest results. Tap one to follow it.",
   live: "Live now",
   /** Under "Live now" when nothing is being scored. */
   noneLive: "No match is being scored right now.",
@@ -125,7 +127,7 @@ export const LIVE_PAGE = {
   startTitle: "Score your own match",
   startLine: "It's free. Your match or tournament shows here unless you make it private.",
   startMatch: { label: "Score a cricket match", href: "/tools/cricket-live-scorer" },
-  startBoard: { label: "Score another sport", href: "/tools/live-scoreboard" },
+  startBoard: { label: "Score football, badminton and more", href: "/tools/live-scoreboard" },
   startTournament: { label: "Run a tournament", href: "/tournament/new" },
   /** On a tournament's card: where it is played. */
   at: (v: BrowseVenue) => (v.area ? `${v.name}, ${v.area}` : v.name),

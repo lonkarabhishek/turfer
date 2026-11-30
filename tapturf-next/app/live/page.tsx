@@ -17,7 +17,7 @@ import { LIVE_PAGE as W } from "@/lib/live/browse";
  * owner's to approve.
  */
 const TITLE = "Live Scores and Tournaments";
-const DESCRIPTION = "Live scores, tournaments and the latest results from matches scored on TapTurf.";
+const DESCRIPTION = "Live scores for cricket, football, badminton and more, with tournaments and the latest results from matches scored on TapTurf.";
 
 export const metadata: Metadata = {
   title: TITLE,

@@ -128,6 +128,10 @@ test("the page is out of search until the site owner says so, and says nothing i
   assert.match(page, /alternates: \{ canonical: W\.path \}/);
   assert.doesNotMatch(read("app/sitemap.ts"), /["'`]\/live["'`]/, "not in the sitemap");
   assert.equal(LIVE_PAGE.path, "/live");
+  // Any sport, not only cricket: the page says so, and a scoreboard's match is listed as a cricket match is.
+  assert.match(LIVE_PAGE.intro, /^Cricket, football, badminton, pickleball, any sport: /);
+  assert.equal(LIVE_PAGE.startBoard.href, "/tools/live-scoreboard");
+  assert.doesNotMatch(read("supabase/migrations/20261203_live_page.sql").slice(read("supabase/migrations/20261203_live_page.sql").indexOf("create or replace function public.live_browse")), /tool = 'cricket'|kind' (<>|!=) 'board'/, "the list leaves no sport out");
   const words = JSON.stringify({ ...LIVE_PAGE, at: null, partOf: null }) + LIVE_PAGE.partOf("Winter Cup") + JSON.stringify(VISIBILITY_COPY);
   assert.doesNotMatch(words, /\bbook|hurry|only \d|[—–]/i, "never book, no hurry, no dashes");
   // Where people find it.
