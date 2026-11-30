@@ -92,6 +92,12 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "hourly",
       priority: 0.9,
     },
+    // Live scores, tournaments and results (the site owner said yes to Google listing it, 30 Nov 2026).
+    {
+      url: `${BASE}/live`,
+      changeFrequency: "hourly",
+      priority: 0.8,
+    },
     // City landing pages, one per live city with enough turfs to be
     // indexed (biggest first; a thinner one is noindex, cityPageIndexable).
     // Key for local SEO. As new as their newest turf, not the time of the fetch.

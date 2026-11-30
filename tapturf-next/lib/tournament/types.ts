@@ -91,8 +91,8 @@ export type Settings = {
   /**
    * The organiser's choice (lib/live/visibility.ts): true, on TapTurf's Live
    * page (/live); false, by its link only and on no list, its turf's page
-   * included. Absent: started before the Live page, never chosen (not on the
-   * Live page; on its turf's page as before).
+   * included. Absent: started before the Live page, never chosen, which is
+   * public too (lib/live/visibility.ts isListed).
    */
   listed?: boolean;
 };

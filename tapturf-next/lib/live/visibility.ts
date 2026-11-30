@@ -10,8 +10,10 @@
  * Where the choice is kept: a tournament's own settings (settings.listed),
  * a live scorecard's row in private.live_listed
  * (supabase/migrations/20261203_live_page.sql). Anything started before the
- * Live page has no choice recorded and is not listed until its host picks
- * Public.
+ * Live page has no choice recorded, and no choice is public too (the site
+ * owner, 30 Nov 2026, asked whether the old ones should be listed: "Yes";
+ * supabase/migrations/20261206_live_takedown.sql): its host sees Public
+ * picked and can pick Private.
  */
 
 /** What is started public unless its host says otherwise. */
@@ -35,12 +37,6 @@ export const VISIBILITY_COPY = {
     tournament: "Only people you send the link to can see this tournament. It is on no list, and not on its turf's page.",
     session: "Only people you send the link to can see this session. It is on no list.",
   },
-  /** Started before the Live page: no choice yet. */
-  unsetLine: {
-    match: "This match was started before the Live page, so it is not listed there. Pick Public to list it.",
-    tournament: "This tournament was started before the Live page, so it is not listed there. Pick Public to list it.",
-    session: "This session was started before the Live page, so it is not listed there. Pick Public to list it.",
-  },
   /** A scorecard that is a tournament's match goes by its tournament. */
   followsTournament: "A match that is part of a tournament follows the tournament's choice.",
   saving: "Saving…",
@@ -53,11 +49,14 @@ export const VISIBILITY_COPY = {
 /** The Tournament Manager's "Go live" has no choice of its own: it says the default and where to change it. */
 export const GO_LIVE_PUBLIC_NOTE = "It will be public on TapTurf's Live page. To keep it to people with the link, pick Private under Manage, Settings on its page.";
 
-/** The line under the choice for what is picked now (undefined: never chosen). */
+/** Whether it is public as it stands: yes unless its host chose Private (no choice recorded is public). */
+export function isListed(listed: boolean | undefined): boolean {
+  return listed !== false;
+}
+
+/** The line under the choice for what is picked now (undefined, never chosen: public). */
 export function visibilityLine(kind: VisibilityKind, listed: boolean | undefined): string {
-  if (listed === true) return VISIBILITY_COPY.publicLine[kind];
-  if (listed === false) return VISIBILITY_COPY.privateLine[kind];
-  return VISIBILITY_COPY.unsetLine[kind];
+  return isListed(listed) ? VISIBILITY_COPY.publicLine[kind] : VISIBILITY_COPY.privateLine[kind];
 }
 
 /** A stored or sent choice read back: only a real boolean is a choice. */

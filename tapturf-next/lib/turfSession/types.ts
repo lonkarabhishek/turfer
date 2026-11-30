@@ -66,7 +66,7 @@ export type LiveState = {
    * Public or Private for the live link (lib/live/visibility.ts): true, on
    * TapTurf's Live page; false, by its link only. Absent: never chosen here
    * (a link made from now on is made public; one from before the Live page
-   * is left as it is until the organiser picks).
+   * records no choice until the organiser picks, and no choice is public).
    */
   listed?: boolean;
 };

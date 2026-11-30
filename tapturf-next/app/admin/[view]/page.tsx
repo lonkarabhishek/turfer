@@ -53,6 +53,10 @@ import { keyLabel } from "@/lib/admin/claims";
 import { SectionError } from "@/components/admin/SectionStatus";
 import { reasonText, type Reason } from "@/lib/admin/section";
 import { getAdminTournaments } from "@/lib/queries/adminTournaments";
+import { getLiveVisibility } from "@/lib/queries/adminLiveListing";
+import { LISTING_COPY, listingOf, type ListingKind, type VisibilityRow } from "@/lib/admin/liveListing";
+import { LiveTakeDown } from "@/components/admin/LiveTakeDown";
+import type { Section } from "@/lib/admin/section";
 import { groundTitle, sizeLine } from "@/lib/turfSize/sizes";
 import { gamePath } from "@/lib/utils/gamePath";
 
@@ -207,6 +211,31 @@ const CLAIM_STYLE: Record<string, string> = {
 function LiveStatus({ link, now }: { link: AdminLiveLink; now: number }) {
   const s = adminLiveStatus(link, now);
   return <Badge className={LIVE_STYLE[s] ?? "bg-primary-100 text-primary-500"}>{s === "closed" ? "Closed (idle)" : s}</Badge>;
+}
+const LISTING_STYLE = { public: "bg-accent-50 text-accent-700", private: "bg-primary-100 text-primary-700", off: "bg-hot-500/10 text-hot-600" } as const;
+
+/**
+ * Where a live match or a tournament stands on TapTurf's lists, with the site owner's button to take it
+ * off or put it back (lib/admin/liveListing.ts). `why`: it can't be on a list anyway, and why. When the
+ * standings can't be read (before 20261206_live_takedown.sql too) it says so and shows no button.
+ */
+function ListingCell({ vis, kind, code, why }: { vis: Section<Map<string, VisibilityRow>>; kind: ListingKind; code: string; why: string | null }) {
+  if (why) return <span className="text-primary-400 whitespace-nowrap">{why}</span>;
+  if (!vis.ok) {
+    return (
+      <span className="text-primary-400" title={vis.reason === "not_set_up" ? LISTING_COPY.notSetUp : `${reasonText(vis.reason)}: where it stands on the Live page`}>
+        -
+      </span>
+    );
+  }
+  const l = listingOf(vis.data, kind, code);
+  return (
+    <>
+      <Badge className={LISTING_STYLE[l.state]}>{LISTING_COPY.state[l.state]}</Badge>
+      {l.hiddenAt && <span className="block text-[12px] text-primary-400 whitespace-nowrap">{fmtDateTime(l.hiddenAt)}</span>}
+      {l.state !== "private" && <LiveTakeDown kind={kind} code={code} off={l.state === "off"} />}
+    </>
+  );
 }
 const sportName = (s: string | null) => (s ? s.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : null);
 
@@ -402,13 +431,15 @@ function UsersTable({ users, lastActive, now }: { users: AdminUser[]; lastActive
 async function renderView(v: View, filter: string, city: string | null = null): Promise<{ count: number | null; node: React.ReactNode }> {
   switch (v) {
     case "tournaments": {
-      const res = await getAdminTournaments();
+      const [res, vis] = await Promise.all([getAdminTournaments(), getLiveVisibility()]);
       if (!res.ok) return failedView(res.reason, "the tournaments");
       const list = res.data.filter((t) => (filter === "live" ? t.liveNow > 0 && t.status === "on" : filter === "on" ? t.status === "on" : filter === "removed" ? t.status === "removed" : true));
       return {
         count: list.length,
         node: (
-          <Table head={["Tournament", "Format", "Teams", "Played", "Live now", "Views", "Organiser", "Created", "Last activity"]} empty={list.length === 0}>
+          <>
+          <p className="mb-3 text-sm text-primary-500">{LISTING_COPY.note}</p>
+          <Table head={["Tournament", LISTING_COPY.column, "Format", "Teams", "Played", "Live now", "Views", "Organiser", "Created", "Last activity"]} empty={list.length === 0}>
             {list.map((t) => (
               <tr key={t.code}>
                 <td className="px-4 py-3 min-w-[11rem]">
@@ -417,6 +448,10 @@ async function renderView(v: View, filter: string, city: string | null = null): 
                   </a>
                   <span className="block font-mono text-[12px] text-primary-400">/tournament/{t.code}</span>
                   {t.status === "removed" && <Badge className="bg-primary-100 text-primary-500">Taken down</Badge>}
+                </td>
+                {/* On the Live page and its turf's page unless private or taken off; one removed by its organiser, or made without an account, is on no list. */}
+                <td className="px-4 py-3 min-w-[8rem]">
+                  <ListingCell vis={vis} kind="tournament" code={t.code} why={t.status === "removed" ? LISTING_COPY.nothing : t.organiser ? null : LISTING_COPY.noAccount} />
                 </td>
                 <td className="px-4 py-3 text-primary-700 whitespace-nowrap">{t.format}</td>
                 <td className="px-4 py-3 tabular-nums">{t.teams}</td>
@@ -445,25 +480,32 @@ async function renderView(v: View, filter: string, city: string | null = null): 
               </tr>
             ))}
           </Table>
+          </>
         ),
       };
     }
 
     case "live": {
       const now = Date.now();
-      const res = await getAdminLiveLinks(filter as LiveFilter, now);
+      const [res, vis] = await Promise.all([getAdminLiveLinks(filter as LiveFilter, now), getLiveVisibility()]);
       if (!res.ok) return failedView(res.reason, "the links");
       const links = res.data;
       return {
         count: links.length,
         node: (
-          <Table head={["Link", "Started by", "Sport", "Match", "Title and venue", "Status", "Updates", "Views", "Started", "Last update"]} empty={links.length === 0}>
+          <>
+          <p className="mb-3 text-sm text-primary-500">{LISTING_COPY.note}</p>
+          <Table head={["Link", LISTING_COPY.column, "Started by", "Sport", "Match", "Title and venue", "Status", "Updates", "Views", "Started", "Last update"]} empty={links.length === 0}>
             {links.map((l) => (
               <tr key={l.code}>
                 <td className="px-4 py-3 whitespace-nowrap">
                   <a href={`/live/${l.code}`} target="_blank" rel="noopener" className="inline-flex items-center gap-1 font-mono text-[12px] text-accent-700 hover:underline">
                     /live/{l.code} <ExternalLink className="w-3 h-3" />
                   </a>
+                </td>
+                {/* On the Live page unless private or taken off; a link with no score left, or with no account recorded, is on no list. */}
+                <td className="px-4 py-3 min-w-[8rem]">
+                  <ListingCell vis={vis} kind="match" code={l.code} why={l.status !== "live" && l.status !== "done" ? LISTING_COPY.nothing : l.starter ? null : LISTING_COPY.noAccount} />
                 </td>
                 {/* The account the server verified on the link's first write (20261029_live_link_starts.sql); older links have none. */}
                 <td className="px-4 py-3 min-w-[8.5rem]">
@@ -518,6 +560,7 @@ async function renderView(v: View, filter: string, city: string | null = null): 
               </tr>
             ))}
           </Table>
+          </>
         ),
       };
     }

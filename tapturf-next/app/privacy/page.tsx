@@ -221,12 +221,15 @@ const SECTIONS: LegalSection[] = [
           those usernames go with the match. While you follow a live score, your browser joins a count of
           people watching it. Nothing about you is sent. Opening a live score also adds one to its view count (and,
           once a day per browser, to its count of viewers), which identifies nobody and is kept after the match is cleared.
-          From 1 December 2026 a live link you turn on is public unless you choose Private: it is listed on
+          From 1 December 2026 a live link is public unless you choose Private: it is listed on
           TapTurf&rsquo;s Live page (tapturf.in/live) for anyone to find, with the two sides, the sport, the
           score and the tournament it is part of, never with your name. Choose Private when you turn the link
           on, or any time after where you share it, and only people you send the link to can open it; it
           leaves the Live page within a couple of minutes. A match that is part of a tournament follows the
-          tournament&rsquo;s choice. A link turned on before then is not listed unless you choose Public.
+          tournament&rsquo;s choice. This also applies to a link turned on before then, when this page said
+          links were listed nowhere on TapTurf: if yours is one that is listed, we sent you a notice in the
+          app. The Live page lists a match while it is being scored and, once it has finished, for 7 days.
+          TapTurf may take a match off the Live page; it still opens by its link.
         </p>
         <p id="match-history" className="scroll-mt-24">
           <strong>Match history and player stats.</strong> Signing in is optional: the tools work the same
@@ -256,8 +259,10 @@ const SECTIONS: LegalSection[] = [
           choose Private: it is also listed on TapTurf&rsquo;s Live page (tapturf.in/live) for anyone to
           find, with its name, venue, format, progress and its matches being scored live, never who organises
           it. Choose Private when you create it, or under Manage, Settings, and it is on neither that page nor
-          its turf&rsquo;s page: only people you send the link to can open it. A tournament started before
-          then is not on the Live page unless you choose Public. This also applies to tournaments that were on before 27 November
+          its turf&rsquo;s page: only people you send the link to can open it. This also applies to a
+          tournament started before then: if yours is one that is listed, we sent you a notice in the app.
+          TapTurf may take a tournament off the Live page and its turf&rsquo;s page; it still opens by its
+          link. Being listed on a turf&rsquo;s page also applies to tournaments that were on before 27 November
           2026: if yours is one, we sent you a notice in the app. We also keep a one-way hash of your
           network address (never the address itself) so one network cannot make tournaments in bulk. From 29
           November 2026 you need to be signed in to start one (or to share a turf session&rsquo;s live
@@ -423,9 +428,11 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           <strong>Live scores.</strong> Anyone with a live link can see that score, names included.
-          Links are hidden from search engines and are not listed anywhere on TapTurf, except that a match of
-          a tournament listed on its venue&rsquo;s page (see &ldquo;Live tournaments&rdquo;) is linked from that
-          page while it is being scored. Anyone who has a link
+          Unless you chose Private, the match is listed on TapTurf&rsquo;s Live page (see &ldquo;Live score
+          links&rdquo;), and a match of a tournament listed on its venue&rsquo;s page (see &ldquo;Live
+          tournaments&rdquo;) is linked from that page while it is being scored; a private one is listed
+          nowhere on TapTurf. A score&rsquo;s own page is hidden from search engines; the Live page itself
+          is not, so the two sides and the score of a public match can be found through it. Anyone who has a link
           can forward it, so ask your players before you add or tag them. Turn the link off in the scorer at
           any time, or email <Email /> and we will take it down.
         </p>
@@ -433,10 +440,11 @@ const SECTIONS: LegalSection[] = [
           <strong>Live tournaments.</strong> Anyone with a tournament&rsquo;s link can see it, team names and
           results included, and who started it when that person&rsquo;s profile is public. A live score that is
           one of a tournament&rsquo;s matches names the tournament and links to it, as the tournament links to
-          that score, so anyone with either link can reach the other. Like live links, tournaments are hidden
-          from search engines, and they are not listed anywhere on TapTurf, with one exception: a tournament
-          whose organiser was signed in and picked a TapTurf turf as its venue is listed on that turf&rsquo;s
-          page while it is on. Take it down from its page at any time, or email <Email /> and we will.
+          that score, so anyone with either link can reach the other. Unless its organiser chose Private, a
+          tournament kept with an account is listed on TapTurf&rsquo;s Live page, and on its turf&rsquo;s page
+          when a TapTurf turf is its venue, while it is on; a private one is listed nowhere on TapTurf. A
+          tournament&rsquo;s own page is hidden from search engines; the Live page itself is not. Take it
+          down from its page at any time, or email <Email /> and we will.
         </p>
         <p>
           <strong>Your profile.</strong> Once you keep the username we gave you or pick your own, your username, name, photo and join month are

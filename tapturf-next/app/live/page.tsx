@@ -3,18 +3,21 @@ import Link from "next/link";
 import { Activity, Tally5, Trophy } from "lucide-react";
 import { LiveBrowse } from "@/components/live/LiveBrowse";
 import { LIVE_PAGE as W } from "@/lib/live/browse";
+import { DEFAULT_OG_IMAGE, OG_BASE, ROBOTS_INDEX, SITE_URL, TWITTER_CARD } from "@/lib/seo/defaults";
 
 /**
  * /live: live scores, tournaments and results for anyone to browse (the
- * site owner, 30 Nov 2026). Only what its host made public
- * (lib/live/visibility.ts). The page itself is static: its lists are read
+ * site owner, 30 Nov 2026). Everything its host did not make private
+ * (lib/live/visibility.ts) and TapTurf did not take off
+ * (/admin/live, /admin/tournaments). The page itself is static: its lists are read
  * in the browser from GET /api/live/browse, one copy everyone shares, so
  * a view is not a database read and nothing here is prerendered from the
  * database.
  *
- * Not in search for now (noindex, follow) and not in the sitemap: the
- * title, the description and whether Google lists the page are the site
- * owner's to approve.
+ * In search and in the sitemap: asked "Should Google index /live?", the
+ * site owner answered yes (30 Nov 2026). The title and the description
+ * are his to change. A score's own page (/live/<code>) and a
+ * tournament's stay out of search, as the privacy page says.
  */
 const TITLE = "Live Scores and Tournaments";
 const DESCRIPTION = "Live scores for cricket, football, badminton and more, with tournaments and the latest results from matches scored on TapTurf.";
@@ -23,7 +26,15 @@ export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   alternates: { canonical: W.path },
-  robots: { index: false, follow: true },
+  robots: ROBOTS_INDEX,
+  twitter: TWITTER_CARD,
+  openGraph: {
+    ...OG_BASE,
+    images: [DEFAULT_OG_IMAGE],
+    title: `${TITLE} | TapTurf`,
+    description: DESCRIPTION,
+    url: `${SITE_URL}${W.path}`,
+  },
 };
 
 const START = [

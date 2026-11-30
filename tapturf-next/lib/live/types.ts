@@ -161,7 +161,7 @@ export type LiveLinkRecord = {
   /**
    * Public or Private (lib/live/visibility.ts): true, on TapTurf's Live
    * page; false, by its link only. Absent: a link from before the Live
-   * page, never chosen and not listed.
+   * page, never chosen, which is public too.
    */
   listed?: boolean;
   /** The choice the server last said it holds. listed !== listedSent: the next send carries the choice. */

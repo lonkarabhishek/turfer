@@ -235,7 +235,7 @@ export function SettingsSheet({ t, send, onClose }: { t: Tournament; send: Send;
   const [venue, setVenue] = useState<Venue | null>(t.settings.venue);
   const [starts, setStarts] = useState(t.settings.starts ?? "");
   const [ends, setEnds] = useState(t.settings.ends ?? "");
-  // Public or Private. Undefined: started before the Live page and never chosen, which a save leaves as it is.
+  // Public or Private. Undefined: started before the Live page and never chosen (public), which a save leaves as it is.
   const [listed, setListed] = useState<boolean | undefined>(t.settings.listed);
   const { busy, error, setError, run } = useSend(send, onClose);
   const save = () => {

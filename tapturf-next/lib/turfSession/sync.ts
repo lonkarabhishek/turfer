@@ -157,7 +157,7 @@ export function nextOp(s: Session, view: Tournament | null, fresh: boolean): Ste
     return settings(clamp(count, 1, MAX_SERIES));
   }
   // 6. Public or Private, once chosen on this phone: the page's settings follow. Never for a session that has not chosen
-  //    (one from before the Live page stays as it is).
+  //    (one from before the Live page records no choice, which is public).
   if (s.live.listed !== undefined && view.settings.listed !== s.live.listed) {
     return { op: { op: "settings", name: view.name || sessionName(s), settings: { ...view.settings, listed: s.live.listed } } };
   }

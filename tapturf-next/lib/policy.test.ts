@@ -316,12 +316,14 @@ test("policy: a tournament with a TapTurf turf as its venue is listed on that tu
   const at = page.indexOf('<p id="live-tournaments"');
   const para = page.slice(at, page.indexOf("</p>", at));
   assert.match(para, /A tournament kept with your account \(you were signed in when you made it, or signed in on its page since\) with a TapTurf turf picked as its venue is listed on that turf&rsquo;s page while it is on, with its name, format, progress and links to its page and to any of its matches being scored live, never who organises it; one run without signing in is not listed there\. Change or remove the venue under Manage and it leaves that page within about ten minutes\./);
-  assert.match(para, /This also applies to tournaments that were on before 27 November 2026: if yours is one, we sent you a notice in the app\./);
-  // The old promise that tournaments and live links are listed nowhere is gone; the one place is said where others' view is described.
+  assert.match(para, /Being listed on a turf&rsquo;s page also applies to tournaments that were on before 27 November 2026: if yours is one, we sent you a notice in the app\./);
+  // The old promise that tournaments and live links are listed nowhere is gone: where others' view is described, it says where each is
+  // listed (the Live page, a turf's page) unless its host chose Private, and that only a private one is listed nowhere.
   assert.doesNotMatch(page, /tournaments are not listed anywhere on TapTurf and are hidden/);
   assert.doesNotMatch(page, /Links are not listed anywhere on TapTurf and are hidden/);
-  assert.match(page, /tournaments are hidden from search engines, and they are not listed anywhere on TapTurf, with one exception: a tournament whose organiser was signed in and picked a TapTurf turf as its venue is listed on that turf&rsquo;s page while it is on\./);
-  assert.match(page, /Links are hidden from search engines and are not listed anywhere on TapTurf, except that a match of a tournament listed on its venue&rsquo;s page \(see &ldquo;Live tournaments&rdquo;\) is linked from that page while it is being scored\. Anyone who has a link can forward it/);
+  assert.doesNotMatch(page, /not listed anywhere on TapTurf/);
+  assert.match(page, /Unless its organiser chose Private, a tournament kept with an account is listed on TapTurf&rsquo;s Live page, and on its turf&rsquo;s page when a TapTurf turf is its venue, while it is on; a private one is listed nowhere on TapTurf\. A tournament&rsquo;s own page is hidden from search engines; the Live page itself is not\./);
+  assert.match(page, /Unless you chose Private, the match is listed on TapTurf&rsquo;s Live page \(see &ldquo;Live score links&rdquo;\), and a match of a tournament listed on its venue&rsquo;s page \(see &ldquo;Live tournaments&rdquo;\) is linked from that page while it is being scored; a private one is listed nowhere on TapTurf\. A score&rsquo;s own page is hidden from search engines; the Live page itself is not, so the two sides and the score of a public match can be found through it\. Anyone who has a link can forward it/);
   assert.match(page, /A session started from a game is also shown on that game&rsquo;s page to anyone who can see the game, and, when the game is at a turf listed on TapTurf, on that turf&rsquo;s page while it is on, as any live tournament with that venue is\./);
   // What the sentence says is what the read gives the page (20261128_turf_events.sql): nothing about the organiser.
   const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261128_turf_events.sql"), "utf8");

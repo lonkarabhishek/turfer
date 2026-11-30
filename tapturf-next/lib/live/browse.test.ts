@@ -122,11 +122,16 @@ test("one shared copy: the timers keep the page from costing a read per view", (
   assert.doesNotMatch(page, /liveBrowse\(|browse\.server|createReadOnlyClient|revalidate/, "the page itself reads nothing: no database read at build or per view");
 });
 
-test("the page is out of search until the site owner says so, and says nothing it should not", () => {
+test("the page is in search, as the site owner said, and says nothing it should not", () => {
   const page = read("app/live/page.tsx");
-  assert.match(page, /robots: \{ index: false, follow: true \}/);
+  assert.match(page, /robots: ROBOTS_INDEX,/);
+  assert.doesNotMatch(page, /index: false/);
   assert.match(page, /alternates: \{ canonical: W\.path \}/);
-  assert.doesNotMatch(read("app/sitemap.ts"), /["'`]\/live["'`]/, "not in the sitemap");
+  assert.match(page, /url: `\$\{SITE_URL\}\$\{W\.path\}`,/, "its share card names the page");
+  assert.match(read("app/sitemap.ts"), /url: `\$\{BASE\}\/live`,\n\s+changeFrequency: "hourly",/, "in the sitemap");
+  // A score's own page and a tournament's stay out of search.
+  assert.match(read("app/live/[code]/page.tsx"), /index: false/);
+  assert.match(read("app/tournament/[code]/page.tsx"), /index: false/);
   assert.equal(LIVE_PAGE.path, "/live");
   // Any sport, not only cricket: the page says so, and a scoreboard's match is listed as a cricket match is.
   assert.match(LIVE_PAGE.intro, /^Cricket, football, badminton, pickleball, any sport: /);
@@ -146,7 +151,7 @@ test("public unless the host says private, and the words say what each means", (
   for (const kind of ["match", "tournament", "session"] as const) {
     assert.match(visibilityLine(kind, true), /Anyone can find this .* on TapTurf's Live page/);
     assert.match(visibilityLine(kind, false), /Only people you send the link to can see this/);
-    assert.match(visibilityLine(kind, undefined), /started before the Live page, so it is not listed there\. Pick Public to list it\./);
+    assert.equal(visibilityLine(kind, undefined), visibilityLine(kind, true), "started before the Live page and never chosen: public, as the site owner decided");
   }
   assert.match(visibilityLine("tournament", false), /not on its turf's page/, "a private tournament is off its turf's page too");
   assert.match(visibilityLine("tournament", true), /shows on that turf's page too/);
@@ -198,10 +203,15 @@ test("the server records a scorecard's choice for its secret holder, and the rou
 
 test("the privacy page says what is listed, the default, and how to make it private", () => {
   const page = read("app/privacy/page.tsx").replace(/\s+/g, " ");
-  assert.match(page, /From 1 December 2026 a live link you turn on is public unless you choose Private: it is listed on TapTurf&rsquo;s Live page \(tapturf\.in\/live\) for anyone to find, with the two sides, the sport, the score and the tournament it is part of, never with your name\./);
-  assert.match(page, /A link turned on before then is not listed unless you choose Public\./);
+  assert.match(page, /From 1 December 2026 a live link is public unless you choose Private: it is listed on TapTurf&rsquo;s Live page \(tapturf\.in\/live\) for anyone to find, with the two sides, the sport, the score and the tournament it is part of, never with your name\./);
+  // Started before the Live page: listed too (the site owner's yes), said with the notice each host was sent, and TapTurf's take-off.
+  assert.match(page, /This also applies to a link turned on before then, when this page said links were listed nowhere on TapTurf: if yours is one that is listed, we sent you a notice in the app\./);
+  assert.match(page, /TapTurf may take a match off the Live page; it still opens by its link\./);
+  assert.match(page, /TapTurf may take a tournament off the Live page and its turf&rsquo;s page; it still opens by its link\./);
+  assert.doesNotMatch(page, /is not listed unless you choose Public|is not on the Live page unless you choose Public/);
+  assert.match(read("supabase/migrations/20261207_live_public_notice.sql"), /insert into public\.notifications/, "the notice the page speaks of is a file in the repo");
   assert.match(page, /From 1 December 2026 a tournament you start is public unless you choose Private: it is also listed on TapTurf&rsquo;s Live page/);
-  assert.match(page, /it is on neither that page nor its turf&rsquo;s page: only people you send the link to can open it\. A tournament started before then is not on the Live page unless you choose Public\./);
+  assert.match(page, /it is on neither that page nor its turf&rsquo;s page: only people you send the link to can open it\. This also applies to a tournament started before then: if yours is one that is listed, we sent you a notice in the app\./);
   assert.match(page, /whether you picked Public or Private for a live link, when turning it on sends you to sign in first\./);
   assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-11-30";/);
 });

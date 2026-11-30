@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, KIND_LINE_MAX, TAG_PLAYED_ASK, TOURNAMENT_HOST_SHOWN, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
+import { BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, KIND_LINE_MAX, LIVE_NOW_PUBLIC, TAG_PLAYED_ASK, TOURNAMENT_HOST_SHOWN, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
 import { BOOKINGS_LINE, claimCopyProblem } from "../turfPage/claimPrompts";
 
 test("approved: their turf is on myTapturf now", () => {
@@ -110,6 +110,21 @@ test("notificationLink: an organiser told their tournament shows on a turf's pag
   // The type and the words are the migration's own.
   const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261128_turf_events_notice.sql"), "utf8");
   assert.ok(sql.includes("       'tournament_on_turf_page',\n       'Your tournament now shows on the turf''s page',\n       x.name || ' now shows on ' || x.turf_name || '''s page on TapTurf, because you picked that turf as its venue. To take it off, change the venue under Manage.',\n       jsonb_build_object('code', x.code),"));
+});
+
+test("notificationLink: a host told their match or tournament now shows on the Live page goes to where Private is picked", () => {
+  assert.equal(LIVE_NOW_PUBLIC, "live_now_public");
+  assert.deepEqual(notificationLink(LIVE_NOW_PUBLIC, { kind: "tournament", code: "abcdefghijkl" }), { href: "/tournament/abcdefghijkl", label: "Open the tournament" });
+  assert.deepEqual(notificationLink(LIVE_NOW_PUBLIC, { kind: "match", code: "abcdefghijkl", tool: "cricket" }), { href: "/tools/cricket-live-scorer", label: "Open the scorer" });
+  assert.deepEqual(notificationLink(LIVE_NOW_PUBLIC, { kind: "match", code: "abcdefghijkl", tool: "board" }), { href: "/tools/live-scoreboard", label: "Open the scorer" });
+  // A code or a kind that is not one goes nowhere (the notification just marks read): never a made-up path.
+  for (const bad of [null, {}, { kind: "tournament", code: "ABCDEFGHIJKL" }, { kind: "tournament", code: "abcdefghijkl/../admin" }, { kind: "game", code: "abcdefghijkl" }, { code: "abcdefghijkl" }]) assert.equal(notificationLink(LIVE_NOW_PUBLIC, bad), null);
+  // Both scorers are real pages, and the type and the words are the migration's own.
+  for (const page of ["app/tools/cricket-live-scorer", "app/tools/live-scoreboard"]) assert.ok(fs.existsSync(path.join(process.cwd(), page)), page);
+  const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261207_live_public_notice.sql"), "utf8");
+  assert.ok(sql.includes("       'live_now_public',\n       case when x.kind = 'tournament' then 'Your tournament now shows on TapTurf''s Live page' else 'Your match now shows on TapTurf''s Live page' end,"));
+  assert.ok(sql.includes("jsonb_build_object('kind', x.kind, 'code', x.code, 'tool', x.tool)"));
+  assert.ok(sql.includes("pick Private under Manage, Settings on its page.") && sql.includes("tap Share and pick Private."));
 });
 
 test("notificationLink: a username TapTurf gave goes to the Profile section's card, whatever its metadata", () => {

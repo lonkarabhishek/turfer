@@ -2,13 +2,14 @@
 
 import { useId } from "react";
 import { Globe, Lock } from "lucide-react";
-import { VISIBILITY_COPY as W, visibilityLine, type VisibilityKind } from "@/lib/live/visibility";
+import { VISIBILITY_COPY as W, isListed, visibilityLine, type VisibilityKind } from "@/lib/live/visibility";
 
 /**
  * Public or Private (lib/live/visibility.ts has every word and the rule).
  * Two buttons side by side and one line under them saying what the picked
- * one means. value undefined: started before the Live page, neither is
- * picked. Changes nothing itself: the caller keeps and sends the choice.
+ * one means. value undefined: started before the Live page and never
+ * chosen, which is public, so Public shows picked. Changes nothing
+ * itself: the caller keeps and sends the choice.
  */
 export function VisibilityChoice({
   kind,
@@ -29,7 +30,7 @@ export function VisibilityChoice({
   const labelId = useId();
   const lineId = useId();
   const option = (listed: boolean) => {
-    const on = value === listed;
+    const on = isListed(value) === listed;
     const Icon = listed ? Globe : Lock;
     return (
       <button
@@ -48,7 +49,7 @@ export function VisibilityChoice({
     );
   };
   return (
-    <div className={className} data-visibility={value === undefined ? "unset" : value ? "public" : "private"}>
+    <div className={className} data-visibility={isListed(value) ? "public" : "private"}>
       <p id={labelId} className="mb-1.5 text-[13px] font-semibold text-primary-800">
         {W.label}
       </p>

@@ -92,6 +92,13 @@ export const TOURNAMENT_HOST_SHOWN = "tournament_host_shown";
 export const TOURNAMENT_ON_TURF_PAGE = "tournament_on_turf_page";
 
 /**
+ * A host is told once that their match or tournament, started before the Live page, now shows on it
+ * (20261207_live_public_notice.sql; metadata {kind, code} and, for a match, the tool that scored it: the choice of
+ * Private is under Manage, Settings on a tournament's page, and where a match is shared in its scorer).
+ */
+export const LIVE_NOW_PUBLIC = "live_now_public";
+
+/**
  * An account that had no username was given one and told once (20261128_usernames_assigned.sql;
  * lib/account/assigned.ts ASSIGNED_NOTICE has the words, and its test holds this type to it).
  */
@@ -115,6 +122,13 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   if (type === TOURNAMENT_HOST_SHOWN) return { href: "/dashboard?tab=profile#find-and-tag", label: "Open that switch" };
   // The way to take it off the turf's page is the tournament's own venue, under Manage on its page.
   if (type === TOURNAMENT_ON_TURF_PAGE) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}`, label: "Open the tournament" } : null;
+  // The way to make it private is the tournament's own settings, or the scorer that scored the match.
+  if (type === LIVE_NOW_PUBLIC) {
+    if (typeof m.code !== "string" || !/^[a-z0-9]{12}$/.test(m.code)) return null;
+    if (m.kind === "tournament") return { href: `/tournament/${m.code}`, label: "Open the tournament" };
+    if (m.kind === "match") return { href: m.tool === "board" ? "/tools/live-scoreboard" : "/tools/cricket-live-scorer", label: "Open the scorer" };
+    return null;
+  }
   // Older rows stored either { gameId } or { game_id }.
   const game = typeof m.gameId === "string" ? m.gameId : typeof m.game_id === "string" ? m.game_id : null;
   return game ? { href: gamePath({ id: game }), label: null } : null;
