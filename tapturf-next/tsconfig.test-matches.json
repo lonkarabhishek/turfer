@@ -8,8 +8,17 @@
     "strict": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
-    "lib": ["es2023", "dom"],
-    "types": ["node"]
+    "lib": [
+      "es2023",
+      "dom"
+    ],
+    "types": [
+      "node"
+    ]
   },
-  "files": ["lib/matches/matches.test.ts", "lib/dashboard/tabs.test.ts"]
+  "files": [
+    "lib/matches/matches.test.ts",
+    "lib/dashboard/tabs.test.ts",
+    "lib/matches/saved.test.ts"
+  ]
 }

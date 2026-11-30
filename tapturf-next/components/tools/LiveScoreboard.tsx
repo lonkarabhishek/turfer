@@ -20,6 +20,8 @@ import { BoardScreen, TOOL } from "./board/BoardScreen";
 import { deleteBoard, loadBoard, loadIndex, metaOf, saveBoard, savePrefs, setCurrent, type BoardIndex, type BoardMeta, type BoardPrefs } from "./board/storage";
 import type { ShareLive } from "./scorer/ShareSheet";
 import { canKeepLink, linkUrl, readReminder, shortUrl, startStep, useLiveSync, type LiveInfo } from "./scorer/live";
+import { keepFinished } from "./scorer/accountSave";
+import { SaveOffer } from "@/components/matches/SaveOffer";
 import { keepPick, takePick } from "./scorer/links";
 
 /** A live board touched within this long is reopened straight into scoring on reload. */
@@ -182,6 +184,8 @@ export function LiveScoreboard({ cta, liveLinks = false }: { cta: { label: strin
     for (const id of saved.dropped) live.remove(id);
     // After the save: a live send reads the board from storage.
     live.changed(b.id, boardShape(view));
+    // Signed in, and the match is finished: its scorecard is kept with the account too (lib/matches/saved.ts). Never for a guest, never awaited.
+    keepFinished({ userId: auth.user?.id, id: b.id, status: view.status, headline: view.headline, events: b.events.length, match: b, token: liveToken });
   };
 
   /** Whether the saved board is still being played: liveFor's inPlay, for a link closed by this phone's clock. */
@@ -421,6 +425,9 @@ export function LiveScoreboard({ cta, liveLinks = false }: { cta: { label: strin
           <p className="mt-2 text-[12px] text-primary-500">{liveLinks ? "Kept in this browser only, unless you turn on a live link. Clearing site data removes them." : "Kept in this browser only. Clearing site data removes them."}</p>
         </section>
       )}
+
+      {/* Optional sign-in to keep match history and player stats: only once there is a match on this phone. */}
+      {index.list.length > 0 && <SaveOffer className="mt-6" />}
 
       <ToolCta tool={TOOL} label={cta.label} href={cta.href} />
 

@@ -9,6 +9,7 @@ import { STATE_WORD, linkLine, linkState, linkTitle, linkWhen, orderLinks, sport
 import { OTHER_SPORTS, PHONE_HREF, SHORTCUTS, TOOL_MEDALS_HREF, heldMatch, matchesShape, phoneItems, toolMedalWords, type PhoneItem } from "@/lib/matches/phone";
 import { agoWords } from "@/lib/games/when";
 import { bringUp, type MatchesData } from "./useMatches";
+import { SavedMatches } from "./SavedMatches";
 
 const SHORTCUT_ICON: Record<(typeof SHORTCUTS)[number]["key"], typeof Activity> = { score: Activity, tournament: Trophy, toss: Coins, teams: Users };
 const PHONE_ICON: Record<PhoneItem["kind"], typeof Activity> = { cricket: Activity, board: Tally5, session: Repeat };
@@ -91,6 +92,8 @@ export function MyMatches({ data }: { data: MatchesData }) {
             );
           })}
         </ul>
+        {/* Match history kept with the account (another phone's matches too): draws nothing when there is none. */}
+        <SavedMatches className="mt-8" />
         <Foot medals={medals} />
       </div>
     );
@@ -113,6 +116,9 @@ export function MyMatches({ data }: { data: MatchesData }) {
       )}
 
       <MyTournaments rows={tournaments ?? []} />
+
+      {/* Match history and player stats, kept with the account (lib/matches/saved.ts): draws nothing before there is any. */}
+      <SavedMatches />
 
       {phone.items.length > 0 && (
         <section aria-labelledby="on-this-phone">

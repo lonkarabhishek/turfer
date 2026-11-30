@@ -228,6 +228,20 @@ const SECTIONS: LegalSection[] = [
           leaves the Live page within a couple of minutes. A match that is part of a tournament follows the
           tournament&rsquo;s choice. A link turned on before then is not listed unless you choose Public.
         </p>
+        <p id="match-history" className="scroll-mt-24">
+          <strong>Match history and player stats.</strong> Signing in is optional: the tools work the same
+          without it, and then nothing of a match is kept with an account. If you are signed in when you
+          finish a match in the Live Cricket Scorer or the Live Scoreboard, its scorecard is also kept with
+          your account: the two sides, the result, each innings&rsquo; score, and each batter&rsquo;s and
+          bowler&rsquo;s figures under the names you typed (for a scoreboard, the score, the sets and who
+          scored). Your browser sends the finished match to our server, which keeps only that scorecard,
+          never the ball by ball record. It shows on your Me tab, to you alone, as your match history, with
+          player stats added up from it; it is not listed anywhere and nobody else sees it. If this device
+          has finished matches from before, your Me tab offers to save them too, and nothing is sent until
+          you tap it. To take a match out, open it in your match history and choose Remove from history: its
+          scorecard is erased from our server at once, and we keep only a note that you removed it, so it is
+          not saved again. An account keeps up to 300 matches.
+        </p>
         <p id="live-tournaments" className="scroll-mt-24">
           <strong>Live tournaments.</strong> If you start a live tournament, or turn one from the Tournament
           Manager into a live one, what you type is sent to our server so others can follow it: the
@@ -568,7 +582,7 @@ const SECTIONS: LegalSection[] = [
         your cookie choice (section 5), banners you closed, whether you dismissed the &ldquo;install app&rdquo;
         prompt, whether we already asked you to pick a username, whether you tapped &ldquo;Not now&rdquo; on the username we gave you (so we wait 7 days before showing it again), the TapTurf profiles you tagged recently, the
         WhatsApp number you last gave players for a game, the matches and tournaments you score with our
-        free tools, which live scores and tournaments it opened in the last two days and when it last opened the map (so a reload is not counted as another view), and, so we can ask whether you got a slot without asking too often, the turf you last tapped Call or WhatsApp on (until you close the tab; it is sent to us only with your answer, if you give one) and when we last asked or you answered. If you asked a turf for a slot, the day and time you asked about are kept with that, and what you picked waits in the tab while you sign in (until you send it or close the tab). The same goes for a tournament you were setting up, and for whether you picked Public or Private for a live link, when turning it on sends you to sign in first. Only if you accept cookies does it also keep Google Analytics&rsquo; cookies, the short
+        free tools, which finished matches it has already saved to your account (see &ldquo;Match history and player stats&rdquo;), which live scores and tournaments it opened in the last two days and when it last opened the map (so a reload is not counted as another view), and, so we can ask whether you got a slot without asking too often, the turf you last tapped Call or WhatsApp on (until you close the tab; it is sent to us only with your answer, if you give one) and when we last asked or you answered. If you asked a turf for a slot, the day and time you asked about are kept with that, and what you picked waits in the tab while you sign in (until you send it or close the tab). The same goes for a tournament you were setting up, and for whether you picked Public or Private for a live link, when turning it on sends you to sign in first. Only if you accept cookies does it also keep Google Analytics&rsquo; cookies, the short
         visit note described under &ldquo;When you sign up&rdquo; and the random tag described under
         &ldquo;When you use our free tools&rdquo;; choosing Reject deletes them. For a live link or a live tournament it also keeps the key that lets only this browser update
         it; our server stores just a one-way hash of the key. While you are signed in, your browser also runs
@@ -577,7 +591,7 @@ const SECTIONS: LegalSection[] = [
         browser keeps its push address for us and notes which account turned them on. None of this is sent to us except the sign-in
         token, which identifies you to our server, the city you picked and whether you picked it or let your
         location find it (for the city note described under &ldquo;Your city&rdquo;), that one summary when
-        you create an account, the random tag with each use of a free tool, a match while its live link is on, and the push address when you turn notifications on. Clearing site data in your browser removes all of it. A live link that was
+        you create an account, the random tag with each use of a free tool, a match while its live link is on, a finished match if you are signed in (our server keeps only its scorecard), and the push address when you turn notifications on. Clearing site data in your browser removes all of it. A live link that was
         on then stops updating, as any live link does after 2 hours without a new score, and is cleared 30 days
         after its last update, or sooner if you email us.
       </p>
@@ -611,6 +625,9 @@ const SECTIONS: LegalSection[] = [
         <li>Sign-in and OTP logs are kept for up to 12 months, then removed.</li>
         <li>Call and WhatsApp tap counts are kept as totals; the link to your account is dropped after 90 days.</li>
         <li>The sign-up summary and your city stay with your account and are deleted with it, or sooner if you ask.</li>
+        <li>
+          A match in your match history stays with your account until you remove it or ask us to erase it.
+        </li>
         <li>
           Records of your free tool use stay with your account and are deleted with it, or sooner if you ask. Those kept
           with a browser&rsquo;s random tag are not tied to any account.

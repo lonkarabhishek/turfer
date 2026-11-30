@@ -14,6 +14,8 @@ import type { ShareLive } from "./scorer/Sheets";
 import { deleteMatch, loadIndex, loadMatch, metaOf, saveMatch, setCurrent, type MatchMeta, type ScorerIndex } from "./scorer/storage";
 import { writeHandoff } from "./scorer/handoff";
 import { canKeepLink, linkUrl, readReminder, shortUrl, startStep, useLiveSync, type LiveInfo } from "./scorer/live";
+import { keepFinished } from "./scorer/accountSave";
+import { SaveOffer } from "@/components/matches/SaveOffer";
 import { keepPick, takePick } from "./scorer/links";
 import { useWatchers } from "@/components/live/useWatchers";
 import { useLiveViews } from "@/components/live/useLiveViews";
@@ -189,6 +191,8 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
     for (const id of saved.dropped) live.remove(id);
     // After the save: a live send reads the match from storage.
     live.changed(m.id, view);
+    // Signed in, and the match is finished: its scorecard is kept with the account too (lib/matches/saved.ts). Never for a guest, never awaited.
+    keepFinished({ userId: auth.user?.id, id: m.id, status: view.status, headline: view.headline, events: m.events.length, match: m, token: liveToken });
   };
 
   /** Whether the saved match is still being played: liveFor's inPlay, for a link closed by this phone's clock. */
@@ -469,6 +473,9 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
           <p className="mt-2 text-[12px] text-primary-500">{liveLinks ? "Kept in this browser only, unless you turn on a live link. Clearing site data removes them." : "Kept in this browser only. Clearing site data removes them."}</p>
         </section>
       )}
+
+      {/* Optional sign-in to keep match history and player stats: only once there is a match on this phone. */}
+      {index.list.length > 0 && <SaveOffer className="mt-6" />}
 
       <ToolCta tool={TOOL} label={cta.label} href={cta.href} />
 
