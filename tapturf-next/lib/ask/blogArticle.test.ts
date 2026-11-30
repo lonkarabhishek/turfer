@@ -5,6 +5,12 @@ import type { RawVisual } from "./blogReply";
 import type { BlogVisual } from "./blogTypes";
 import { ALL_POSTS, type Block, type Post } from "../../content/blog";
 import { getBlogTurf } from "../../content/blog/data/turfs";
+import { buildPriceMapPost } from "../blog/priceMap";
+import { PRICE_MAP_OCT_2026 } from "../blog/priceMap.fixture";
+
+// India's Turf Price Map as first published. The live post is rebuilt from a new snapshot about once a month
+// (content/blog/data/turfPriceMap.ts), so these tests read the same builder over a snapshot that never changes.
+const INDIA_POST = buildPriceMapPost(PRICE_MAP_OCT_2026);
 import { slugify } from "../utils/slugify";
 
 const bySlug = (slug: string): Post => {
@@ -603,7 +609,7 @@ test("parseAmount: every real price cell parses, every 'Call' and range does not
   const evening = rates.rows.map((r) => parseAmount(r[2]));
   assert.deepEqual(evening, [1000, 600, null, 1000, 1000, 2400, 1100, 1000, 1100, 800]);
   assert.deepEqual(rates.rows.map((r) => parseAmount(r[4])), rates.rows.map(() => null));
-  const india = readArticle(bySlug("india-turf-price-map-2026")).datasets.find((d) => d.source === "table");
+  const india = readArticle(INDIA_POST).datasets.find((d) => d.source === "table");
   assert.ok(india);
   for (const r of india.rows) for (const c of r.slice(1)) assert.notEqual(parseAmount(c), null, c);
 });
@@ -720,7 +726,7 @@ test("bars from a dataset: ratings from the turf cards, area table; a 14-city ta
   ]);
 
   // 14 cities, all of them: a cut would drop the cheapest or the costliest (Delhi, the article's headline).
-  const india = readArticle(bySlug("india-turf-price-map-2026"));
+  const india = readArticle(INDIA_POST);
   const cities = india.datasets.find((d) => d.source === "table");
   assert.ok(cities && cities.rows.length === 14);
   const chart = (sort: RawVisual["sort"]) => kind(buildVisual(india, V({ kind: "bars", title: "Median by city", dataset: cities.n, label_column: 0, value_column: 2, sort, unit: "₹ per hour" }), noArt), "bars");
@@ -996,7 +1002,7 @@ test("compare: two or three named columns, rows that fit, two to eight", () => {
   assert.equal(v.rows.length, 8);
   assert.ok(!v.rows.some((r) => r.label === "Bad"));
   // Four columns: the first three are kept and each row's values stay under their column.
-  const india = readArticle(bySlug("india-turf-price-map-2026"));
+  const india = readArticle(INDIA_POST);
   const four = kind(
     buildVisual(india, V({ kind: "compare", title: "Cities", columns: ["Pune", "", "Nashik", "Mumbai", "Delhi"], rows: [{ label: "Median", values: ["₹1,000", "?", "₹600", "₹1,250", "₹1,500"] }, { label: "Lowest", values: ["₹200", "?", "₹300", "₹700", "₹240"] }] }), noArt),
     "compare",
@@ -1230,7 +1236,7 @@ test("venue links only for the venues the answer names", () => {
 });
 
 test("backingSections: a section that alone holds a claim's amount or venue", () => {
-  const india = readArticle(bySlug("india-turf-price-map-2026"));
+  const india = readArticle(INDIA_POST);
   const record = india.sections.find((s) => /most expensive hour/i.test(s.title));
   assert.ok(record);
   // ₹3,600 (the record venue's morning rate) is only in that section.
