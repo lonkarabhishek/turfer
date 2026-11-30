@@ -221,6 +221,12 @@ const SECTIONS: LegalSection[] = [
           those usernames go with the match. While you follow a live score, your browser joins a count of
           people watching it. Nothing about you is sent. Opening a live score also adds one to its view count (and,
           once a day per browser, to its count of viewers), which identifies nobody and is kept after the match is cleared.
+          From 1 December 2026 a live link you turn on is public unless you choose Private: it is listed on
+          TapTurf&rsquo;s Live page (tapturf.in/live) for anyone to find, with the two sides, the sport, the
+          score and the tournament it is part of, never with your name. Choose Private when you turn the link
+          on, or any time after where you share it, and only people you send the link to can open it; it
+          leaves the Live page within a couple of minutes. A match that is part of a tournament follows the
+          tournament&rsquo;s choice. A link turned on before then is not listed unless you choose Public.
         </p>
         <p id="live-tournaments" className="scroll-mt-24">
           <strong>Live tournaments.</strong> If you start a live tournament, or turn one from the Tournament
@@ -232,7 +238,12 @@ const SECTIONS: LegalSection[] = [
           its venue is listed on that turf&rsquo;s page while it is on, with its name, format, progress and
           links to its page and to any of its matches being scored live, never who organises it; one run
           without signing in is not listed there. Change or remove the venue under Manage and it leaves that
-          page within about ten minutes. This also applies to tournaments that were on before 27 November
+          page within about ten minutes. From 1 December 2026 a tournament you start is public unless you
+          choose Private: it is also listed on TapTurf&rsquo;s Live page (tapturf.in/live) for anyone to
+          find, with its name, venue, format, progress and its matches being scored live, never who organises
+          it. Choose Private when you create it, or under Manage, Settings, and it is on neither that page nor
+          its turf&rsquo;s page: only people you send the link to can open it. A tournament started before
+          then is not on the Live page unless you choose Public. This also applies to tournaments that were on before 27 November
           2026: if yours is one, we sent you a notice in the app. We also keep a one-way hash of your
           network address (never the address itself) so one network cannot make tournaments in bulk. From 29
           November 2026 you need to be signed in to start one (or to share a turf session&rsquo;s live
@@ -251,8 +262,9 @@ const SECTIONS: LegalSection[] = [
           viewers), which identifies nobody.
         </p>
         <p>
-          A turf session&rsquo;s live link puts the team names and match results on a page anyone with the link
-          can see; player names stay on your phone. A session started from a game is also shown on that
+          A turf session&rsquo;s live link puts the team names and match results on a page of its own, public
+          or private by the same choice as a tournament (you pick where you share the link); player names stay
+          on your phone. A session started from a game is also shown on that
           game&rsquo;s page to anyone who can see the game, and, when the game is at a turf listed on TapTurf, on
           that turf&rsquo;s page while it is on, as any live tournament with that venue is.
         </p>
@@ -556,7 +568,7 @@ const SECTIONS: LegalSection[] = [
         your cookie choice (section 5), banners you closed, whether you dismissed the &ldquo;install app&rdquo;
         prompt, whether we already asked you to pick a username, whether you tapped &ldquo;Not now&rdquo; on the username we gave you (so we wait 7 days before showing it again), the TapTurf profiles you tagged recently, the
         WhatsApp number you last gave players for a game, the matches and tournaments you score with our
-        free tools, which live scores and tournaments it opened in the last two days and when it last opened the map (so a reload is not counted as another view), and, so we can ask whether you got a slot without asking too often, the turf you last tapped Call or WhatsApp on (until you close the tab; it is sent to us only with your answer, if you give one) and when we last asked or you answered. If you asked a turf for a slot, the day and time you asked about are kept with that, and what you picked waits in the tab while you sign in (until you send it or close the tab). Only if you accept cookies does it also keep Google Analytics&rsquo; cookies, the short
+        free tools, which live scores and tournaments it opened in the last two days and when it last opened the map (so a reload is not counted as another view), and, so we can ask whether you got a slot without asking too often, the turf you last tapped Call or WhatsApp on (until you close the tab; it is sent to us only with your answer, if you give one) and when we last asked or you answered. If you asked a turf for a slot, the day and time you asked about are kept with that, and what you picked waits in the tab while you sign in (until you send it or close the tab). The same goes for a tournament you were setting up, and for whether you picked Public or Private for a live link, when turning it on sends you to sign in first. Only if you accept cookies does it also keep Google Analytics&rsquo; cookies, the short
         visit note described under &ldquo;When you sign up&rdquo; and the random tag described under
         &ldquo;When you use our free tools&rdquo;; choosing Reject deletes them. For a live link or a live tournament it also keeps the key that lets only this browser update
         it; our server stores just a one-way hash of the key. While you are signed in, your browser also runs

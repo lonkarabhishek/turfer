@@ -115,7 +115,8 @@ function toNext(x: unknown): TurfNext | null {
   };
 }
 
-function toTournament(x: unknown): TurfTournament | null {
+/** One tournament as public.turf_events_now answers it (and public.live_browse, lib/live/browse.ts), or null when it is not one. */
+export function toTournament(x: unknown): TurfTournament | null {
   const o = obj(x);
   if (!o) return null;
   const name = oneLine(o.name, 60);
@@ -355,6 +356,24 @@ export type EventItem = {
   linkSays: string;
 };
 
+/** One tournament's card, for the moment `now`: a turf's page and the Live page (lib/live/browse.ts) say it in the same words. */
+export function eventItem(t: TurfTournament, now: number): EventItem {
+  const link = tableLinkWords(t.format);
+  return {
+    code: t.code,
+    name: t.name,
+    live: t.live.map((l) => {
+      const sides = sidesWords(l);
+      return { href: `/live/${l.code}`, sides, says: `${LIVE_LABEL}: ${sides}, ${t.name}. Open the live scorecard` };
+    }),
+    facts: t.starts && comingUp(t, now) ? [formatWords(t), startsWords(t.starts, now), matchesWords(t.total)] : [formatWords(t), startedWords(t, now), playedWords(t.played, t.total)],
+    next: t.next && !t.live.length ? nextWords(t.next) : null,
+    href: `/tournament/${t.code}`,
+    link,
+    linkSays: `${link}: ${t.name}`,
+  };
+}
+
 /** The line under the heading, as the games section has one: whose these are. "A tournament with this turf as its venue." */
 export function venueWords(n: number): string {
   return n === 1 ? "A tournament with this turf as its venue." : "Tournaments with this turf as their venue.";
@@ -376,22 +395,7 @@ export type EventsCard = {
  */
 export function eventsCard(list: readonly TurfTournament[] | null | undefined, now: number): EventsCard | null {
   if (!list?.length) return null;
-  const items = list.slice(0, TURF_EVENTS_MAX_EACH).map((t): EventItem => {
-    const link = tableLinkWords(t.format);
-    return {
-      code: t.code,
-      name: t.name,
-      live: t.live.map((l) => {
-        const sides = sidesWords(l);
-        return { href: `/live/${l.code}`, sides, says: `${LIVE_LABEL}: ${sides}, ${t.name}. Open the live scorecard` };
-      }),
-      facts: t.starts && comingUp(t, now) ? [formatWords(t), startsWords(t.starts, now), matchesWords(t.total)] : [formatWords(t), startedWords(t, now), playedWords(t.played, t.total)],
-      next: t.next && !t.live.length ? nextWords(t.next) : null,
-      href: `/tournament/${t.code}`,
-      link,
-      linkSays: `${link}: ${t.name}`,
-    };
-  });
+  const items = list.slice(0, TURF_EVENTS_MAX_EACH).map((t) => eventItem(t, now));
   // "Coming up" only when nothing listed has started; one that is on makes the section "On at this turf", and each still says its own start.
   const shown = list.slice(0, TURF_EVENTS_MAX_EACH);
   return { heading: shown.every((t) => comingUp(t, now)) ? EVENTS_HEADING_SOON : EVENTS_HEADING, sub: venueWords(items.length), items };

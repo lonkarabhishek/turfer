@@ -13,6 +13,8 @@ import { readCreate, readShort, teamRange } from "@/lib/tournament/payload";
 import { newSecret, saveEntry } from "@/lib/tournament/store";
 import { DEFAULT_TOURNAMENT_POINTS, MAX_TEAMS, type Playoffs, type Points, type Settings, type Venue } from "@/lib/tournament/types";
 import { Field, NumberInput, PrimaryButton, Segmented, TextInput } from "@/components/tools/inputs";
+import { VisibilityChoice } from "@/components/live/VisibilityChoice";
+import { LISTED_BY_DEFAULT } from "@/lib/live/visibility";
 import { VenuePicker } from "./VenuePicker";
 import { createTournament, errorText, signedInNow, tournamentsReady } from "./api";
 
@@ -68,6 +70,8 @@ export function TournamentCreate() {
   const [overs, setOvers] = useState(6);
   const [points, setPoints] = useState<Points>(DEFAULT_TOURNAMENT_POINTS);
   const [venue, setVenue] = useState<Venue | null>(null);
+  // Public unless the organiser says otherwise (the site owner, 30 Nov 2026: "by default keep it public").
+  const [listed, setListed] = useState<boolean>(LISTED_BY_DEFAULT);
   const [starts, setStarts] = useState("");
   const [ends, setEnds] = useState("");
   const [more, setMore] = useState(false);
@@ -105,6 +109,7 @@ export function TournamentCreate() {
       setOvers(draft.overs);
       setPoints(draft.points);
       setVenue(draft.venue);
+      setListed(draft.listed !== false);
       setStarts(draft.starts);
       setEnds(draft.ends);
       setMore(!!draft.venue || !!draft.starts || !!draft.ends);
@@ -116,7 +121,7 @@ export function TournamentCreate() {
   /** Off to sign in, with the form kept for the way back. */
   const signInFirst = () => {
     try {
-      sessionStorage.setItem(DRAFT_KEY, writeDraft({ name, kind, legs, playoffs, triFinal, series, teams, overs, points, venue, starts, ends }, Date.now()));
+      sessionStorage.setItem(DRAFT_KEY, writeDraft({ name, kind, legs, playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed }, Date.now()));
     } catch {
       /* storage blocked: they fill it in again */
     }
@@ -141,8 +146,9 @@ export function TournamentCreate() {
       venue,
       starts: starts || null,
       ends: ends && (!starts || ends >= starts) ? ends : null,
+      listed,
     }),
-    [kind, legs, series, playoffs, triFinal, overs, points, venue, starts, ends, teams.length],
+    [kind, legs, series, playoffs, triFinal, overs, points, venue, starts, ends, listed, teams.length],
   );
   const counts = fixtureCount(settings, teams.length);
   const [, maxTeams] = teamRange(settings.format);
@@ -362,6 +368,9 @@ export function TournamentCreate() {
           </div>
         )}
       </div>
+
+      {/* Public or Private: on the Live page for anyone, or by its link only. */}
+      <VisibilityChoice kind="tournament" value={listed} onChange={setListed} disabled={busy} />
 
       <div className="rounded-2xl border border-primary-200 p-3.5 flex items-start gap-3">
         <CalendarDays className="w-5 h-5 text-accent-600 shrink-0 mt-0.5" aria-hidden />

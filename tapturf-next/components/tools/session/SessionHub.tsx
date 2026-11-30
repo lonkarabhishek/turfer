@@ -9,8 +9,10 @@ import type { LivePhase } from "./useSessionSync";
 import type { Session, SessionMatch } from "@/lib/turfSession/types";
 import { Sheet } from "../scorer/ui";
 import { ConfirmSheet } from "../scorer/ShareSheet";
+import { VisibilityChoice } from "@/components/live/VisibilityChoice";
+import { LISTED_BY_DEFAULT } from "@/lib/live/visibility";
 
-export type HubLive = { phase: LivePhase; waiting: number; ready: boolean; url: string | null; onStart: () => void; onRetry: () => void; onLogin: () => void };
+export type HubLive = { phase: LivePhase; waiting: number; ready: boolean; url: string | null; onStart: () => void; onRetry: () => void; onLogin: () => void; onListed: (listed: boolean) => void };
 
 /**
  * S3, the session at a glance between matches (or from scoring's X): the
@@ -321,11 +323,13 @@ function LiveBlock({ session, live }: { session: Session; live: HubLive }) {
       <section className={box}>
         {heading}
         <p className="mt-1 text-[14px] leading-snug text-primary-800">{fromGame ? "Shows on the game page once match 1 is over." : "Let friends follow: one link with the running result and every match. No app needed."}</p>
+        {/* Public or Private, picked before the link is made: a new link is public unless Private is picked. */}
+        <VisibilityChoice kind="session" value={session.live.listed ?? LISTED_BY_DEFAULT} onChange={live.onListed} className="mt-3" />
         <button type="button" onClick={live.onStart} className={btn}>
           <Radio className="w-4 h-4" aria-hidden /> {fromGame ? "Share a live link now" : "Share a live link"}
         </button>
         <p className="mt-2 text-[12px] leading-snug text-primary-600">
-          The team names and results go on a page anyone with the link can see; player names stay on this phone.{" "}
+          The team names and results go on that page; player names stay on this phone.{" "}
           <a href="/privacy#live-tournaments" target="_blank" rel="noopener" className="font-semibold text-accent-700 underline underline-offset-2">
             Privacy
           </a>
@@ -379,6 +383,8 @@ function LiveBlock({ session, live }: { session: Session; live: HubLive }) {
       <span className="sr-only" aria-live="polite">
         {copied ? "Link copied" : ""}
       </span>
+      {/* Public or Private, changed any time: the live page's settings follow this phone's (lib/turfSession/sync.ts). */}
+      <VisibilityChoice kind="session" value={session.live.listed} onChange={live.onListed} className="mt-4" />
     </section>
   );
 }

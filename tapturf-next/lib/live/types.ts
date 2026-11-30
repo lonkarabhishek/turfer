@@ -97,8 +97,13 @@ export type LiveGetResponse = {
 /** POST /api/live/new response: login (401) without a sign-in the server verifies, limit (429), unavailable (503). */
 export type LiveNewResponse = { code: string } | { error: LiveError };
 
-/** PUT /api/live/<code> body. match is the scorer's whole Match, or Board with sentAt set at send. */
-export type LivePutBody = { secret: string; match: unknown; rev: number };
+/**
+ * PUT /api/live/<code> body. match is the scorer's whole Match, or Board with sentAt set at send. listed: the
+ * host's Public or Private choice, sent with the first write and after a change until an answer carries it back.
+ */
+export type LivePutBody = { secret: string; match: unknown; rev: number; listed?: boolean };
+/** PATCH /api/live/<code> body: the choice alone, with the link's secret (as a stop: no sign-in, so a closed link can still be made private). */
+export type LiveListedBody = { secret: string; listed: boolean };
 /** The highest rev a PUT may carry (2^52), so the +1 a stop or an expiry adds stays a safe integer. Date.now() is far below it. */
 export const LIVE_MAX_REV = 2 ** 52;
 /** DELETE /api/live/<code> body. */
@@ -123,7 +128,8 @@ export type LiveStopBody = { secret: string };
  */
 export type LiveError = "stale" | "slow" | "forbidden" | "gone" | "limit" | "busy" | "too_big" | "bad" | "login" | "unavailable";
 
-export type LivePutResponse = { ok: true; rev: number } | { error: LiveError; rev?: number; idle?: true };
+/** listed: the choice the server now holds, only when this write carried one and it was recorded. */
+export type LivePutResponse = { ok: true; rev: number; listed?: boolean } | { error: LiveError; rev?: number; idle?: true };
 
 /**
  * The scorer's record of a link, per match id ("m..." cricket, "b..."
@@ -152,6 +158,14 @@ export type LiveLinkRecord = {
    */
   stopped?: "off" | "gone" | "closed" | "forbidden" | "limit" | "too_big";
   createdAt: number;
+  /**
+   * Public or Private (lib/live/visibility.ts): true, on TapTurf's Live
+   * page; false, by its link only. Absent: a link from before the Live
+   * page, never chosen and not listed.
+   */
+  listed?: boolean;
+  /** The choice the server last said it holds. listed !== listedSent: the next send carries the choice. */
+  listedSent?: boolean;
 };
 
 export type LiveLinks = { v: 1; links: Record<string, LiveLinkRecord> };

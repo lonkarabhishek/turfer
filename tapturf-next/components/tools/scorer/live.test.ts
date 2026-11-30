@@ -9,6 +9,7 @@ import {
   createLiveSync,
   handleResult,
   idleHere,
+  listedDue,
   keepaliveAllowed,
   liveInfo,
   makeSecret,
@@ -28,7 +29,7 @@ import {
   type LiveToken,
 } from "./live";
 import { askLiveLogin, liveReturn, takeLiveAsk } from "./liveLogin";
-import { loadLinks, saveLink } from "./links";
+import { LIVE_PICK_KEY, loadLinks, readPick, saveLink } from "./links";
 import { MAX_SAVED, loadMatch, saveMatch, type MatchMeta } from "./storage";
 
 const T0 = 1_760_000_000_000;
@@ -305,7 +306,7 @@ test("secret is 64 hex; short url drops the scheme", () => {
 type Call = {
   method: string;
   url: string;
-  body: { secret?: string; rev?: number; match?: { n: number; sentAt?: number } } | null;
+  body: { secret?: string; rev?: number; match?: { n: number; sentAt?: number }; listed?: boolean } | null;
   keepalive: boolean;
   /** The sign-in it carried (Authorization: Bearer), or null. */
   token: string | null;
@@ -752,7 +753,8 @@ test("engine: start mints a code, saves the link and sends", async () => {
   assert.equal(t.calls[0].url, "/api/live/new");
   await fail(t.calls[0], 200, { code: CODE });
   assert.equal(await started, null);
-  assert.deepEqual(t.links.m1, { code: CODE, secret: SECRET, on: true, rev: T0, sentRev: 0, createdAt: T0 });
+  // A link started from now on is public unless Private was picked (lib/live/visibility.ts).
+  assert.deepEqual(t.links.m1, { code: CODE, secret: SECRET, on: true, rev: T0, sentRev: 0, createdAt: T0, listed: true });
   assert.equal(t.calls[1].method, "PUT");
   assert.equal(t.calls[1].body?.rev, T0);
 
@@ -1239,4 +1241,132 @@ test("engine: a stop needs no sign-in", async () => {
   assert.deepEqual([t.calls[0].method, t.calls[0].token, tk.reads.n], ["DELETE", null, 0]);
   await ok(t.calls[0]);
   assert.equal(await off, true);
+});
+
+/* ------------------------------------------------------------------ */
+/* Public or Private (lib/live/visibility.ts)                          */
+/* ------------------------------------------------------------------ */
+
+test("answers: the choice the server recorded comes back with an ok, and only as a real boolean", () => {
+  assert.deepEqual(readReply(200, { ok: true, rev: 5, listed: true }), { r: "ok", rev: 5, listed: true });
+  assert.deepEqual(readReply(200, { ok: true, rev: 5, listed: false }), { r: "ok", rev: 5, listed: false });
+  assert.deepEqual(readReply(200, { ok: true, rev: 5, listed: "yes" }), { r: "ok", rev: 5 });
+  assert.equal(listedDue(link()), false, "a link from before the Live page never chose: nothing to send");
+  assert.equal(listedDue(link({ listed: true })), true);
+  assert.equal(listedDue(link({ listed: true, listedSent: true })), false);
+  assert.equal(listedDue(link({ listed: false, listedSent: true })), true, "changed since the server last heard");
+});
+
+test("engine: a new link is public unless Private was picked, and the first write carries the choice until the server says it back", async () => {
+  const t = rig({ matches: { m1: { n: 1 } } });
+  const started = t.sync.start("m1");
+  await tickOver();
+  assert.equal(t.calls[0].url, "/api/live/new");
+  await fail(t.calls[0], 200, { code: CODE });
+  assert.equal(await started, null);
+  assert.deepEqual([t.links.m1.listed, t.links.m1.listedSent], [true, undefined], "public by default");
+  assert.deepEqual([t.calls[1].method, t.calls[1].body?.listed], ["PUT", true], "the first write carries it");
+  // Stored, but the choice was not recorded (a database from before the file): the next write carries it again.
+  await ok(t.calls[1]);
+  assert.equal(t.links.m1.listedSent, undefined);
+  await t.advance(LIVE_SEND_EVERY_MS);
+  t.edit("m1", 2);
+  await tickOver();
+  assert.equal(t.calls[2].body?.listed, true);
+  await t.calls[2].answer(200, { ok: true, rev: t.calls[2].body?.rev, listed: true });
+  assert.deepEqual([t.links.m1.listed, t.links.m1.listedSent], [true, true], "said back: recorded");
+  await t.advance(LIVE_SEND_EVERY_MS);
+  t.edit("m1", 3);
+  await tickOver();
+  assert.equal(Object.hasOwn(t.calls[3].body ?? {}, "listed"), false, "and it is not sent again");
+  await ok(t.calls[3]);
+
+  // Private picked before the link is turned on.
+  const p = rig({ matches: { m1: { n: 1 } } });
+  const priv = p.sync.start("m1", false);
+  await tickOver();
+  await fail(p.calls[0], 200, { code: CODE });
+  assert.equal(await priv, null);
+  assert.equal(p.links.m1.listed, false);
+  assert.equal(p.calls[1].body?.listed, false, "the very first write says private");
+});
+
+test("engine: a link from before the Live page never sends a choice it did not make", async () => {
+  const t = rig({ links: { m1: link({ rev: T0 - 1, sentRev: T0 - 1 }) } });
+  t.edit("m1", 1);
+  assert.equal(Object.hasOwn(t.calls[0].body ?? {}, "listed"), false);
+  await ok(t.calls[0]);
+  assert.deepEqual([t.links.m1.listed, t.links.m1.listedSent], [undefined, undefined]);
+});
+
+test("engine: changing the choice tells the server at once with the secret alone, and keeps it only when the server took it", async () => {
+  const tk = tokens({ token: "t1" });
+  const t = rig({ links: { m1: link({ rev: T0, sentRev: T0, listed: true, listedSent: true }) }, matches: { m1: { n: 1 } }, token: tk.get });
+  const change = t.sync.setListed("m1", false);
+  await tickOver();
+  assert.deepEqual([t.calls[0].method, t.calls[0].url, t.calls[0].body, t.calls[0].token, tk.reads.n], ["PATCH", `/api/live/${CODE}`, { secret: SECRET, listed: false }, null, 0], "no sign-in: a link whose login lapsed can still be made private");
+  await t.calls[0].answer(200, { ok: true, listed: false });
+  assert.equal(await change, "ok");
+  assert.deepEqual([t.links.m1.listed, t.links.m1.listedSent], [false, false]);
+  // The server could not be reached: nothing changes here, so the screen never says private while it is still listed.
+  const again = t.sync.setListed("m1", true);
+  await tickOver();
+  await drop(t.calls[1]);
+  assert.equal(await again, "failed");
+  assert.deepEqual([t.links.m1.listed, t.links.m1.listedSent], [false, false]);
+  // The link shows no score any more.
+  const gone = t.sync.setListed("m1", true);
+  await tickOver();
+  await fail(t.calls[2], 410, { error: "gone" });
+  assert.equal(await gone, "gone");
+  assert.equal(t.links.m1.listed, false);
+  // A closed link (2 hours without an update) still has its secret: the change goes.
+  const c = rig({ links: { m1: link({ rev: T0, sentRev: T0, stopped: "closed", listed: true, listedSent: true }) }, matches: { m1: { n: 1 } } });
+  const closed = c.sync.setListed("m1", false);
+  await tickOver();
+  assert.equal(c.calls[0].method, "PATCH");
+  await c.calls[0].answer(200, { ok: true, listed: false });
+  assert.equal(await closed, "ok");
+  // No link, or one turned off: nothing to list.
+  assert.equal(await rig({}).sync.setListed("m1", true), "gone");
+  assert.equal(await rig({ links: { m1: link({ on: false, stopped: "off" }) } }).sync.setListed("m1", true), "gone");
+});
+
+test("engine: a choice made before the first write has reached the server waits for that write", async () => {
+  const t = rig({ links: { m1: link({ rev: T0, sentRev: 0, listed: true }) }, matches: { m1: { n: 1 } } });
+  assert.equal(await t.sync.setListed("m1", false), "ok");
+  assert.equal(t.links.m1.listed, false);
+  assert.deepEqual([t.calls.length, t.calls[0].method, t.calls[0].body?.listed], [1, "PUT", false], "no PATCH (the server has no row yet): the first write goes now, with the choice");
+  // Changed again while that write is on its way: its answer is for the old choice, and one more write carries the new one.
+  assert.equal(await t.sync.setListed("m1", true), "ok");
+  await t.calls[0].answer(200, { ok: true, rev: t.calls[0].body?.rev, listed: false });
+  assert.deepEqual([t.links.m1.listed, t.links.m1.listedSent], [true, false]);
+  await t.advance(LIVE_SEND_EVERY_MS);
+  assert.deepEqual([t.calls.length, t.calls[1].method, t.calls[1].body?.listed], [2, "PUT", true], "the choice never waits for the next ball");
+  await t.calls[1].answer(200, { ok: true, rev: t.calls[1].body?.rev, listed: true });
+  assert.deepEqual([t.links.m1.listed, t.links.m1.listedSent], [true, true]);
+});
+
+test("the choice is kept with the link's record, and the pick waits in the tab across a sign-in", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true });
+  try {
+    saveLink("m1", link({ listed: false, listedSent: true }));
+    saveLink("m2", link({ code: CODE2 }));
+    const back = loadLinks().links;
+    assert.deepEqual([back.m1.listed, back.m1.listedSent], [false, true]);
+    assert.deepEqual([Object.hasOwn(back.m2, "listed"), Object.hasOwn(back.m2, "listedSent")], [false, false], "a link that never chose keeps no key");
+    store.setItem(LIVE_LINKS_KEY, JSON.stringify({ v: 1, links: { m1: { ...link(), listed: "yes", listedSent: 1 } } }));
+    assert.deepEqual([loadLinks().links.m1.listed, loadLinks().links.m1.listedSent], [undefined, undefined], "only a real boolean is a choice");
+  } finally {
+    Reflect.deleteProperty(globalThis, "localStorage");
+  }
+  assert.equal(LIVE_PICK_KEY, "tapturf_live_pick_v1");
+  const raw = JSON.stringify({ id: "m1", listed: false, at: T0 });
+  assert.equal(readPick(raw, "m1", T0 + 60_000), false);
+  assert.equal(readPick(raw, "m2", T0 + 60_000), undefined, "another match's pick is not this one's");
+  assert.equal(readPick(raw, "m1", T0 + 30 * 60_000 + 1), undefined, "30 minutes at most");
+  assert.equal(readPick(raw, "m1", T0 - 1), undefined, "never from a clock ahead of this one");
+  for (const bad of [null, "", "{", "[]", JSON.stringify({ id: "m1", listed: "no", at: T0 })]) assert.equal(readPick(bad, "m1", T0), undefined);
 });

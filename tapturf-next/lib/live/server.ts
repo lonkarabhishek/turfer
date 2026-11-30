@@ -18,6 +18,7 @@ import {
   LIVE_MAX_REV,
   LIVE_SECRET_RE,
   type LiveError,
+  type LiveListedBody,
   type LivePutBody,
   type LiveStatus,
   type LiveStopBody,
@@ -450,7 +451,45 @@ export function parsePutBody(raw: unknown): LivePutBody | null {
   if (!secret) return null;
   const { match, rev } = raw as { match?: unknown; rev?: unknown };
   if (typeof rev !== "number" || !Number.isSafeInteger(rev) || rev <= 0 || rev > LIVE_MAX_REV) return null;
-  return { secret, match, rev };
+  // The host's Public or Private choice rides along only when it is a real boolean (lib/live/visibility.ts).
+  const listed = (raw as { listed?: unknown }).listed;
+  return typeof listed === "boolean" ? { secret, match, rev, listed } : { secret, match, rev };
+}
+
+/** A PATCH body: the link's secret and the choice, or null. */
+export function parseListedBody(raw: unknown): LiveListedBody | null {
+  const secret = secretOf(raw);
+  const listed = (raw as { listed?: unknown } | null)?.listed;
+  return secret && typeof listed === "boolean" ? { secret, listed } : null;
+}
+
+/** A database without live_match_listed_set (before 20261203_live_page.sql) is asked again only after this long, per instance. */
+const LISTED_MISSING_FOR_MS = 60_000;
+let listedMissingUntil = 0;
+
+/**
+ * Record whether a live scorecard is on the Live page, for whoever holds
+ * its secret (public.live_match_listed_set). ok, or why not: gone (no
+ * score to list), forbidden (not its secret), bad, unavailable (the
+ * database, or a database from before the file: nothing is recorded and
+ * the scorer goes on exactly as before). Never throws.
+ */
+export async function setLiveListed(code: string, secret: string, listed: boolean, now = Date.now()): Promise<"ok" | LiveError> {
+  const key = liveWriteKey();
+  if (!key || now < listedMissingUntil) return "unavailable";
+  try {
+    const res = await liveWriteClient().rpc("live_match_listed_set", { p_key: key, p_code: code, p_secret: secret, p_listed: listed });
+    if (res.error) {
+      // PGRST202: no such function. 42883: the same, from Postgres.
+      if (res.error.code === "PGRST202" || res.error.code === "42883") listedMissingUntil = now + LISTED_MISSING_FOR_MS;
+      else console.warn("live: listed set failed", code, res.error.code, res.error.message);
+      return "unavailable";
+    }
+    return liveResult(res.data);
+  } catch (e) {
+    console.warn("live: listed set failed", code, e);
+    return "unavailable";
+  }
 }
 
 /**

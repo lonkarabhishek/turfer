@@ -23,6 +23,7 @@
     "lib/live/tags.test.ts",
     "lib/live/gate.test.ts",
     "lib/admin/live.test.ts",
-    "lib/live/views.test.ts"
+    "lib/live/views.test.ts",
+    "lib/live/browse.test.ts"
   ]
 }

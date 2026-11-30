@@ -33,6 +33,8 @@ export type Draft = {
   venue: Venue | null;
   starts: string;
   ends: string;
+  /** Public or Private (lib/live/visibility.ts). Kept only when Private was picked: left out, it is the default, Public. */
+  listed?: boolean;
 };
 
 /** The words on the create screen about signing in (never "book", no hurry). */
@@ -109,7 +111,8 @@ export function readDraft(raw: string | null, now: number): Draft | null {
     if (n === null || s === null) return null;
     teams.push({ name: n, short: s });
   }
-  return { name, kind, legs, playoffs, triFinal: f.triFinal, series, teams, overs, points, venue, starts, ends };
+  if (f.listed !== undefined && typeof f.listed !== "boolean") return null;
+  return { name, kind, legs, playoffs, triFinal: f.triFinal, series, teams, overs, points, venue, starts, ends, ...(typeof f.listed === "boolean" ? { listed: f.listed } : {}) };
 }
 
 /** What is kept in the tab for a draft made at `now`. */

@@ -88,6 +88,13 @@ export type Settings = {
   /** YYYY-MM-DD, India's days. */
   starts: string | null;
   ends: string | null;
+  /**
+   * The organiser's choice (lib/live/visibility.ts): true, on TapTurf's Live
+   * page (/live); false, by its link only and on no list, its turf's page
+   * included. Absent: started before the Live page, never chosen (not on the
+   * Live page; on its turf's page as before).
+   */
+  listed?: boolean;
 };
 
 export type Team = { id: number; name: string; short: string | null };

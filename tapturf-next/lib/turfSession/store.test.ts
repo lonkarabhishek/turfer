@@ -63,3 +63,11 @@ test("a 'Score on this phone instead' session keeps its game, marked local, and 
   assert.deepEqual(readSession({ ...s, game: { id, start: "19:00", end: "21:00", local: "yes" } })!.game, { id, start: "19:00", end: "21:00" }, "only true is local");
   assert.equal(sessionForGame(keep(readSessions(null), back), id)?.id, s.id);
 });
+
+test("public or private is kept with the session's live link, only as a real choice", () => {
+  const s = aSession();
+  const back = (listed: unknown) => readSession(JSON.parse(JSON.stringify({ ...s, live: { ...s.live, listed } })))!.live;
+  assert.equal(back(true).listed, true);
+  assert.equal(back(false).listed, false);
+  for (const never of [undefined, null, "yes", 1]) assert.equal(Object.hasOwn(back(never), "listed"), false);
+});

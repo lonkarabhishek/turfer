@@ -14,6 +14,7 @@ import type { ShareLive } from "./scorer/Sheets";
 import { deleteMatch, loadIndex, loadMatch, metaOf, saveMatch, setCurrent, type MatchMeta, type ScorerIndex } from "./scorer/storage";
 import { writeHandoff } from "./scorer/handoff";
 import { canKeepLink, linkUrl, readReminder, shortUrl, startStep, useLiveSync, type LiveInfo } from "./scorer/live";
+import { keepPick, takePick } from "./scorer/links";
 import { useWatchers } from "@/components/live/useWatchers";
 import { useLiveViews } from "@/components/live/useLiveViews";
 import { viewsLabel } from "@/lib/live/views";
@@ -203,12 +204,15 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
     askLiveLogin("cricket", id, undefined, !!auth.user, live.info(id, inPlayOf(id)).closed);
   };
 
-  const startLink = async (id: string) => {
+  /** listed: the Public or Private pick from the share sheet; left out, the one kept across a sign-in, else public. */
+  const startLink = async (id: string, listed?: boolean) => {
     // Sharing needs a login (Google first, then phone); scoring does not. The match is saved, so the trip loses nothing.
     // The server asking for one again (fault login) goes the same way. Read as the sheet shows it: a link this phone's
     // clock has closed is not on, and start() turns it off before the new one.
     const step = startStep(live.info(id, inPlayOf(id)), !!auth.user);
     if (step === "login") {
+      // The pick waits in this tab for the way back (components/tools/scorer/links.ts).
+      if (listed !== undefined) keepPick(id, listed);
       loginForLink(id);
       return;
     }
@@ -217,7 +221,7 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
       live.resume(id);
       return;
     }
-    const fault = await live.start(id);
+    const fault = await live.start(id, listed ?? takePick(id));
     trackTool("tool_action", TOOL, fault ? { action: "live_link_failed", reason: fault } : { action: "live_link_on" });
   };
 
@@ -231,7 +235,12 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
     return {
       info,
       url: urlOf(info),
-      onStart: () => void startLink(id),
+      onStart: (listed) => void startLink(id, listed),
+      onListed: async (listed) => {
+        const r = await live.setListed(id, listed);
+        if (r === "ok") trackTool("tool_action", TOOL, { action: listed ? "live_public" : "live_private" });
+        return r;
+      },
       onStop: () => void stopLink(id),
       loginFirst: !auth.user || info.fault === "login",
       onLogin: () => loginForLink(id),

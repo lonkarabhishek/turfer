@@ -103,7 +103,8 @@ export function useSessionSync(session: Session | null, mutate: Mutate, account:
           saveEntry(body.code, { secret, name: made.body.name, at: Date.now(), ...acct });
           view.current = { code: body.code, t: viewOf(body.code, made.body), fresh: true };
           fails.current = 0;
-          mutate(s.id, (x) => ({ ...x, live: { ...x.live, secret, code: body.code!, pushed: made.pushed, teamsPushed: made.teamsPushed, error: null } }));
+          // The choice the link was made with (public unless Private was picked first) is this phone's from now on.
+          mutate(s.id, (x) => ({ ...x, live: { ...x.live, secret, code: body.code!, pushed: made.pushed, teamsPushed: made.teamsPushed, error: null, listed: made.body.settings.listed !== false } }));
           return;
         }
         if (r.status === 409 && typeof body.code === "string") {
@@ -221,7 +222,7 @@ export function useSessionSync(session: Session | null, mutate: Mutate, account:
     if (cameIn && loginWait && sessionId) mutate(sessionId, (s) => ({ ...s, live: { ...s.live, error: null } }));
   }, [signedIn, loginWait, sessionId, mutate]);
 
-  const key = session ? `${session.id}:${session.updatedAt}:${session.live.code ?? ""}:${session.live.error ?? ""}:${session.live.want}` : "";
+  const key = session ? `${session.id}:${session.updatedAt}:${session.live.code ?? ""}:${session.live.error ?? ""}:${session.live.want}:${session.live.listed ?? ""}` : "";
   useEffect(() => {
     void pump();
   }, [key, tick, pump]);

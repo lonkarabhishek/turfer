@@ -104,6 +104,11 @@ export async function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/live" className="hover:text-white transition-colors">
+                  Live Scores
+                </Link>
+              </li>
+              <li>
                 <Link href="/blog" className="hover:text-white transition-colors">
                   Blog
                 </Link>

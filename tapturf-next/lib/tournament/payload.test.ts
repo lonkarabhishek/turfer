@@ -1,6 +1,8 @@
 // Run with: npm run test:tournament
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanText, readCreate, readDay, readOp, readResult, readSettings, readShort, readTeams } from "./payload";
 
 const SECRET = "ab".repeat(32);
@@ -60,6 +62,13 @@ test("settings: limits and defaults", () => {
   assert.equal(readSettings({ format: "league", venue: { id: "x", name: "y" } }, 4)!.venue, null);
   const d = readSettings({ format: "league", starts: "2026-11-08", ends: "2026-11-01" }, 4)!;
   assert.deepEqual([d.starts, d.ends], ["2026-11-08", null], "an end before the start is dropped");
+  // Public or Private (lib/live/visibility.ts): kept only when it was really chosen.
+  assert.equal(readSettings({ format: "league", listed: true }, 4)!.listed, true);
+  assert.equal(readSettings({ format: "league", listed: false }, 4)!.listed, false);
+  for (const never of [undefined, null, "true", 1, 0, "private"]) assert.equal(Object.hasOwn(readSettings({ format: "league", listed: never }, 4)!, "listed"), false, `not a choice: ${String(never)}`);
+  assert.equal(Object.hasOwn(d, "listed"), false, "a tournament from before the Live page keeps no key");
+  const sql = readFileSync(join(process.cwd(), "supabase/migrations/20261102_live_tournaments.sql"), "utf8");
+  assert.doesNotMatch(sql.slice(sql.indexOf("function private.tournament_settings_ok"), sql.indexOf("revoke all on function private.tournament_innings_ok")), /listed/, "the database's own check names no such key, and passes one it does not name");
 });
 
 test("days, short codes, names", () => {

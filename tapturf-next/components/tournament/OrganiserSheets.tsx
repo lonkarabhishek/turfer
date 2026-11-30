@@ -11,6 +11,7 @@ import { readShort } from "@/lib/tournament/payload";
 import type { HostNote } from "@/lib/tournament/host";
 import type { Resolved } from "@/lib/tournament/standings";
 import { DEFAULT_TOURNAMENT_POINTS, MAX_WICKETS, type Op, type Points, type Settings, type Team, type Tournament, type Venue } from "@/lib/tournament/types";
+import { VisibilityChoice } from "@/components/live/VisibilityChoice";
 import { VenuePicker } from "./VenuePicker";
 
 /** A change sent; resolves to an error to show, or null when it went through. */
@@ -234,11 +235,13 @@ export function SettingsSheet({ t, send, onClose }: { t: Tournament; send: Send;
   const [venue, setVenue] = useState<Venue | null>(t.settings.venue);
   const [starts, setStarts] = useState(t.settings.starts ?? "");
   const [ends, setEnds] = useState(t.settings.ends ?? "");
+  // Public or Private. Undefined: started before the Live page and never chosen, which a save leaves as it is.
+  const [listed, setListed] = useState<boolean | undefined>(t.settings.listed);
   const { busy, error, setError, run } = useSend(send, onClose);
   const save = () => {
     if (!name.trim()) return setError("Give the tournament a name.");
     const o = overs === "" ? null : Math.max(1, Math.min(50, Number(overs)));
-    const settings: Settings = { ...t.settings, overs: o, points, venue, starts: starts || null, ends: ends && (!starts || ends >= starts) ? ends : null };
+    const settings: Settings = { ...t.settings, overs: o, points, venue, starts: starts || null, ends: ends && (!starts || ends >= starts) ? ends : null, ...(listed === undefined ? {} : { listed }) };
     void run({ op: "settings", name: name.trim(), settings });
   };
   const num = (k: keyof Points) => (v: string) => setPoints({ ...points, [k]: v === "" ? 0 : Math.max(0, Math.min(99, Number(v))) });
@@ -270,6 +273,7 @@ export function SettingsSheet({ t, send, onClose }: { t: Tournament; send: Send;
             <input id="ss-ends" type="date" value={ends} min={starts || undefined} onChange={(e) => setEnds(e.target.value)} className={SELECT} />
           </Field>
         </div>
+        <VisibilityChoice kind="tournament" value={listed} onChange={setListed} disabled={busy} />
         <ErrorLine error={error} />
         <PrimaryButton onClick={save} disabled={busy} className="w-full">
           {busy && <Spinner />} Save settings

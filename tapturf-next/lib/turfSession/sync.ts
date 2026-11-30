@@ -67,7 +67,7 @@ export function toCreateBody(s: Session, secret: string): { body: CreateBody; pu
     body: {
       secret,
       name: sessionName(s),
-      settings: { format: "bilateral", legs: 1, matches, playoffs: "none", overs: clamp(s.overs, 1, 50), points: { ...DEFAULT_TOURNAMENT_POINTS }, venue: s.turf, starts: s.day, ends: s.day },
+      settings: { format: "bilateral", legs: 1, matches, playoffs: "none", overs: clamp(s.overs, 1, 50), points: { ...DEFAULT_TOURNAMENT_POINTS }, venue: s.turf, starts: s.day, ends: s.day, listed: s.live.listed !== false },
       teams: [
         { name: s.sides.a.name, short: null },
         { name: s.sides.b.name, short: null },
@@ -97,7 +97,9 @@ const lc = (x: string) => x.toLowerCase();
  *  4. a result left on a fixture past the last match (one taken out);
  *  5. after the end, the fixtures past the last match taken off and the
  *     series set to the matches played; before it, the series grown to
- *     the matches played (up to 9).
+ *     the matches played (up to 9);
+ *  6. Public or Private (lib/live/visibility.ts), once the organiser has
+ *     chosen on this phone.
  * { read: true }: read the page first. null: nothing to send.
  */
 export function nextOp(s: Session, view: Tournament | null, fresh: boolean): Step {
@@ -153,6 +155,11 @@ export function nextOp(s: Session, view: Tournament | null, fresh: boolean): Ste
     if (view.settings.matches !== len) return settings(len);
   } else if (count > view.settings.matches && view.settings.matches < MAX_SERIES) {
     return settings(clamp(count, 1, MAX_SERIES));
+  }
+  // 6. Public or Private, once chosen on this phone: the page's settings follow. Never for a session that has not chosen
+  //    (one from before the Live page stays as it is).
+  if (s.live.listed !== undefined && view.settings.listed !== s.live.listed) {
+    return { op: { op: "settings", name: view.name || sessionName(s), settings: { ...view.settings, listed: s.live.listed } } };
   }
   return null;
 }

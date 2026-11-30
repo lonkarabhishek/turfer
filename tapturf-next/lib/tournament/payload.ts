@@ -95,6 +95,8 @@ export function readSettings(x: unknown, teams: number): Settings | null {
     venue: readVenue(s.venue),
     starts,
     ends: ends && (!starts || ends >= starts) ? ends : null,
+    // Public or Private, only when it was really chosen: a tournament from before the Live page keeps no key.
+    ...(typeof s.listed === "boolean" ? { listed: s.listed } : {}),
   };
 }
 

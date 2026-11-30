@@ -143,6 +143,7 @@ function live(x: unknown): LiveState {
     ended: o.ended === true,
     error: ERRORS.find((e) => e === o.error) ?? null,
     follow: typeof o.follow === "string" && CODE.test(o.follow) ? o.follow : null,
+    ...(typeof o.listed === "boolean" ? { listed: o.listed } : {}),
   };
 }
 

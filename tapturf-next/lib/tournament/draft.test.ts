@@ -38,6 +38,9 @@ test("what was filled in comes back whole after the trip to sign in", () => {
   // The form's own largest points.
   const big: Draft = { ...FORM, points: { win: 99, tie: 0, nr: 50, loss: 0 } };
   assert.deepEqual(readDraft(writeDraft(big, NOW), NOW), big);
+  // Public or Private, kept across the trip so a pick of Private is not lost (lib/live/visibility.ts).
+  for (const listed of [true, false]) assert.deepEqual(readDraft(writeDraft({ ...FORM, listed }, NOW), NOW), { ...FORM, listed });
+  assert.equal(Object.hasOwn(readDraft(writeDraft(FORM, NOW), NOW)!, "listed"), false);
 });
 
 test("a draft lasts 30 minutes and never comes from the future", () => {
@@ -57,6 +60,7 @@ test("a draft that does not read whole is no draft", () => {
   assert.equal(readDraft(JSON.stringify({ v: 1, at: "now", form: FORM }), NOW), null);
   const bad = (change: Record<string, unknown>) => readDraft(JSON.stringify({ v: 1, at: NOW, form: { ...FORM, ...change } }), NOW);
   assert.equal(bad({ kind: "knockout" }), null);
+  assert.equal(bad({ listed: "private" }), null);
   assert.equal(bad({ legs: 3 }), null);
   assert.equal(bad({ playoffs: "none" }), null);
   assert.equal(bad({ triFinal: "yes" }), null);
@@ -126,5 +130,5 @@ test("the privacy page says a sign-in is needed to start one", () => {
   const page = read("app/privacy/page.tsx").replace(/\s+/g, " ");
   assert.match(page, /From 29 November 2026 you need to be signed in to start one \(or to share a turf session&rsquo;s live link\), and it is kept with your account so you can manage it from another phone; one started before then without signing in still works from the phone that set it up\./);
   assert.doesNotMatch(page, /No login is needed to run one/);
-  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-11-29";/);
+  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-11-30";/);
 });

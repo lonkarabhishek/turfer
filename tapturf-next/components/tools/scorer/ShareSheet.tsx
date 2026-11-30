@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Check, Copy, Link2, Loader2, LogIn, MessageCircle, Radio, Share2, X } from "lucide-react";
 import { shortUrl, type LiveFault, type LiveInfo } from "./live";
 import { viewsLabel } from "@/lib/live/views";
+import { LISTED_BY_DEFAULT, VISIBILITY_COPY } from "@/lib/live/visibility";
+import { VisibilityChoice } from "@/components/live/VisibilityChoice";
 import { Sheet } from "./ui";
 
 /**
@@ -19,8 +21,11 @@ export type ShareLive = {
   info: LiveInfo;
   /** The follower link while the link is on. */
   url: string | null;
-  onStart: () => void;
+  /** listed: the Public or Private choice picked in the block (lib/live/visibility.ts). */
+  onStart: (listed?: boolean) => void;
   onStop: () => void;
+  /** Public or Private, changed while the link is on: resolves to whether the choice is kept. Left out: no choice is offered. */
+  onListed?: (listed: boolean) => Promise<"ok" | "gone" | "failed">;
   /** Logged out: Turn on live link goes to the login first. */
   loginFirst?: boolean;
   /** The server asked for a login again (fault login): off to it, back to this match, and the link carries on. */
@@ -119,6 +124,20 @@ export function LiveLinkBlock({ live, text, onShared, words = CRICKET_WORDS }: {
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const copied = url !== null && copiedUrl === url;
   const [confirmOff, setConfirmOff] = useState(false);
+  // Public or Private. pick: the choice for a link about to be turned on (the last link's, else public).
+  const [pick, setPick] = useState<boolean>(info.link?.listed ?? LISTED_BY_DEFAULT);
+  const [listedNote, setListedNote] = useState<{ text: string; tone?: "plain" | "good" | "bad" } | null>(null);
+  const [listedBusy, setListedBusy] = useState(false);
+  const changeListed = async (listed: boolean) => {
+    if (!live.onListed || listedBusy) return;
+    setListedBusy(true);
+    setListedNote({ text: VISIBILITY_COPY.saving });
+    const r = await live.onListed(listed);
+    setListedBusy(false);
+    // A new link turned on from here starts with the same choice.
+    if (r === "ok") setPick(listed);
+    setListedNote(r === "ok" ? { text: listed ? VISIBILITY_COPY.saved.public : VISIBILITY_COPY.saved.private, tone: "good" } : { text: r === "gone" ? VISIBILITY_COPY.gone : VISIBILITY_COPY.failed, tone: "bad" });
+  };
   const fault = faultText(info);
   const box = "rounded-2xl border-2 border-primary-200 p-3";
   const heading = <h3 className="text-[16px] font-bold text-primary-900">Live link</h3>;
@@ -173,9 +192,11 @@ export function LiveLinkBlock({ live, text, onShared, words = CRICKET_WORDS }: {
           </p>
         )}
         <p className="mt-1 text-[13px] leading-snug text-primary-600">Friends with this link still see its last score. A new link turns this one off.</p>
-        <button type="button" onClick={live.onStart} className="press-tight mt-3 w-full inline-flex items-center justify-center gap-2 h-14 rounded-full bg-primary-900 text-white text-[17px] font-bold hover:bg-primary-800">
+        <button type="button" onClick={() => live.onStart(pick)} className="press-tight mt-3 w-full inline-flex items-center justify-center gap-2 h-14 rounded-full bg-primary-900 text-white text-[17px] font-bold hover:bg-primary-800">
           <Radio className="w-5 h-5" aria-hidden /> {live.loginFirst ? "Log in and start a new link" : "Start a new link"}
         </button>
+        {/* A closed link still shows its last score: its choice can still be changed (and a new link starts with the same). */}
+        {live.onListed && <VisibilityChoice kind="match" value={info.link?.listed} onChange={(v) => void changeListed(v)} disabled={listedBusy} className="mt-4" note={listedNote} />}
         {offControl}
         <PrivacyNote />
       </section>
@@ -192,7 +213,9 @@ export function LiveLinkBlock({ live, text, onShared, words = CRICKET_WORDS }: {
             {fault}
           </p>
         )}
-        <button type="button" onClick={live.onStart} className="press-tight mt-3 w-full inline-flex items-center justify-center gap-2 h-14 rounded-full bg-primary-900 text-white text-[17px] font-bold hover:bg-primary-800">
+        {/* Public or Private, picked before the link is on: public unless Private is picked. */}
+        <VisibilityChoice kind="match" value={pick} onChange={setPick} className="mt-3" note={{ text: VISIBILITY_COPY.followsTournament }} />
+        <button type="button" onClick={() => live.onStart(pick)} className="press-tight mt-3 w-full inline-flex items-center justify-center gap-2 h-14 rounded-full bg-primary-900 text-white text-[17px] font-bold hover:bg-primary-800">
           <Radio className="w-5 h-5" aria-hidden /> {live.loginFirst ? "Log in and turn on live link" : "Turn on live link"}
         </button>
         {live.loginFirst && info.fault !== "login" && <p className="mt-2 text-[13px] leading-snug text-primary-500">Log in with Google or your phone to share. Your match is saved on this phone.</p>}
@@ -244,6 +267,10 @@ export function LiveLinkBlock({ live, text, onShared, words = CRICKET_WORDS }: {
         <p role="alert" className="mt-2 text-[14px] font-semibold leading-snug text-red-700">
           {fault}
         </p>
+      )}
+      {/* Public or Private, changed any time while the link shows a score. */}
+      {live.onListed && (
+        <VisibilityChoice kind="match" value={info.link?.listed} onChange={(v) => void changeListed(v)} disabled={listedBusy} className="mt-4" note={listedNote ?? { text: VISIBILITY_COPY.followsTournament }} />
       )}
       {offControl}
       <span className="sr-only" aria-live="polite">

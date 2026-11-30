@@ -510,6 +510,11 @@ export function TurfSession({ cta, liveLinks = false }: { cta: { label: string; 
             },
             onRetry: sync.retry,
             onLogin: auth.login,
+            // Public or Private: kept on this phone, and the live page's settings follow (lib/turfSession/sync.ts nextOp).
+            onListed: (listed) => {
+              trackTool("tool_action", SESSION_TOOL, { action: listed ? "live_public" : "live_private" });
+              mutate(session.id, (x) => ({ ...x, live: { ...x.live, listed } }));
+            },
           }}
           onContinue={() => cur?.matchId && openMatch(cur)}
           onStartNext={() => startMatch(session, "next_match")}

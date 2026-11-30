@@ -13,10 +13,12 @@ import {
   liveUrl,
   type LiveError,
   type LiveLinkRecord,
+  type LiveListedBody,
   type LivePutBody,
   type LiveStopBody,
   type LiveSyncState,
 } from "../../../lib/live/types";
+import { LISTED_BY_DEFAULT } from "../../../lib/live/visibility";
 import { loadLinks, saveLink } from "./links";
 
 /**
@@ -98,15 +100,16 @@ export function retryDelay(fails: number): number {
 }
 
 /** A write's answer: ok, a LiveError, or network when the request never got one. idle: a gone for a link closed after 2 hours without an update. */
-export type Reply = { r: "ok" | LiveError | "network"; rev?: number; idle?: true };
+export type Reply = { r: "ok" | LiveError | "network"; rev?: number; idle?: true; listed?: boolean };
 
 const ERRORS = new Set<string>(["stale", "slow", "forbidden", "gone", "limit", "busy", "too_big", "bad", "login", "unavailable"] satisfies LiveError[]);
 
 /** Read a PUT or DELETE answer. Anything that is not ours (a proxy's page, a 5xx without a body) counts as unavailable. */
 export function readReply(status: number, body: unknown): Reply {
-  const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; error?: unknown; rev?: unknown; idle?: unknown };
+  const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; error?: unknown; rev?: unknown; idle?: unknown; listed?: unknown };
   const rev = typeof b.rev === "number" && Number.isSafeInteger(b.rev) && b.rev >= 0 ? b.rev : undefined;
-  if (status >= 200 && status < 300 && b.ok === true) return { r: "ok", rev };
+  // listed: the Public or Private choice the server recorded with this write (lib/live/visibility.ts).
+  if (status >= 200 && status < 300 && b.ok === true) return typeof b.listed === "boolean" ? { r: "ok", rev, listed: b.listed } : { r: "ok", rev };
   if (b.error === "gone" && b.idle === true) return { r: "gone", rev, idle: true };
   if (typeof b.error === "string" && ERRORS.has(b.error)) return { r: b.error as LiveError, rev };
   return { r: "unavailable" };
@@ -305,7 +308,7 @@ export type LiveIo = {
   clearTimer: (t: unknown) => void;
   online: () => boolean;
   /** Rejects on a network error or timeout. token: this device's sign-in, sent as Authorization: Bearer (null: none). */
-  request: (method: "POST" | "PUT" | "DELETE", url: string, body: string | null, keepalive: boolean, token?: string | null) => Promise<{ status: number; body: unknown }>;
+  request: (method: "POST" | "PUT" | "DELETE" | "PATCH", url: string, body: string | null, keepalive: boolean, token?: string | null) => Promise<{ status: number; body: unknown }>;
   /** This device's sign-in, read fresh for each mint and send. Left out: none (no sign-in is sent). */
   token?: () => Promise<LiveToken>;
   links: () => Record<string, LiveLinkRecord>;
@@ -338,7 +341,11 @@ type Run = LiveNet & {
   removed: boolean;
 };
 
-const putBody = (link: LiveLinkRecord, match: unknown) => JSON.stringify({ secret: link.secret, match, rev: link.rev } satisfies LivePutBody);
+/** Whether the host's Public or Private choice still has to reach the server. */
+export const listedDue = (link: LiveLinkRecord): boolean => link.listed !== undefined && link.listedSent !== link.listed;
+const putBody = (link: LiveLinkRecord, match: unknown) =>
+  JSON.stringify({ secret: link.secret, match, rev: link.rev, ...(listedDue(link) ? { listed: link.listed } : {}) } satisfies LivePutBody);
+const listedBody = (link: LiveLinkRecord, listed: boolean) => JSON.stringify({ secret: link.secret, listed } satisfies LiveListedBody);
 const stopBody = (link: LiveLinkRecord) => JSON.stringify({ secret: link.secret } satisfies LiveStopBody);
 /** ok, or the link is already off or not ours: either way it is off for this browser. */
 const stopTook = (reply: Reply) => reply.r === "ok" || reply.r === "gone" || reply.r === "forbidden";
@@ -365,7 +372,7 @@ export function createLiveSync(io: LiveIo) {
     r.timer = null;
   };
 
-  const call = async (method: "PUT" | "DELETE", code: string, body: string, keepalive: boolean, token: string | null = null): Promise<Reply> => {
+  const call = async (method: "PUT" | "DELETE" | "PATCH", code: string, body: string, keepalive: boolean, token: string | null = null): Promise<Reply> => {
     try {
       const res = await io.request(method, `/api/live/${code}`, body, keepalive, token);
       return readReply(res.status, res.body);
@@ -470,6 +477,8 @@ export function createLiveSync(io: LiveIo) {
     const step = handleResult(link, sent.rev, reply, r.fails, io.online());
     // The server closes the link LIVE_IDLE_CLOSE_MS after the last write it took: when that was, by this clock (idleAt).
     if (reply.r === "ok") step.link = { ...step.link, okAt: io.now() };
+    // The choice this write carried is the server's now (it says so only when it recorded it).
+    if (reply.r === "ok" && reply.listed !== undefined) step.link = { ...step.link, listedSent: reply.listed };
     if (step.link !== link) io.saveLink(id, step.link);
     if (step.link.sentRev >= sent.rev) r.sentShape = shape;
     r.fails = step.fails;
@@ -525,11 +534,40 @@ export function createLiveSync(io: LiveIo) {
     },
 
     /**
+     * Public or Private, changed by the host (lib/live/visibility.ts).
+     * Resolves to whether the choice is kept. Before the first write has
+     * reached the server the choice is kept here and that write carries
+     * it; after it, the server is told at once, with the link's secret
+     * alone, so a link that has closed can still be made private. gone:
+     * the link shows no score any more, so there is nothing to list.
+     */
+    async setListed(id: string, listed: boolean): Promise<"ok" | "gone" | "failed"> {
+      const link = linkOf(id);
+      if (!link || !link.on) return "gone";
+      if (link.sentRev === 0) {
+        // A new rev, so a write goes with the choice even when the first one is already on its way with the old one.
+        io.saveLink(id, { ...link, listed, rev: nextRev(link.rev, io.now()) });
+        pump(id);
+        io.emit();
+        return "ok";
+      }
+      const reply = await call("PATCH", link.code, listedBody(link, listed), false);
+      const now = linkOf(id);
+      if (reply.r === "ok") {
+        if (now && now.code === link.code && now.secret === link.secret) io.saveLink(id, { ...now, listed, listedSent: listed });
+        io.emit();
+        return "ok";
+      }
+      return reply.r === "gone" || reply.r === "forbidden" ? "gone" : "failed";
+    },
+
+    /**
      * Get a code, make the secret, send. Resolves to why it failed, or null.
+     * listed: the host's Public or Private choice for the new link.
      * A closed link (closedLink, or idleHere) is turned off first: the
      * server still shows its last score, and only its secret can clear it.
      */
-    async start(id: string): Promise<LiveFault | null> {
+    async start(id: string, listed: boolean = LISTED_BY_DEFAULT): Promise<LiveFault | null> {
       const r = run(id);
       const old = linkOf(id);
       if (r.mode || (sendable(old) && !idleHere(old, io.now()))) return null;
@@ -548,7 +586,8 @@ export function createLiveSync(io: LiveIo) {
           const got = readNew(res.status, res.body);
           if ("code" in got) {
             const at = io.now();
-            io.saveLink(id, { code: got.code, secret: io.secret(), on: true, rev: nextRev(0, at), sentRev: 0, createdAt: at });
+            // Public unless the host picked Private: the first write carries the choice (putBody).
+            io.saveLink(id, { code: got.code, secret: io.secret(), on: true, rev: nextRev(0, at), sentRev: 0, createdAt: at, listed });
           } else fault = got.fault;
         }
       } catch {
@@ -780,7 +819,10 @@ export function useLiveSync(enabled: boolean, opts: { load: (id: string) => unkn
     info: (id: string, inPlay = false): LiveInfo => liveInfo(snap.links[id] ?? null, snap.net[id], { now: snap.at, inPlay }),
     /** Call from persist(), after the match is saved: a MatchView, or boardShape(view) for a board. */
     changed: (id: string, view: LiveShape) => ref.current?.changed(id, view),
-    start: async (id: string): Promise<LiveFault | null> => (ref.current ? ref.current.start(id) : "unavailable"),
+    /** listed: the host's Public or Private choice for the new link (public when left out). */
+    start: async (id: string, listed?: boolean): Promise<LiveFault | null> => (ref.current ? ref.current.start(id, listed) : "unavailable"),
+    /** Public or Private, changed by the host: whether the choice is kept (createLiveSync setListed). */
+    setListed: async (id: string, listed: boolean): Promise<"ok" | "gone" | "failed"> => (ref.current ? ref.current.setListed(id, listed) : "failed"),
     stop: async (id: string): Promise<boolean> => (ref.current ? ref.current.stop(id) : false),
     /** Logged in again: a link that waits for that sends at once. */
     resume: (id: string) => ref.current?.resume(id),

@@ -73,6 +73,9 @@ const repoDef = (fn) => {
   let last = null;
   for (const file of FILES) {
     if (file === NAME) continue;
+    // A later file may make this file's own function again (20261203_live_page.sql adds one condition to it; its own
+    // check, live_page.check.mjs, proves the rest of the body is this file's): "new" here means no EARLIER file has it.
+    if (fn === "public.turf_events_now" && file > NAME) continue;
     const txt = fs.readFileSync(`${M}/${file}`, "utf8");
     const re = new RegExp(`create\\s+(?:or\\s+replace\\s+)?function\\s+${s}\\.${f}\\s*\\(`, "gi");
     for (let m; (m = re.exec(txt)); ) {

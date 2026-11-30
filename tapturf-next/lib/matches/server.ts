@@ -23,8 +23,8 @@ const LINE_KEPT_S = 86_400;
 const MISSING_FOR_MS = 60_000;
 let missingUntil = 0;
 
-/** One link's line as of its last update. Throws when the match can't be read, so nothing is kept for it. */
-function lineAt(code: string, updatedAt: string): Promise<MatchLine | null> {
+/** One link's line as of its last update. Throws when the match can't be read, so nothing is kept for it. Shared with the Live page (lib/live/browse.server.ts). */
+export function lineAt(code: string, updatedAt: string): Promise<MatchLine | null> {
   return unstable_cache(
     async () => {
       const key = liveWriteKey();

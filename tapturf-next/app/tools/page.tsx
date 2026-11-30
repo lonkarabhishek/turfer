@@ -81,6 +81,13 @@ export default function ToolsHub() {
           See your medals
         </Link>
       </p>
+      {/* Where a public match or tournament shows for anyone to follow (lib/live/browse.ts). */}
+      <p data-live-page-note className="mt-2 text-[14px] leading-relaxed text-primary-500">
+        Matches and tournaments scored live show on TapTurf&rsquo;s Live page unless you make them private.{" "}
+        <Link href="/live" prefetch={false} className="font-semibold text-accent-700 hover:underline">
+          See what&rsquo;s live
+        </Link>
+      </p>
 
       <div className="mt-12 space-y-3 text-[15px] leading-relaxed text-primary-700">
         <h2 className="text-[22px] font-display text-primary-900">Made at the turf</h2>

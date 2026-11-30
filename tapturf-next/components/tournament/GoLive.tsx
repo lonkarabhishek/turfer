@@ -10,6 +10,7 @@ import { SIGN_IN_COPY } from "@/lib/tournament/draft";
 import { fromLocal, type LocalTournament } from "@/lib/tournament/local";
 import { newSecret, saveEntry } from "@/lib/tournament/store";
 import { createTournament, errorText, signedInNow, tournamentsReady } from "./api";
+import { GO_LIVE_PUBLIC_NOTE, LISTED_BY_DEFAULT } from "@/lib/live/visibility";
 
 /** Which tournament kept in this browser went live as which code, by when it was started (the offline tool's own id). */
 const WENT_LIVE_KEY = "tapturf_tournament_went_live_v1";
@@ -93,7 +94,8 @@ export function GoLive({ local, tool }: { local: LocalTournament; tool: string }
       trackTool("tool_action", tool, { action: "go_live_sign_in" });
       return login();
     }
-    const res = await createTournament({ secret, ...body.ok });
+    const res = await createTournament({ secret, ...body.ok, settings: { ...body.ok.settings, listed: LISTED_BY_DEFAULT } });
+    // listed: public, the default (lib/live/visibility.ts). The card says so, and Manage, Settings on the live page makes it private.
     setBusy(false);
     if (res.status === 401) return login();
     if (!("code" in res.body)) return setError(errorText(res.body.error, (res.body as { field?: string }).field));
@@ -118,6 +120,7 @@ export function GoLive({ local, tool }: { local: LocalTournament; tool: string }
         {busy ? <Loader2 className="w-4 h-4 motion-safe:animate-spin" aria-hidden /> : <Radio className="w-4 h-4" aria-hidden />} {settled && !user ? SIGN_IN_COPY.goLive : "Go live: share a link"}
       </button>
       {settled && !user && <p className="mt-2 text-[12px] leading-snug text-white/70">{SIGN_IN_COPY.goLiveWhy}</p>}
+      <p className="mt-2 text-[12px] leading-snug text-white/70">{GO_LIVE_PUBLIC_NOTE}</p>
     </div>
   );
 }

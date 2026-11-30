@@ -18,6 +18,8 @@ function readLink(x: unknown): LiveLinkRecord | null {
   const rec: LiveLinkRecord = { code: l.code, secret: l.secret, on: l.on, rev: l.rev as number, sentRev: l.sentRev as number, createdAt: l.createdAt };
   if (typeof l.okAt === "number" && Number.isFinite(l.okAt)) rec.okAt = l.okAt;
   if (l.stopped && STOPPED.has(l.stopped)) rec.stopped = l.stopped;
+  if (typeof l.listed === "boolean") rec.listed = l.listed;
+  if (typeof l.listedSent === "boolean") rec.listedSent = l.listedSent;
   return rec;
 }
 
@@ -53,5 +55,50 @@ export function saveLink(id: string, rec: LiveLinkRecord | null) {
     localStorage.setItem(LIVE_LINKS_KEY, JSON.stringify({ v: 1, links: Object.fromEntries(kept) } satisfies LiveLinks));
   } catch {
     /* storage full or blocked: the link works for this visit */
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Public or Private, across the trip to sign in                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The host's Public or Private pick for a link that needs a sign-in
+ * first (lib/live/visibility.ts): turning the link on leaves the page for
+ * /login, and it goes on by itself on the way back, so the pick waits in
+ * this tab meanwhile. sessionStorage only (this tab, gone when it
+ * closes), 30 minutes, the match's id on this phone and the choice, and
+ * taken once.
+ */
+export const LIVE_PICK_KEY = "tapturf_live_pick_v1";
+const PICK_FOR_MS = 30 * 60_000;
+
+export function keepPick(id: string, listed: boolean, now = Date.now()) {
+  try {
+    sessionStorage.setItem(LIVE_PICK_KEY, JSON.stringify({ id, listed, at: now }));
+  } catch {
+    /* storage blocked: the link starts public, and the choice is one tap away in the share sheet */
+  }
+}
+
+/** The pick kept for this match, once: undefined when there is none, it is another match's, or it is older than 30 minutes. */
+export function readPick(raw: string | null, id: string, now: number): boolean | undefined {
+  try {
+    const x = raw ? (JSON.parse(raw) as { id?: unknown; listed?: unknown; at?: unknown }) : null;
+    if (!x || x.id !== id || typeof x.listed !== "boolean" || typeof x.at !== "number") return undefined;
+    return now - x.at >= 0 && now - x.at <= PICK_FOR_MS ? x.listed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function takePick(id: string, now = Date.now()): boolean | undefined {
+  try {
+    const raw = sessionStorage.getItem(LIVE_PICK_KEY);
+    if (raw === null) return undefined;
+    sessionStorage.removeItem(LIVE_PICK_KEY);
+    return readPick(raw, id, now);
+  } catch {
+    return undefined;
   }
 }

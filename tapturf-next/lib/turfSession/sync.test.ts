@@ -220,3 +220,24 @@ test("hashes tell results apart, none is '-'", () => {
   const f: Fixture = { id: 1, stage: "league", slot: null, round: 1, seq: 1, home: 1, away: 2, day: null, time: null, result: manualOf(s.matches[0]), live: null, liveResult: null };
   assert.equal(hashResult(f.result), hashResult(manualOf(s.matches[0])));
 });
+
+test("public or private: a new link is made public unless Private was picked, and a later choice is one settings change", () => {
+  const s = withFinal(aSession(), 60, 50);
+  assert.equal(toCreateBody(s, SECRET).body.settings.listed, true, "never chosen: public, the default");
+  assert.equal(toCreateBody({ ...s, live: { ...s.live, listed: true } }, SECRET).body.settings.listed, true);
+  assert.equal(toCreateBody({ ...s, live: { ...s.live, listed: false } }, SECRET).body.settings.listed, false, "Private picked before the link is made");
+  // Made public; the organiser then picks Private on this phone.
+  const c = created(s);
+  assert.equal(c.view.settings.listed, true, "the route keeps the choice in the tournament's settings");
+  assert.equal(nextOp({ ...c.session, live: { ...c.session.live, listed: true } }, c.view, true), null, "the same choice: nothing to send");
+  const priv = sync({ ...c.session, live: { ...c.session.live, listed: false } }, c.view);
+  assert.deepEqual(priv.ops.map((o) => o.op), ["settings"], "one change");
+  assert.equal(priv.view.settings.listed, false);
+  assert.deepEqual({ ...priv.view.settings, listed: undefined }, { ...c.view.settings, listed: undefined }, "and nothing else of the settings moves");
+  assert.equal(nextOp(priv.session, priv.view, true), null, "then it is quiet");
+  // A link from before the Live page never chose: this phone sends no choice for it until its organiser picks.
+  const old = { ...c.view, settings: { ...c.view.settings } };
+  delete old.settings.listed;
+  assert.equal(nextOp(c.session, old, true), null, "no choice here, none on the page: left as it is");
+  assert.deepEqual(sync({ ...c.session, live: { ...c.session.live, listed: true } }, old).ops.map((o) => o.op), ["settings"], "picked Public: listed");
+});

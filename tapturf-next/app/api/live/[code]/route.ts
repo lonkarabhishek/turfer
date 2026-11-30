@@ -16,11 +16,13 @@ import {
   liveTagsChecked,
   liveWriteClient,
   liveWriteKey,
+  parseListedBody,
   parsePutBody,
   parseStopBody,
   purgeLive,
   readLiveBody,
   recordLiveStarter,
+  setLiveListed,
   starterWanted,
   type LiveRow,
 } from "@/lib/live/server";
@@ -37,6 +39,12 @@ import { recordTournamentResult } from "@/lib/tournament/server";
 //             stopping only hides the match, only the browser that made
 //             the link has the secret, and a scorer whose login lapsed
 //             must still be able to take their match down.
+//   PATCH  { secret, listed } -> Public or Private: whether the link is
+//             on TapTurf's Live page (lib/live/visibility.ts). The secret
+//             alone, as a stop: a link that has closed, or whose scorer's
+//             login lapsed, can still be made private. A PUT may carry
+//             listed too (the first write, and after a change), and says
+//             it back once it is recorded.
 // Write answers follow LiveError's table; none of them is cached.
 //
 // No `revalidate` or `dynamic` export on purpose: as a plain dynamic
@@ -61,7 +69,7 @@ const LIVE_HEADERS = {
 // Codes that fail the tag check never become valid: keep the 404 a day.
 const NOT_FOUND_HEADERS = { "Cache-Control": "public, max-age=0, s-maxage=86400", "X-Robots-Tag": "noindex" };
 
-function reply(r: "ok" | LiveError, extra: { rev?: number; idle?: true } = {}) {
+function reply(r: "ok" | LiveError, extra: { rev?: number; idle?: true; listed?: boolean } = {}) {
   const body = r === "ok" ? { ok: true, ...extra } : { error: r, ...extra };
   return NextResponse.json(body, { status: liveHttpStatus(r), headers: NO_STORE });
 }
@@ -144,6 +152,9 @@ export async function PUT(req: Request, { params }: Ctx) {
     if (signer && starterWanted(code)) later(() => recordLiveStarter(code, signer, isLiveBoard(match) ? "board" : "cricket"));
     // A finished cricket match: its result onto any live tournament fixture scored on this link (20261102_live_tournaments.sql).
     if (store.status === "done" && !isLiveBoard(match)) later(() => recordTournamentResult(code, match, rev ?? body.rev));
+    // The host's Public or Private choice, when this write carried it: said back only once it is recorded, so the
+    // scorer sends it again until then. The match is stored either way.
+    if (body.listed !== undefined && (await setLiveListed(code, body.secret, body.listed)) === "ok") return reply("ok", { rev: rev ?? body.rev, listed: body.listed });
     return reply("ok", { rev: rev ?? body.rev });
   }
   // Closed after 2 hours without an update (20261029_live_idle_close.sql): the scorer is told why.
@@ -176,4 +187,20 @@ export async function DELETE(req: Request, { params }: Ctx) {
   if (r === "unavailable") console.warn("live: unexpected stop result", code, data);
   if (r === "ok") purgeLive(code);
   return reply(r);
+}
+
+export async function PATCH(req: Request, { params }: Ctx) {
+  const key = liveWriteKey();
+  if (!key) return reply("unavailable");
+  const { code } = await params;
+  if (!verifyLiveCode(code, key)) return reply("gone");
+  // A stop's own allowance: a handful a minute per network is plenty for a switch.
+  if (!limits.stop(liveIpHash(req, key))) return reply("slow");
+
+  const read = await readLiveBody(req, STOP_MAX_BYTES);
+  if ("error" in read) return reply(read.error);
+  const body = parseListedBody(read.body);
+  if (!body) return reply("bad");
+  const r = await setLiveListed(code, body.secret, body.listed);
+  return r === "ok" ? reply("ok", { listed: body.listed }) : reply(r);
 }
