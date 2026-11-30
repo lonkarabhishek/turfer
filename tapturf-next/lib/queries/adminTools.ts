@@ -5,6 +5,7 @@ import { toAdminLiveLink, toLiveViews, withViews, type AdminLiveLink, type LiveV
 import { summarizeToolUsage, type CountedTool, type LiveRow, type ToolUsage, type UseRow } from "@/lib/tools/usage";
 import type { ToolActivityRow, ToolCountRow, ToolUserRow, WhoFilter } from "@/lib/tools/users";
 import { liveStatusAt } from "@/lib/live/types";
+import { WEEKS_SHOWN, toToolWeeks, type ToolWeek, type ToolWeekRow } from "@/lib/tools/weeks";
 
 export type { ToolUsage };
 
@@ -40,6 +41,21 @@ export async function getToolUsers(tool: CountedTool | null, who: WhoFilter, peo
   if (!activity.ok) return activity;
   return { ok: true, rows: users.data, counts: counts.data, activity: activity.data };
 }
+
+/**
+ * Weekly returning tool users (lib/tools/weeks.ts): for each of the last
+ * 12 India weeks, how many people used a free tool and how many of them
+ * had also used one the week before, through admin_tool_weeks() (site
+ * owner only, 20261204_tool_weeks.sql; counts only). null when it can't be
+ * read, before that file is applied too: the page then shows no weekly
+ * table and is otherwise as it was. Never throws.
+ */
+export const getToolWeeks = cache(async (): Promise<ToolWeek[] | null> => {
+  const s = await ownerRead("admin_tool_weeks", async ({ supabase, token }, signal) =>
+    rowsOf<ToolWeekRow>(await supabase.rpc("admin_tool_weeks", { p_firebase_token: token, p_weeks: WEEKS_SHOWN }).abortSignal(signal), "admin_tool_weeks"),
+  );
+  return s.ok ? toToolWeeks(s.data) : null;
+});
 
 /**
  * How much the free tools are used, for the admin: live scoreboard links

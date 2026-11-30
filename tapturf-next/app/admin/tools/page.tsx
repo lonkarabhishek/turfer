@@ -4,7 +4,8 @@ import { ChevronLeft, ExternalLink, MapPin } from "lucide-react";
 import { isAdmin } from "@/lib/admin/auth";
 import { AdminGate } from "@/components/admin/AdminGate";
 import { ago, istDateTime, tickedIds } from "@/lib/admin/people";
-import { getToolUsers } from "@/lib/queries/adminTools";
+import { getToolUsers, getToolWeeks } from "@/lib/queries/adminTools";
+import { WEEKS_COPY, backWords, type ToolWeek } from "@/lib/tools/weeks";
 import { adminTickRows } from "@/lib/queries/adminUsers";
 import { NameWithTick } from "@/components/account/VerifiedTick";
 import { UserAvatar } from "@/components/account/UserAvatar";
@@ -180,13 +181,74 @@ function ActivityRow({ r, ticked }: { r: ToolActivityRow; ticked: Ticked }) {
   );
 }
 
+/**
+ * Weekly returning tool users (lib/tools/weeks.ts has every word): one row a
+ * week, this week first. Counts only, for everyone, whatever the page's
+ * filters say.
+ */
+function WeeksTable({ weeks }: { weeks: readonly ToolWeek[] }) {
+  const W = WEEKS_COPY;
+  const untagged = weeks.reduce((n, w) => n + w.untagged, 0);
+  const any = weeks.some((w) => w.people > 0 || w.uses > 0);
+  return (
+    <section className="mb-8" aria-labelledby="tool-weeks">
+      <h2 id="tool-weeks" className="text-xs font-bold text-primary-500 mb-1">
+        {W.heading}
+      </h2>
+      <p className="text-[13px] text-primary-500 mb-3 max-w-3xl">{W.sub}</p>
+      <div className="rounded-2xl bg-white border border-primary-200 overflow-x-auto">
+        {!any ? (
+          <p className="px-5 py-8 text-center text-sm text-primary-400">{W.none}</p>
+        ) : (
+          <table className="w-full min-w-[34rem] text-left text-[14px]">
+            <thead>
+              <tr className="text-[12px] text-primary-500">
+                {[W.cols.week, W.cols.people, W.cols.back, W.cols.fresh, W.cols.uses].map((c, i) => (
+                  <th key={c} scope="col" className={`px-4 py-2.5 font-semibold ${i >= 3 ? "text-right" : ""}`}>
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {weeks.map((w) => (
+                <tr key={w.start} className="border-t border-primary-100 align-top">
+                  <th scope="row" className="px-4 py-2.5 font-medium text-primary-900 whitespace-nowrap">
+                    {w.label}
+                    {w.current && <span className="ml-1.5 text-[12px] font-normal text-primary-400">{W.soFar}</span>}
+                  </th>
+                  <td className="px-4 py-2.5">
+                    <span className="font-semibold tabular-nums text-primary-900">{w.people}</span>
+                    <span className="block text-[12px] text-primary-500">{W.people(w)}</span>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <span className="font-semibold tabular-nums text-primary-900">{w.back}</span>
+                    {backWords(w) && <span className="block text-[12px] text-primary-500">{backWords(w)}</span>}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-primary-800">{w.fresh}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-primary-800">{w.uses}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <p className="mt-2 text-[12px] text-primary-500 max-w-3xl">
+        {W.limits}
+        {untagged > 0 ? ` ${W.untagged(untagged)}` : ""}
+      </p>
+    </section>
+  );
+}
+
 export default async function ToolUsersPage({ searchParams }: { searchParams: Promise<{ tool?: string; who?: string }> }) {
   if (!(await isAdmin())) return <AdminGate />;
   const sp = await searchParams;
   const tool = toolFilter(sp.tool);
   const who = whoFilter(sp.who);
   // The tick next to signed-in people: the same owner-only read as the people list; without it, no ticks.
-  const [res, tickRows] = await Promise.all([getToolUsers(tool, who, MAX_PEOPLE), adminTickRows()]);
+  // The weekly table is everyone's, whatever the filters: null when it can't be read, and the page is as it was.
+  const [res, tickRows, weeks] = await Promise.all([getToolUsers(tool, who, MAX_PEOPLE), adminTickRows(), getToolWeeks()]);
   const ticked = tickedIds(tickRows);
   const now = readTime();
 
@@ -212,6 +274,8 @@ export default async function ToolUsersPage({ searchParams }: { searchParams: Pr
         random tag their browser keeps. The city is where their internet connection points to (approximate), else the city they picked.
         A live link is the one their browser sent with the use (only links that exist are shown). Times are India time.
       </p>
+
+      {weeks && <WeeksTable weeks={weeks} />}
 
       <div className="flex gap-2 overflow-x-auto scrollbar-hide mb-3 -mx-4 px-4 sm:mx-0 sm:px-0">
         {(Object.keys(WHO_FILTERS) as WhoFilter[]).map((w) => (
