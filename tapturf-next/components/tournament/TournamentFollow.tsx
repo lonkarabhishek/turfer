@@ -1,9 +1,11 @@
 "use client";
 
+import { CertificateSheet } from "./CertificateSheet";
+import { CERT_COPY, certificatesReady, finishedDay } from "@/lib/tournament/certificate";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, Crown, MapPin, Pencil, Plus, Radio, Settings2, Share2, ShieldCheck, Trash2, Trophy, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Crown, MapPin, Pencil, Plus, Radio, ScrollText, Settings2, Share2, ShieldCheck, Trash2, Trophy, Users } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
 import { CONTACT_EMAIL } from "@/lib/contact";
@@ -27,7 +29,7 @@ import { useTournamentViews } from "./useTournamentViews";
 
 const TOOL = "live_tournament";
 type Tab = "table" | "matches" | "playoffs" | "manage" | "activity";
-type Open = { kind: "share" } | { kind: "result"; r: Resolved } | { kind: "fixture"; r: Resolved | null } | { kind: "settings" } | { kind: "team"; team: Team } | null;
+type Open = { kind: "share" } | { kind: "certificate" } | { kind: "result"; r: Resolved } | { kind: "fixture"; r: Resolved | null } | { kind: "settings" } | { kind: "team"; team: Team } | null;
 
 // A colour per team, so a team is found at a glance in the table and the fixtures.
 const MARKS = ["bg-accent-500 text-white", "bg-primary-900 text-white", "bg-amber-400 text-amber-950", "bg-sky-500 text-white", "bg-rose-500 text-white", "bg-violet-500 text-white", "bg-teal-600 text-white", "bg-orange-500 text-white"];
@@ -349,6 +351,21 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
             <Crown className="w-5 h-5" aria-hidden /> {champion ? `Champions: ${champion.name}` : "Title shared"}
           </p>
         )}
+        {/* Once it is over: a certificate for any team, or a player of it, to download (lib/tournament/certificate.ts). */}
+        {certificatesReady(res) && t.teams.length > 0 && (
+          <div className="relative mt-3">
+            <button
+              type="button"
+              onClick={() => {
+                trackTool("tool_cta_clicked", TOOL, { href: "certificate", how: "open" });
+                setOpen({ kind: "certificate" });
+              }}
+              className="press-tight inline-flex items-center gap-2 min-h-11 px-4 rounded-full bg-white/10 text-white text-[14px] font-bold hover:bg-white/20"
+            >
+              <ScrollText className="w-4 h-4" aria-hidden /> {CERT_COPY.open}
+            </button>
+          </div>
+        )}
         {about && <TournamentAbout about={about} host={data.host ?? null} onProfile={() => trackTool("tool_cta_clicked", TOOL, { href: "/u" })} />}
       </header>
 
@@ -540,6 +557,19 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       <Ctas venue={t.settings.venue ? { id: t.settings.venue.id, slug: t.settings.venue.slug, name: t.settings.venue.name } : null} code={code} />
 
       {open?.kind === "share" && <ShareSheet name={t.name} url={url} tool={TOOL} onClose={() => setOpen(null)} />}
+      {open?.kind === "certificate" && (
+        <CertificateSheet
+          code={code}
+          name={t.name}
+          teams={t.teams.map((x) => ({ id: x.id, name: x.name, champion: champion?.id === x.id }))}
+          format={formatLabel(t.settings)}
+          venue={t.settings.venue?.name ?? null}
+          when={when ?? finishedDay(t.updatedAt)}
+          organiser={data.host?.name ?? null}
+          tool={TOOL}
+          onClose={() => setOpen(null)}
+        />
+      )}
       {open?.kind === "result" && <ResultSheet t={t} r={open.r} title={titleOf(open.r)} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "fixture" && <FixtureSheet t={t} r={open.r} order={order} title={open.r ? titleOf(open.r) : "match"} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "settings" && <SettingsSheet t={t} send={send} onClose={() => setOpen(null)} />}
