@@ -28,6 +28,11 @@
   ],
   "shortcuts": [
     {
+      "name": "Cricket Toss",
+      "url": "/tools/cricket-toss?utm_source=shortcut",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
       "name": "Find a game",
       "url": "/games",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]

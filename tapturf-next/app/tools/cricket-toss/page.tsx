@@ -49,7 +49,7 @@ export default function Page() {
               <p>
                 Pick your call, hit Flip coin, and the coin spins and lands on heads or tails. The result says plainly whether your call won or lost. If you won, choose bat or bowl and the screen records it so there is no argument later.
               </p>
-              <p>Start a new toss any time. Nothing is saved and nobody needs an account.</p>
+              <p>Start a new toss any time. Nobody needs an account. Your last few tosses, and the team names if you use Match Mode, are kept on this phone only so you can look back at them; clear them whenever you like.</p>
             </>
           ),
         },

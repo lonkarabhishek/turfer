@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { toTossFunnel, type TossFunnel } from "@/lib/tools/funnel";
 import { ownerRead } from "@/lib/admin/db";
 import { readAllPages, rowsOf, type Reason, type Section } from "@/lib/admin/section";
 import { toAdminLiveLink, toLiveViews, withViews, type AdminLiveLink, type LiveViews } from "@/lib/admin/live";
@@ -55,6 +56,20 @@ export const getToolWeeks = cache(async (): Promise<ToolWeek[] | null> => {
     rowsOf<ToolWeekRow>(await supabase.rpc("admin_tool_weeks", { p_firebase_token: token, p_weeks: WEEKS_SHOWN }).abortSignal(signal), "admin_tool_weeks"),
   );
   return s.ok ? toToolWeeks(s.data) : null;
+});
+
+/**
+ * What people did after a Cricket Toss (lib/tools/funnel.ts): each step's count for the last 30 India days, through
+ * admin_toss_funnel() (the site owner only, 20261209_toss_funnel.sql; counts only). null when it can't be read, before
+ * that file is applied too: the page then shows no funnel table and is otherwise as it was. Never throws.
+ */
+export const getTossFunnel = cache(async (): Promise<TossFunnel | null> => {
+  const s = await ownerRead("admin_toss_funnel", async ({ supabase, token }, signal) => {
+    const { data, error } = await supabase.rpc("admin_toss_funnel", { p_firebase_token: token, p_days: 30 }).abortSignal(signal);
+    if (error) throw error;
+    return data as unknown;
+  });
+  return s.ok ? toTossFunnel(s.data) : null;
 });
 
 /**

@@ -4,7 +4,8 @@ import { ChevronLeft, ExternalLink, MapPin } from "lucide-react";
 import { isAdmin } from "@/lib/admin/auth";
 import { AdminGate } from "@/components/admin/AdminGate";
 import { ago, istDateTime, tickedIds } from "@/lib/admin/people";
-import { getToolUsers, getToolWeeks } from "@/lib/queries/adminTools";
+import { getToolUsers, getToolWeeks, getTossFunnel } from "@/lib/queries/adminTools";
+import { FUNNEL_COPY, funnelRows, windowLine, type TossFunnel } from "@/lib/tools/funnel";
 import { WEEKS_COPY, backWords, type ToolWeek } from "@/lib/tools/weeks";
 import { adminTickRows } from "@/lib/queries/adminUsers";
 import { NameWithTick } from "@/components/account/VerifiedTick";
@@ -186,6 +187,55 @@ function ActivityRow({ r, ticked }: { r: ToolActivityRow; ticked: Ticked }) {
  * week, this week first. Counts only, for everyone, whatever the page's
  * filters say.
  */
+/** What people did after a Cricket Toss: each step's count and its share of the tosses (lib/tools/funnel.ts has every word). */
+function FunnelTable({ funnel }: { funnel: TossFunnel }) {
+  const F = FUNNEL_COPY;
+  const rows = funnelRows(funnel.totals);
+  return (
+    <section className="mb-8" aria-labelledby="toss-funnel">
+      <h2 id="toss-funnel" className="text-xs font-bold text-primary-500 mb-1">
+        {F.heading}
+      </h2>
+      <p className="text-[13px] text-primary-500 mb-3 max-w-3xl">
+        {F.sub} {windowLine(funnel)}.
+      </p>
+      <div className="rounded-2xl bg-white border border-primary-200 overflow-x-auto">
+        {funnel.totals.toss === 0 ? (
+          <p className="px-5 py-8 text-center text-sm text-primary-400">{F.none}</p>
+        ) : (
+          <table className="w-full min-w-[26rem] text-left text-[14px]">
+            <thead>
+              <tr className="text-[12px] text-primary-500">
+                <th scope="col" className="px-4 py-2.5 font-semibold">
+                  {F.cols.step}
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-semibold text-right">
+                  {F.cols.n}
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-semibold text-right">
+                  {F.cols.share}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.step} className="border-t border-primary-100">
+                  <th scope="row" className={`px-4 py-2.5 text-primary-900 ${r.step === "toss" ? "font-semibold" : "font-normal"}`}>
+                    {r.label}
+                  </th>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-primary-900">{r.n.toLocaleString("en-IN")}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-primary-500">{r.share ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <p className="mt-2 text-[12px] text-primary-400 max-w-3xl">{F.limits}</p>
+    </section>
+  );
+}
+
 function WeeksTable({ weeks }: { weeks: readonly ToolWeek[] }) {
   const W = WEEKS_COPY;
   const untagged = weeks.reduce((n, w) => n + w.untagged, 0);
@@ -248,7 +298,7 @@ export default async function ToolUsersPage({ searchParams }: { searchParams: Pr
   const who = whoFilter(sp.who);
   // The tick next to signed-in people: the same owner-only read as the people list; without it, no ticks.
   // The weekly table is everyone's, whatever the filters: null when it can't be read, and the page is as it was.
-  const [res, tickRows, weeks] = await Promise.all([getToolUsers(tool, who, MAX_PEOPLE), adminTickRows(), getToolWeeks()]);
+  const [res, tickRows, weeks, funnel] = await Promise.all([getToolUsers(tool, who, MAX_PEOPLE), adminTickRows(), getToolWeeks(), getTossFunnel()]);
   const ticked = tickedIds(tickRows);
   const now = readTime();
 
@@ -276,6 +326,7 @@ export default async function ToolUsersPage({ searchParams }: { searchParams: Pr
       </p>
 
       {weeks && <WeeksTable weeks={weeks} />}
+      {funnel && <FunnelTable funnel={funnel} />}
 
       <div className="flex gap-2 overflow-x-auto scrollbar-hide mb-3 -mx-4 px-4 sm:mx-0 sm:px-0">
         {(Object.keys(WHO_FILTERS) as WhoFilter[]).map((w) => (

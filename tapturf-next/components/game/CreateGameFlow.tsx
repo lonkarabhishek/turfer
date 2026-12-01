@@ -1,5 +1,6 @@
 "use client";
 
+import { funnelStep } from "@/lib/tools/tossFunnel";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -431,6 +432,8 @@ export function CreateGameFlow({ liveLinks = false }: { liveLinks?: boolean } = 
     setSubmitting(false);
     if (data && !error) {
       setCreatedGameId(data.id);
+      // A game hosted after a toss in this tab is one step of the toss's funnel (a count, nothing about who); otherwise nothing is sent.
+      funnelStep("game");
       setCreatedCount(data.current_players || 1);
       setStep(4);
       void readPlace();

@@ -1,5 +1,6 @@
 "use client";
 
+import { funnelStep } from "@/lib/tools/tossFunnel";
 import { useState, useRef, useEffect, useId } from "react";
 import { Check } from "lucide-react";
 import { phoneAuthHelpers } from "@/lib/firebase/client";
@@ -159,7 +160,11 @@ export function PhoneOTPForm({ onSuccess, autoFocusPhone = true }: { onSuccess?:
       setRetry(false);
       storePhoneUser(profile, token);
       // A new account: save how they found us, in the background.
-      if ((a.body as { created?: boolean }).created) saveSignupContext(profile.id, "phone");
+      if ((a.body as { created?: boolean }).created) {
+        saveSignupContext(profile.id, "phone");
+        // An account made after a toss in this tab is one step of the toss's funnel (a count, nothing about who); otherwise nothing is sent.
+        funnelStep("signup");
+      }
       finishLogin(profile.name?.split(" ")[0] || "");
       return;
     }

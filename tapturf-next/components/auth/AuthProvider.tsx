@@ -1,5 +1,6 @@
 "use client";
 
+import { funnelStep } from "@/lib/tools/tossFunnel";
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { AppUser } from "@/types/user";
@@ -430,7 +431,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Google account a moment before this call, so the server says fresh for a row made in the
         // last 15 minutes (its clock, not the phone's).
         const b = a.body as { created?: boolean; fresh?: boolean };
-        if (b.created || b.fresh) saveSignupContext(p.id, "google");
+        if (b.created || b.fresh) {
+          saveSignupContext(p.id, "google");
+          // An account made after a toss in this tab is one step of the toss's funnel (a count, nothing about who); otherwise nothing is sent.
+          funnelStep("signup");
+        }
         return "ok";
       }
       const e = errorOf(a);

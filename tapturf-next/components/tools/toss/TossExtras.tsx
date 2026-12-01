@@ -133,7 +133,7 @@ export function TossHistory({ list, now, onClear }: { list: TossRecord[]; now: n
             return (
               <li key={r.at} className="py-2">
                 <p className="text-[14px] font-semibold text-primary-900 break-words">{l.main}</p>
-                <p className="text-[12px] text-primary-500 break-words capitalize">{l.sub}</p>
+                <p className="text-[12px] text-primary-500 break-words">{l.sub}</p>
               </li>
             );
           })}

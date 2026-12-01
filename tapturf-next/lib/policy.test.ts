@@ -438,3 +438,32 @@ test("policy: favourites, recently viewed turfs and a split of expenses stay on 
   assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
+
+test("policy: what the coin toss keeps on the phone, and the count of what follows a toss (1 Dec 2026)", () => {
+  const page = privacyPage.replace(/\s+/g, " ");
+  const at = page.indexOf('id: "device"');
+  const device = page.slice(at, page.indexOf("</p>", at));
+  assert.match(device, /your last 20 coin tosses with the team names you typed and the coin you picked \(until you clear them\), a note of your latest toss that lasts until you close the tab \(so what you do next can be counted, as &ldquo;When you use our free tools&rdquo; says\),/);
+  const toolsAt = page.indexOf("<strong>When you use our free tools.</strong>");
+  const tools = page.slice(toolsAt, page.indexOf("</p>", toolsAt));
+  assert.match(tools, /After a finished coin toss we also count what happens next in that browser tab within the hour: the result shared, another tool opened, a match started, an account made, a game hosted\. Each is added to a daily total and nothing else is kept: no account, no tag, no IP address, so the totals say how many tosses led somewhere and never who tossed\./);
+  // What the page says is what the code and the table do.
+  const rules = fs.readFileSync(path.join(process.cwd(), "lib/tools/tossMatch.ts"), "utf8");
+  assert.match(rules, /export const HISTORY_MAX = 20;/);
+  const funnel = fs.readFileSync(path.join(process.cwd(), "lib/tools/tossFunnel.ts"), "utf8");
+  assert.match(funnel, /window\.sessionStorage/, "the note is the tab's, gone when it closes");
+  assert.doesNotMatch(funnel, /localStorage/);
+  assert.match(funnel, /export const AFTER_TOSS_MS = 60 \* 60_000;/);
+  assert.match(funnel, /body: JSON\.stringify\(\{ step \}\)/, "a step's name and nothing else is sent");
+  const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261209_toss_funnel.sql"), "utf8");
+  const from = sql.indexOf("create table if not exists private.toss_funnel_days (");
+  assert.deepEqual([...sql.slice(from, sql.indexOf("\n);", from)).matchAll(/^  (?!primary)(\w+) /gm)].map((m) => m[1]), ["day", "step", "n"]);
+  const route = fs.readFileSync(path.join(process.cwd(), "lib/tools/funnelRoute.ts"), "utf8");
+  assert.doesNotMatch(route, /verifyCaller|liveSigner|p_user|p_ip|p_net|p_device/);
+  // The toss page itself no longer says nothing is saved.
+  const toss = fs.readFileSync(path.join(process.cwd(), "app/tools/cricket-toss/page.tsx"), "utf8");
+  assert.doesNotMatch(toss, /Nothing is saved/);
+  assert.match(toss, /kept on this phone only/);
+  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_UPDATED, "2026-12-01");
+});
