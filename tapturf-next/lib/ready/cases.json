@@ -1,0 +1,34 @@
+{
+  "sports": [
+    ["Football", "football"],
+    ["football", "football"],
+    ["5v5 Football", "football"],
+    ["Futsal", "football"],
+    ["Box Cricket", "cricket"],
+    ["Cricket", "cricket"],
+    ["cricket", "cricket"],
+    ["Cricket Nets", "cricket"],
+    ["Badminton", "badminton"],
+    ["Pickleball", "pickleball"],
+    ["tennis", "tennis"],
+    ["Lawn Tennis", "tennis"],
+    ["Table Tennis", null],
+    ["basketball", "basketball"],
+    ["Volleyball", "volleyball"],
+    ["Swimming", null],
+    ["Padel", null],
+    ["", null]
+  ],
+  "bands": [
+    ["05:00", "morning"],
+    ["11:59", "morning"],
+    ["12:00", "afternoon"],
+    ["15:30", "afternoon"],
+    ["16:00", "evening"],
+    ["19:59", "evening"],
+    ["20:00", "night"],
+    ["23:30", "night"],
+    ["00:30", "night"],
+    ["04:59", "night"]
+  ]
+}

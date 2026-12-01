@@ -7,6 +7,7 @@ import { GameCard } from "./GameCard";
 import { filterNonExpiredGames, gameVenue, oneGamePerRepeat, skillInfo } from "@/lib/utils/game";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { CityLine } from "@/components/city/CityLine";
+import { ReadyBand } from "@/components/ready/ReadyBand";
 import { type CityScope } from "@/lib/city";
 import type { CityLineProps } from "@/lib/cityLine";
 import type { Game } from "@/types/game";
@@ -108,6 +109,8 @@ export function GamesListingClient({
         </Link>
       </div>
 
+      {/* Ready to Play: how many players are ready here, and the player's own switch (lib/ready/ready.ts). */}
+      <ReadyBand cityId={scope.kind === "city" ? scope.id : null} cityLabel={cityLabel} />
 
       {/* Search bar */}
       <div className="relative mb-3">
