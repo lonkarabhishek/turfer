@@ -1,4 +1,5 @@
 import { call, type GetToken } from "../games/client";
+import type { AnswerResult, FillResponse, MineResponse, MyInvite, SendResult } from "./invites";
 import type { ReadyAreasResponse, ReadyCountsResponse, ReadyDraft, ReadyMineResponse, ReadySetResponse } from "./ready";
 
 /**
@@ -35,3 +36,31 @@ async function getJson<T>(path: string): Promise<T | null> {
 
 export const readyCounts = () => getJson<ReadyCountsResponse>("/api/ready/counts");
 export const readyAreas = (city: string) => getJson<ReadyAreasResponse>(`/api/ready/areas/${encodeURIComponent(city)}`);
+
+/* ---------------- invitations to a game (lib/ready/invites.ts) ---------------- */
+
+const invitesPath = (gameId: string) => `/api/games/${encodeURIComponent(gameId)}/invites`;
+
+/** The host's card: both lists and everyone invited. Null when it can't be read or the caller is not the host. */
+export async function gameFill(getToken: GetToken, gameId: string): Promise<FillResponse | null> {
+  const r = await call<FillResponse | MineResponse>(getToken, invitesPath(gameId));
+  return r.status === 200 && "host" in r.body && r.body.host === true ? r.body : null;
+}
+
+/** The caller's own waiting invitation to a game, if any. */
+export async function myInvite(getToken: GetToken, gameId: string): Promise<MyInvite | null> {
+  const r = await call<FillResponse | MineResponse>(getToken, invitesPath(gameId));
+  return r.status === 200 && "host" in r.body && r.body.host === false ? r.body.mine : null;
+}
+
+export async function sendInvite(getToken: GetToken, gameId: string, kind: "ready" | "past", ref: string): Promise<SendResult> {
+  const r = await call<SendResult>(getToken, invitesPath(gameId), { method: "POST", body: JSON.stringify({ kind, ref }) });
+  if (r.status === 401) return { r: "login" };
+  return "r" in r.body ? r.body : { r: "unavailable" };
+}
+
+export async function answerInvite(getToken: GetToken, gameId: string, yes: boolean): Promise<AnswerResult> {
+  const r = await call<AnswerResult>(getToken, invitesPath(gameId), { method: "POST", body: JSON.stringify({ answer: yes ? "yes" : "no" }) });
+  if (r.status === 401) return { r: "login" };
+  return "r" in r.body ? r.body : { r: "unavailable" };
+}

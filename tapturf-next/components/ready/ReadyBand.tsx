@@ -29,7 +29,8 @@ export function ReadyBand({ cityId, cityLabel }: { cityId: string | null; cityLa
   const [mine, setMine] = useState<ReadyMineResponse | null>(null);
   /** The India day the form was opened on; null while it is closed. */
   const [open, setOpen] = useState<string | null>(null);
-  const [wanted, setWanted] = useState(false);
+  /** They tapped the button signed out: the form opens once they are in. */
+  const wanted = useRef(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const userId = user?.id ?? null;
@@ -52,11 +53,10 @@ export function ReadyBand({ cityId, cityLabel }: { cityId: string | null; cityLa
       void readyMine(() => token.current()).then((r) => {
         if (!alive) return;
         setMine(r);
-        // They tapped the button signed out: the form opens once they are in.
-        setWanted((w) => {
-          if (w) setOpen(indiaDay(Date.now()));
-          return false;
-        });
+        if (wanted.current) {
+          wanted.current = false;
+          setOpen(indiaDay(Date.now()));
+        }
       });
     }, 0);
     return () => {
@@ -89,7 +89,7 @@ export function ReadyBand({ cityId, cityLabel }: { cityId: string | null; cityLa
   const start = () => {
     setNote("");
     if (!user) {
-      setWanted(true);
+      wanted.current = true;
       login();
       return;
     }

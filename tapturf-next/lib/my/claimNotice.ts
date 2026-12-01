@@ -110,6 +110,10 @@ export const LISTING_REQUEST_NEW = "listing_request_new";
  */
 export const USERNAME_ASSIGNED = "username_assigned";
 
+/** Invitations to a game (20261211_game_invites.sql, 20261212_game_squads.sql): to the player, with two answers; to the host, the ones that point at filling a spot. */
+export const INVITE_TO_PLAYER = ["game_invite", "game_squad_invite", "game_squad_reminder"] as const;
+export const INVITE_TO_HOST_FILL = ["game_invite_no", "game_fill_nudge"] as const;
+
 /** Where tapping a notification goes, and what its small link says: a game (by its id: the page 308s to its readable URL, lib/utils/gamePath.ts), a claim decision's turf, or a booking request. Null: nowhere (it marks read). */
 export function notificationLink(type: string, metadata: unknown): { href: string; label: string | null } | null {
   const m = metadata && typeof metadata === "object" && !Array.isArray(metadata) ? (metadata as Record<string, unknown>) : {};
@@ -138,5 +142,9 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   }
   // Older rows stored either { gameId } or { game_id }.
   const game = typeof m.gameId === "string" ? m.gameId : typeof m.game_id === "string" ? m.game_id : null;
+  // An invitation opens the game at its card (the page reads the caller's invitation only at #invited); a host told
+  // "can't make it", or that players are ready, lands on "Fill your open spots" (lib/ready/invites.ts).
+  if (game && (INVITE_TO_PLAYER as readonly string[]).includes(type)) return { href: `${gamePath({ id: game })}#invited`, label: null };
+  if (game && (INVITE_TO_HOST_FILL as readonly string[]).includes(type)) return { href: `${gamePath({ id: game })}#fill`, label: null };
   return game ? { href: gamePath({ id: game }), label: null } : null;
 }

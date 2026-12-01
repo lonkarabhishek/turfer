@@ -65,6 +65,8 @@ import { ViewportOverlay } from "@/components/ui/ViewportOverlay";
 import { GameHero, type HeroChip } from "./detail/GameHero";
 import { GameTitle } from "./detail/GameTitle";
 import { GameRequests } from "./detail/GameRequests";
+import { GameFill } from "./detail/GameFill";
+import { GameInvited } from "./detail/GameInvited";
 import { GameStatusNote } from "./detail/GameStatusNote";
 import { GameFacts } from "./detail/GameFacts";
 import { GameHostCard } from "./detail/GameHostCard";
@@ -152,6 +154,8 @@ export function GameDetailClient({
   const [tagSaid, setTagSaid] = useState("");
   // This viewer took themselves off (Remove me): gone from the names at once, before the page's copy is fresh.
   const [leftTag, setLeftTag] = useState<string | null>(null);
+  // An invitation's answer (lib/ready/invites.ts): the words stay with the page, which draws itself again once they are in.
+  const [inviteSaid, setInviteSaid] = useState("");
   const [people, setPeople] = useState<ConfirmedDraft>(emptyConfirmed);
   // Updates from the host (lib/games/updates.ts): the sheet, what is typed, and one being taken back.
   const [showUpdate, setShowUpdate] = useState(false);
@@ -614,7 +618,23 @@ export function GameDetailClient({
               <GameRequests pending={pendingRequests} error={acceptError} onAccept={handleAccept} onDecline={handleDecline} />
             )}
 
+            {/* The host fills open spots: players ready to play here, and people from their earlier games (lib/ready/invites.ts). */}
+            {isHost && status === "upcoming" && !cancelled && game.status !== "completed" && spotsLeft > 0 && (
+              <GameFill gameId={gameId} cityLabel={where?.cityLabel || "your city"} spots={spotsLeft} />
+            )}
+
             {note && !isHost && <GameStatusNote kind={note} taken={spots.line} />}
+
+            {/* Invited by the host (the alert's link ends in #invited): their answer, once. */}
+            <GameInvited
+              gameId={gameId}
+              enabled={!!viewerId && !isHost && participantsLoaded && !isParticipant && status === "upcoming" && !cancelled}
+              said={inviteSaid}
+              onAnswered={(text, joined) => {
+                setInviteSaid(text);
+                if (joined) void loadGame().then(loadParticipants);
+              }}
+            />
 
             {/* A tagged player: the host says they are in. Their answer, once. */}
             {(taggedMe || tagSaid) && (

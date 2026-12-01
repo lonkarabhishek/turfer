@@ -8,9 +8,21 @@
     "strict": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
-    "lib": ["es2023", "dom"],
-    "types": ["node"],
-    "paths": { "@/*": ["./*"] }
+    "lib": [
+      "es2023",
+      "dom"
+    ],
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@/*": [
+        "./*"
+      ]
+    }
   },
-  "files": ["lib/ready/ready.test.ts"]
+  "files": [
+    "lib/ready/ready.test.ts",
+    "lib/ready/invites.test.ts"
+  ]
 }
