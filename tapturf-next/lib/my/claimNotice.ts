@@ -99,6 +99,12 @@ export const TOURNAMENT_ON_TURF_PAGE = "tournament_on_turf_page";
 export const LIVE_NOW_PUBLIC = "live_now_public";
 
 /**
+ * The site owner's own accounts are told when someone sends a turf's details from Ask TapTurf
+ * (20261208_listing_requests.sql, public.listing_request_add; lib/admin/listingRequests.ts): it opens the admin's list.
+ */
+export const LISTING_REQUEST_NEW = "listing_request_new";
+
+/**
  * An account that had no username was given one and told once (20261128_usernames_assigned.sql;
  * lib/account/assigned.ts ASSIGNED_NOTICE has the words, and its test holds this type to it).
  */
@@ -122,6 +128,7 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   if (type === TOURNAMENT_HOST_SHOWN) return { href: "/dashboard?tab=profile#find-and-tag", label: "Open that switch" };
   // The way to take it off the turf's page is the tournament's own venue, under Manage on its page.
   if (type === TOURNAMENT_ON_TURF_PAGE) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}`, label: "Open the tournament" } : null;
+  if (type === LISTING_REQUEST_NEW) return { href: "/admin#turfs-sent-in", label: "Open Turfs sent in" };
   // The way to make it private is the tournament's own settings, or the scorer that scored the match.
   if (type === LIVE_NOW_PUBLIC) {
     if (typeof m.code !== "string" || !/^[a-z0-9]{12}$/.test(m.code)) return null;

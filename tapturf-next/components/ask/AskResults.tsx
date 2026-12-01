@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useAsk } from "./AskProvider";
 import { BlogAnswerCard } from "./BlogAnswer";
+import { ListingForm } from "./ListingForm";
 import { ArrowRight, Clock, ExternalLink, LocateFixed, Loader2, MapPin, Star, Users } from "lucide-react";
 import { googleMapsUrl } from "@/lib/utils/bookingApps";
 import { HideOnErrorImg } from "@/components/ui/HideOnErrorImg";
@@ -494,7 +495,8 @@ function CreateGameCard({ draft }: { draft: string }) {
 /**
  * A turf owner's answer (lib/ask/ownerHelp.ts): the steps myTapturf has, then
  * its buttons. A claim link or myTapturf opens in place of the chat; the
- * email is a plain mailto.
+ * email is a plain mailto. For a turf we don't list it also offers the form
+ * that sends its details to the team (ListingForm).
  */
 function OwnerHelpCard({ owner }: { owner: NonNullable<AskResponse["owner"]> }) {
   const { closePanel } = useAsk();
@@ -521,6 +523,7 @@ function OwnerHelpCard({ owner }: { owner: NonNullable<AskResponse["owner"]> }) 
           {n}
         </p>
       ))}
+      {owner.send && <ListingForm name={owner.send.name} city={owner.send.city} startOpen={owner.send.open} />}
       <div className="flex flex-wrap gap-2 pt-0.5">
         {owner.links.map((l) =>
           l.href.startsWith("/") ? (

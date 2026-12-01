@@ -35,6 +35,7 @@
     "lib/ask/freeHours.test.ts",
     "lib/ask/ownerHelp.test.ts",
     "lib/ask/tournament.test.ts",
-    "lib/blog/priceMap.test.ts"
+    "lib/blog/priceMap.test.ts",
+    "lib/listing/request.test.ts"
   ]
 }

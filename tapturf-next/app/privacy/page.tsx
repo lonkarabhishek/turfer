@@ -168,6 +168,16 @@ const SECTIONS: LegalSection[] = [
           you run a claimed turf we email you reminders to update its free slots (see &ldquo;Emails we send
           you&rdquo; below, which also says how to turn them off).
         </p>
+        <p id="listing-requests" className="scroll-mt-24">
+          <strong>If you send us a turf to list.</strong> When you ask Ask TapTurf how to list a turf, you can
+          send its details from the chat: the turf&rsquo;s name, city and area, its Google Maps link, its sports,
+          a phone number for players and whether it is on WhatsApp, its hours and prices, whether you are the
+          owner, the manager or someone else, and any note you add. No sign-in is asked, and we keep nothing
+          else with it: no account, no IP address and no device identifier. Only TapTurf&rsquo;s team sees what
+          you sent. We use it to check the turf and add its page to TapTurf, where the name, place, sports,
+          hours, prices and that phone number then show for players, and we may call or WhatsApp the number
+          about the listing. To have what you sent removed, email info@tapturf.in.
+        </p>
         <p id="usernames" className="scroll-mt-24">
           <strong>Your username and public profile.</strong> TapTurf gives every account a username, made
           from the name on the account and nothing else: never from your phone number or your email. It

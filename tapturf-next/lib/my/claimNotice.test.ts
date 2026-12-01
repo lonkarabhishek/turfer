@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, KIND_LINE_MAX, LIVE_NOW_PUBLIC, TAG_PLAYED_ASK, TOURNAMENT_HOST_SHOWN, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
+import { BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, TAG_PLAYED_ASK, TOURNAMENT_HOST_SHOWN, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
 import { BOOKINGS_LINE, claimCopyProblem } from "../turfPage/claimPrompts";
 
 test("approved: their turf is on myTapturf now", () => {
@@ -125,6 +125,17 @@ test("notificationLink: a host told their match or tournament now shows on the L
   assert.ok(sql.includes("       'live_now_public',\n       case when x.kind = 'tournament' then 'Your tournament now shows on TapTurf''s Live page' else 'Your match now shows on TapTurf''s Live page' end,"));
   assert.ok(sql.includes("jsonb_build_object('kind', x.kind, 'code', x.code, 'tool', x.tool)"));
   assert.ok(sql.includes("pick Private under Manage, Settings on its page.") && sql.includes("tap Share and pick Private."));
+});
+
+test("notificationLink: a turf sent in from Ask TapTurf opens the admin's list, and the type is the migration's own", () => {
+  assert.equal(LISTING_REQUEST_NEW, "listing_request_new");
+  assert.deepEqual(notificationLink(LISTING_REQUEST_NEW, { kind: "listing_request" }), { href: "/admin#turfs-sent-in", label: "Open Turfs sent in" });
+  assert.deepEqual(notificationLink(LISTING_REQUEST_NEW, null), { href: "/admin#turfs-sent-in", label: "Open Turfs sent in" });
+  const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261208_listing_requests.sql"), "utf8");
+  assert.ok(sql.includes("             'listing_request_new',\n             'A turf was sent in on Ask TapTurf',\n             p_name || ', ' || p_city || '. See it in Admin, under Turfs sent in.',"));
+  // Only the site owner's own accounts are told, and the fold it opens is the admin page's.
+  assert.ok(sql.includes("private.email_site_owner(u.id)"));
+  assert.match(fs.readFileSync(path.join(process.cwd(), "lib/admin/listingRequests.ts"), "utf8"), /LISTING_FOLD_ID = "turfs-sent-in"/);
 });
 
 test("notificationLink: a username TapTurf gave goes to the Profile section's card, whatever its metadata", () => {

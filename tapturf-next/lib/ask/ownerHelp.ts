@@ -19,9 +19,15 @@ import type { Turf } from "../../types/turf";
  * A player's search never comes here: "claimed turfs in Pune", "who owns X
  * turf", "list of turfs near me", "what does verified mean" and "owner's
  * number of X" are theirs (ownerAsk returns null).
+ *
+ * A turf we don't list can be sent in from the chat itself (the site owner,
+ * 1 Dec 2026: "if someone asks then allow them to send"): the answer carries
+ * `send`, and the card shows a short form (components/ask/ListingForm.tsx,
+ * lib/listing/request.ts) whose details go to TapTurf's team, who add the
+ * turf by hand. "send" is the kind for someone who asks to do just that.
  */
 
-export type OwnerKind = "claim" | "list" | "not_listed" | "time" | "verify" | "manage" | "cost";
+export type OwnerKind = "claim" | "list" | "not_listed" | "send" | "time" | "verify" | "manage" | "cost";
 
 /** The page owners use, as a reply says it and as its button opens it. */
 export const MY_URL = "/my";
@@ -87,6 +93,8 @@ const RULES: [OwnerKind, (s: string) => boolean][] = [
   ["list", (s) => /\b(?:get|getting|be|become|being)\s+(?:listed|registered|onboarded)\b/.test(s) && !PLAYING.test(s)],
   ["list", (s) => /\blisting\s+(?:process|procedure|steps|fees?|charges?|cost|kaise|kese|free|request|form)\b|\b(?:free|new|get(?:\s+an?)?|create(?:\s+an?)?|apply for(?:\s+an?)?)\s+listing\b/.test(s)],
   ["list", (s) => /\b(?:partner(?:ship)?|tie ?up|collaborat\w+)\s+(?:\w+\s+)?with\s+tapturf\b|\bjoin\s+tapturf\s+as\b/.test(s)],
+  // "send my turf details", "I want to share my ground's information", "apne turf ki details bhejni hai".
+  ["send", (s) => /\b(?:send|sending|share|sharing|submit|give|provide|bhej\w*)\b/.test(s) && HAS_MY_NOUN.test(s) && /\b(?:details?|info|information|jankari)\b/.test(s) && !PLAYING.test(s) && !ABOUT_AN_OWNER.test(s)],
   // "my turf is not on TapTurf", "can't find my ground".
   ["not_listed", (s) => HAS_MY_NOUN.test(s) && /\b(?:not|isnt|nahi|nhi|nahin|nai|no)\s+(?:\w+\s+){0,2}?(?:listed|showing|show|shown|visible|there|found|dikh\w*|mil\w*|hai)\b/.test(s) && !PLAYING.test(s)],
   ["not_listed", (s) => re(`\\b(?:cant|cannot|couldnt|unable to|not able to)\\s+(?:find|see|search)\\s+${MY_NOUN}\\b`).test(s)],
@@ -123,6 +131,11 @@ const TIME = /\bhow (?:long|much time|many days|soon)\b|\bkitn[ae] (?:time|din|d
 const COST =
   /\b(?:is|kya|are)\b.*\bfree\b(?!\s+(?:slots?|hours?))|\bfree\s+(?:hai|h|of cost|to (?:list|claim|register|add|join|use))\b|\b(?:fees?|charges?|commission|subscription|paid|paisa|paise|payment|pay)\b|\bkitn[ae] ka\b|\bcost\b/;
 const NOT_LISTED = /\b(?:not|isnt|nahi|nhi|nahin|nai)\s+(?:\w+\s+){0,2}?(?:listed|there|found|showing|on tapturf|dikh\w*|mil\w*)\b|\b(?:cant|cannot|couldnt)\s+find\b/;
+/** After an owner's answer: "I want to list it", "what do I need to send?", "ok send the details", "kya details bhejni hai". */
+const SEND_NEXT =
+  /\b(?:list|add|register|submit|enlist)\s+(?:it|this|that|mine|one|my|our|kar\w*|krn\w*)\b|\b(?:send|sending|submit|bhej\w*)\b|\bwhat (?:do i|should i|all|to|details)\b.*\b(?:need|send|share|give|details?)\b|\b(?:which|what|kya|kaun\w*)\s+(?:\w+\s+){0,2}?details?\b|\bshare\s+(?:the\s+|my\s+|its\s+)?(?:details?|info|information)\b/;
+/** A search all the same ("list of turfs in pune", "send me turfs near me", "show details of X"): SEARCHING without its question words. */
+const SEND_NOT = /\b(?:find|show|search|dikhao|dikha|list of|near|nearby|nearest|paas|how many|kitne|best|top)\b/;
 /** A follow-up that is the player's again: a search or a booking. */
 const PLAYER_AGAIN = /\b(?:open|khula|play|khelna|games?|match|slots?|book|booking|near|nearby|price of|rate of)\b/;
 
@@ -146,6 +159,7 @@ export function ownerAsk(q: string, carries = false): OwnerKind | null {
     if (TIME.test(s)) return "time";
     if (COST.test(s)) return "cost";
     if (NOT_LISTED.test(s)) return "not_listed";
+    if (SEND_NEXT.test(s) && !SEND_NOT.test(s)) return "send";
     if (/\b(?:what can i (?:do|change|edit|update)|after (?:that|claiming|the claim)|then what|uske baad|phir kya)\b/.test(s)) return "manage";
     return s.split(" ").length <= 6 && /^(?:how|kaise|kese|steps|process)\b/.test(s) ? "claim" : null;
   }
@@ -267,13 +281,18 @@ const SIGN_IN_STEP = `Sign in at ${MY_SAID} with Google or your phone.`;
 const SEARCH_STEP = 'Under "Claim a turf", search your turf by name and tap "This is mine".';
 const AFTER_LINE =
   "Once you're in you can update prices, hours, photos, numbers, ground size and roof, mark hours Free or Booked, turn on booking requests, and see your page's views and Call and WhatsApp taps.";
-const NOT_LISTED_LINE = `Turf not on TapTurf yet? Email ${TEAM_EMAIL} with its name, area and city, Google Maps link, sports, phone or WhatsApp number, hours and prices. We add it, then you claim it at ${MY_SAID}.`;
+const NOT_LISTED_LINE = `Turf not on TapTurf yet? Send its details right here, or email ${TEAM_EMAIL} with its name, area and city, Google Maps link, sports, phone or WhatsApp number, hours and prices. We add it, then you claim it at ${MY_SAID}.`;
+/** What the card's form button says (lib/listing/request.ts LISTING_COPY.open; the test holds the two together). */
+export const SEND_LABEL = "Send your turf's details";
+const EMAIL_TOO_LINE = `Rather email? ${TEAM_EMAIL} works too.`;
 /** A claim checked by hand is answered with a notice on TapTurf (admin_answer_owner_claim), never an email or SMS. */
 const NOTICE_LINE = "When we check a claim by hand, the answer comes as a notification on TapTurf, not an email or SMS.";
 /** myTapturf says the same after a claim is sent for a check (lib/my/claimFlow.ts CLAIM_FLOW_COPY.fasterBody; the site owner, 25 Nov 2026). */
 export const FASTER_LINE = "To get a check by hand approved faster, send a DM from your turf's own Instagram account to TapTurf's Instagram, @tap_turf, with your name, your role and the turf's name.";
 
 export type OwnerLink = { label: string; href: string; primary?: boolean };
+/** The card offers the form for a turf we don't list: the name typed, when one was, and whether it starts open. */
+export type OwnerSend = { name: string | null; open: boolean };
 export type OwnerAnswer = {
   kind: OwnerKind;
   /** The first lines, typed out as the reply. */
@@ -283,6 +302,8 @@ export type OwnerAnswer = {
   /** Said after the steps. */
   notes: string[];
   links: OwnerLink[];
+  /** Offer "Send your turf's details" (a turf we don't list): null where the answer is about a turf we do. */
+  send: OwnerSend | null;
   /** The turfs the answer is about: ids only, for the log. */
   turfIds: string[];
   /** named: one turf we list; claimed: it has an owner already; several: a shared name; missed: a name we don't list; none: no name. */
@@ -318,7 +339,7 @@ const claimLink = (t: Turf, withPlace = false): OwnerLink => ({ label: `Claim ${
 export function ownerAnswer(kind: OwnerKind, venue: OwnerVenue = { turfs: [], missed: null }): OwnerAnswer {
   const followups = ownerFollowups(kind);
   const [one, ...more] = venue.turfs;
-  const base = { kind, followups, turfIds: venue.turfs.map((t) => t.id) };
+  const base = { kind, followups, turfIds: venue.turfs.map((t) => t.id), send: null as OwnerSend | null };
 
   // A turf we list, named: its own claim link, or that it has an owner already.
   if (one && !more.length) {
@@ -365,6 +386,9 @@ export function ownerAnswer(kind: OwnerKind, venue: OwnerVenue = { turfs: [], mi
   const missed = venue.missed ? `I couldn't match "${venue.missed}" to a turf on TapTurf. ` : "";
   const about = venue.missed ? ("missed" as const) : ("none" as const);
   const both = [OPEN_MY, EMAIL_US];
+  const quiet = [{ ...OPEN_MY, primary: false }, EMAIL_US];
+  // The form, for any answer that says a turf may not be listed yet; open at once for someone who asked to send.
+  const send: OwnerSend = { name: venue.missed, open: kind === "send" };
   switch (kind) {
     case "time":
       return {
@@ -383,6 +407,7 @@ export function ownerAnswer(kind: OwnerKind, venue: OwnerVenue = { turfs: [], mi
         steps: [SIGN_IN_STEP, SEARCH_STEP, CODE_LINE],
         notes: [NOT_LISTED_LINE],
         links: both,
+        send,
       };
     case "manage":
       return {
@@ -392,6 +417,7 @@ export function ownerAnswer(kind: OwnerKind, venue: OwnerVenue = { turfs: [], mi
         steps: ["Not claimed your turf yet? Do that first.", SIGN_IN_STEP, SEARCH_STEP, CODE_LINE],
         notes: [NOT_LISTED_LINE],
         links: both,
+        send,
       };
     case "cost":
       return {
@@ -401,28 +427,45 @@ export function ownerAnswer(kind: OwnerKind, venue: OwnerVenue = { turfs: [], mi
         steps: [SIGN_IN_STEP, SEARCH_STEP, CODE_LINE],
         notes: [AFTER_LINE, NOT_LISTED_LINE],
         links: both,
+        send,
       };
     case "not_listed":
       return {
         ...base,
         about,
-        reply: `${missed}There's no form to add a turf yourself yet. Email ${TEAM_EMAIL} and we add it, then you claim its page at ${MY_SAID}. It's free.`,
+        reply: `${missed}Send your turf's details here and we add it, then you claim its page at ${MY_SAID}. It's free.`,
         steps: [
           `First search its name at ${MY_SAID}: it may be listed under another spelling.`,
-          `If it isn't there, email ${TEAM_EMAIL} with the turf's name, area and city, Google Maps link, sports, phone or WhatsApp number, hours and prices.`,
+          `If it isn't there, tap "${SEND_LABEL}" below: its name, area and city, Google Maps link, sports, a phone number for players, hours and prices.`,
           "Once it's on TapTurf, claim it the same way.",
         ],
-        notes: [CODE_LINE],
-        links: [{ ...EMAIL_US, primary: true }, { ...OPEN_MY, primary: false }],
+        notes: [CODE_LINE, EMAIL_TOO_LINE],
+        links: quiet,
+        send: { ...send, open: true },
+      };
+    case "send":
+      return {
+        ...base,
+        about,
+        reply: `${missed}Send your turf's details here and we add it to TapTurf. It's free. Once it's listed, you claim its page at ${MY_SAID}.`,
+        steps: [
+          "Fill in the details below: the turf's name, city, Google Maps link, sports, a phone number for players, hours and prices.",
+          "We check them and add your turf.",
+          `Then claim its page at ${MY_SAID}, so you can keep it up to date yourself.`,
+        ],
+        notes: [`Already on TapTurf? Search its name at ${MY_SAID} and claim it instead.`, EMAIL_TOO_LINE],
+        links: quiet,
+        send,
       };
     case "list":
       return {
         ...base,
         about,
-        reply: `${missed}If your turf is already on TapTurf, claim its page yourself on myTapturf (${MY_SAID}). It's free. If it isn't listed yet, email ${TEAM_EMAIL} and we add it.`,
+        reply: `${missed}If your turf is already on TapTurf, claim its page yourself on myTapturf (${MY_SAID}). It's free. If it isn't listed yet, send its details here and we add it.`,
         steps: [SIGN_IN_STEP, SEARCH_STEP, CODE_LINE],
         notes: [AFTER_LINE, NOT_LISTED_LINE],
         links: both,
+        send,
       };
     default:
       return {
@@ -432,6 +475,7 @@ export function ownerAnswer(kind: OwnerKind, venue: OwnerVenue = { turfs: [], mi
         steps: [SIGN_IN_STEP, SEARCH_STEP, CODE_LINE],
         notes: [AFTER_LINE, NOT_LISTED_LINE],
         links: both,
+        send,
       };
   }
 }
@@ -448,4 +492,4 @@ export const OWNER_BANNED = /\bverified stamp goes up\b|\bclaim form\b|\bworking
  * For the model's prompt (lib/ai/ask.ts): the claim flow as it is, for an
  * owner's question the words above didn't catch.
  */
-export const OWNER_PROMPT_LINE = `- Turf owners (claiming, listing, verification, editing a page): never invent a process, a form, a stamp or a timeline. What is true: an owner signs in at ${MY_SAID} (myTapturf) with Google or a phone, searches the turf by name and claims its page, free. With the phone whose number is on the listing, a code gets them in at once; otherwise TapTurf checks with them first, usually within a day. Once the claim is active the page is marked as run by its owner: there is no separate verification step. After claiming they edit prices, hours, photos and numbers, mark hours Free or Booked and see views and Call and WhatsApp taps. A turf that isn't listed yet: email ${TEAM_EMAIL} with its name, area and city, Google Maps link, sports, number, hours and prices. Say only this, in one or two sentences, with intent other; when unsure, point to ${MY_SAID} or ${TEAM_EMAIL}.`;
+export const OWNER_PROMPT_LINE = `- Turf owners (claiming, listing, verification, editing a page): never invent a process, a form, a stamp or a timeline. What is true: an owner signs in at ${MY_SAID} (myTapturf) with Google or a phone, searches the turf by name and claims its page, free. With the phone whose number is on the listing, a code gets them in at once; otherwise TapTurf checks with them first, usually within a day. Once the claim is active the page is marked as run by its owner: there is no separate verification step. After claiming they edit prices, hours, photos and numbers, mark hours Free or Booked and see views and Call and WhatsApp taps. A turf that isn't listed yet: they can send its details from this chat (they type "send my turf's details" and a short form shows), or email ${TEAM_EMAIL} with its name, area and city, Google Maps link, sports, number, hours and prices; TapTurf's team adds it, and never say when. Say only this, in one or two sentences, with intent other; when unsure, point to ${MY_SAID} or ${TEAM_EMAIL}.`;

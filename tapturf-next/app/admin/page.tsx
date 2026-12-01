@@ -46,6 +46,8 @@ import { ReviewFlags } from "@/components/admin/ReviewFlags";
 import { EmailsCard } from "@/components/admin/EmailsCard";
 import { OwnerOutreach } from "@/components/admin/OwnerOutreach";
 import { OutcomeTotals } from "@/components/admin/OutcomeTotals";
+import { ListingRequests } from "@/components/admin/ListingRequests";
+import { LISTING_ADMIN_COPY, LISTING_FOLD_ID, LISTING_FOLD_LINE, LISTING_FOLD_TITLE } from "@/lib/admin/listingRequests";
 import { GrowthNumbers } from "@/components/admin/GrowthNumbers";
 import { GROWTH_ID, GROWTH_INTRO, GROWTH_LINE, GROWTH_TITLE } from "@/lib/admin/growth";
 import { MapSection, mapSummary } from "@/components/admin/MapUsage";
@@ -128,6 +130,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <p className="text-[13px] text-primary-500 mb-3">Owners whose number is on the listing get in at once; approve the rest here.</p>
         <OwnerClaims />
       </AdminSection>
+
+      {/* Turfs sent in (20261208_listing_requests.sql): what people sent from Ask TapTurf's owner answer, to check and add by hand (one small read in the browser, so the fold says how many wait). */}
+      <Fold id={LISTING_FOLD_ID} title={LISTING_FOLD_TITLE} line={LISTING_FOLD_LINE}>
+        <p className="text-[13px] text-primary-500 mb-3">{LISTING_ADMIN_COPY.intro}</p>
+        <ListingRequests />
+      </Fold>
 
       {/* Owner outreach (20261113_owner_outreach.sql): a city's turfs by Call and WhatsApp taps, to phone or WhatsApp each owner with their free report (read in the browser, once opened). */}
       <Fold id="owner-outreach" title="Owner outreach" line="Turfs by Call and WhatsApp taps: call the owner, send their free report">

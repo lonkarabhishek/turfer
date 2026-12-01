@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CODE_LINE, MY_SAID, OWNER_BANNED, OWNER_PROMPT_LINE, TEAM_EMAIL, ownerAnswer, ownerAsk, ownerFollowups, ownerNameSpans, ownerText, ownerVenue, type OwnerKind } from "./ownerHelp";
+import { LISTING_COPY } from "../listing/request";
+import { CODE_LINE, MY_SAID, OWNER_BANNED, OWNER_PROMPT_LINE, SEND_LABEL, TEAM_EMAIL, ownerAnswer, ownerAsk, ownerFollowups, ownerNameSpans, ownerText, ownerVenue, type OwnerKind } from "./ownerHelp";
 import { systemPrompt } from "../ai/ask";
 import { quickAnswer } from "../ai/quick";
 import { readFileSync } from "node:fs";
@@ -225,8 +226,40 @@ test("after an owner's answer, a short follow-up asks about the same; a search i
   assert.equal(ownerAsk("what can i change after that", true), "manage");
   assert.equal(ownerAsk("how?", true), "claim");
   assert.equal(ownerAsk("kaise", true), "claim");
+  // The asks of 1 Dec 2026: told to email, they said "I want to list it" and then "What do I need to send?".
+  for (const q of ["I want to list it", "What do I need to send?", "ok send the details", "how do i send it", "kya details bhejni hai", "add it please", "register this", "which details do you need", "share details"])
+    assert.equal(ownerAsk(q, true), "send", q);
+  for (const q of ["I want to list it", "What do I need to send?", "share details"]) assert.equal(ownerAsk(q), null, `${q}, with no owner answer before it`);
+  for (const q of ["list of turfs in pune", "send me turfs near me", "show details of Kings Turf", "add me to a game"]) assert.notEqual(ownerAsk(q, true), "send", q);
   for (const q of ["how long does it take", "is it free", "it's not there", "how?"]) assert.equal(ownerAsk(q), null, `${q}, with no owner answer before it`);
   for (const q of ["turf near me", "box cricket in Kukatpally", "how long is it open", "is it free tonight for a game", "football turfs in Jaipur", "thanks"]) assert.equal(ownerAsk(q, true), null, q);
+});
+
+test("send: someone who asks to send their turf's details gets the form, open, with the name they typed", () => {
+  for (const q of ["I want to send my turf details", "send my turf's details", "share my ground information with tapturf", "apne turf ki details bhejni hai", "how do I submit my turf details"])
+    assert.ok(["send", "list"].includes(ownerAsk(q) ?? ""), `${q}: ${ownerAsk(q)}`);
+  assert.equal(ownerAsk("send my turf's details"), "send");
+  assert.equal(ownerAsk("I want to share my turf information"), "send");
+  for (const q of ["send me details of my turf booking", "share details of the owner of Kings Turf", "send details of turfs near me"]) assert.notEqual(ownerAsk(q), "send", q);
+
+  const a = ownerAnswer("send");
+  assert.equal(a.reply, "Send your turf's details here and we add it to TapTurf. It's free. Once it's listed, you claim its page at tapturf.in/my.");
+  assert.deepEqual(a.send, { name: null, open: true });
+  assert.equal(a.steps.length, 3);
+  assert.deepEqual(a.links, [{ label: "Open myTapturf", href: "/my", primary: false }, { label: "Email info@tapturf.in", href: "mailto:info@tapturf.in" }]);
+  // A name we don't list rides along, so the form starts with it.
+  const named = ownerAnswer("send", { turfs: [], missed: "Zqxv Sports Arena" });
+  assert.deepEqual(named.send, { name: "Zqxv Sports Arena", open: true });
+  assert.match(named.reply, /^I couldn't match "Zqxv Sports Arena" to a turf on TapTurf\. Send your turf's details here/);
+  // A turf we do list is claimed, never sent in again.
+  for (const k of KINDS) assert.equal(ownerAnswer(k, { turfs: [byName("Badri Sports Arena")], missed: null }).send, null, k);
+  // The button's words are the form's own, and nothing says when or uses the word for reserving.
+  assert.equal(SEND_LABEL, LISTING_COPY.open);
+  for (const w of Object.values(LISTING_COPY).flatMap((v) => (typeof v === "string" ? [v] : Object.values(v)))) {
+    assert.doesNotMatch(w, /\bbook|instant|guarantee|\bwithin\b|working days|\bin \d+ (?:hours?|days?)\b/i, w);
+    assert.doesNotMatch(w, /[—–]/, w);
+  }
+  assert.match(OWNER_PROMPT_LINE, /they can send its details from this chat/);
 });
 
 test("every chip under an owner's answer is itself an owner's question", () => {
@@ -282,7 +315,7 @@ test("on a turf's page, a question that names no turf is about that turf; one th
 
 // ── The answer ──────────────────────────────────────────────────────────
 
-const KINDS = ["claim", "list", "not_listed", "time", "verify", "manage", "cost"] as const;
+const KINDS = ["claim", "list", "not_listed", "send", "time", "verify", "manage", "cost"] as const;
 const every = () => [
   ...KINDS.map((k) => ownerAnswer(k)),
   ...KINDS.map((k) => ownerAnswer(k, { turfs: [], missed: "zqxv sports arena" })),
@@ -299,7 +332,8 @@ test("no answer says what the model made up, claims a booking, or uses a dash fo
     assert.doesNotMatch(said, /[—–]/, said);
     assert.ok(a.reply.length <= 320, `${a.reply.length}: ${a.reply}`);
     assert.ok(a.links.length >= 1 && a.links.length <= 4);
-    assert.equal(a.links.filter((l) => l.primary).length >= 1, true, said);
+    // Something to tap first: a button that leads, or the form for a turf we don't list.
+    assert.equal(a.links.filter((l) => l.primary).length >= 1 || a.send !== null, true, said);
     for (const l of a.links) assert.match(l.href, /^(?:\/my(?:\?claim=[0-9a-f-]{36}&owner=1)?|mailto:info@tapturf\.in)$/, l.href);
   }
   assert.match("our team checks it before the verified stamp goes up", OWNER_BANNED);
@@ -314,21 +348,26 @@ test("with no turf named: the steps myTapturf has, its own words for the code an
   assert.deepEqual(a.steps, [`Sign in at ${MY_SAID} with Google or your phone.`, 'Under "Claim a turf", search your turf by name and tap "This is mine".', CODE_LINE]);
   assert.match(CODE_LINE, /We send it a code and you get in at once\. Otherwise we check with you first, usually within a day\./);
   assert.match(a.notes.join(" "), /prices, hours, photos, numbers, ground size and roof, mark hours Free or Booked, turn on booking requests/);
-  assert.match(a.notes.join(" "), new RegExp(`Email ${TEAM_EMAIL} with its name, area and city, Google Maps link, sports, phone or WhatsApp number, hours and prices`));
+  assert.match(a.notes.join(" "), new RegExp(`Send its details right here, or email ${TEAM_EMAIL} with its name, area and city, Google Maps link, sports, phone or WhatsApp number, hours and prices`));
+  assert.deepEqual(a.send, { name: null, open: false }, "the form is offered, closed, under a claim answer");
   assert.deepEqual(a.links, [{ label: "Open myTapturf", href: "/my", primary: true }, { label: "Email info@tapturf.in", href: "mailto:info@tapturf.in" }]);
   assert.deepEqual(a.turfIds, []);
 
-  const list = ownerAnswer("list");
-  assert.match(list.reply, /already on TapTurf, claim its page yourself on myTapturf \(tapturf\.in\/my\)\. It's free\. If it isn't listed yet, email info@tapturf\.in and we add it\./);
   const time = ownerAnswer("time");
+  const list = ownerAnswer("list");
+  assert.match(list.reply, /already on TapTurf, claim its page yourself on myTapturf \(tapturf\.in\/my\)\. It's free\. If it isn't listed yet, send its details here and we add it\./);
+  assert.deepEqual(list.send, { name: null, open: false });
+  assert.equal(time.send, null, "how long a claim takes offers no form");
   assert.equal(time.reply, "With the phone whose number is on your listing, we send it a code and you get in at once. Otherwise we check with you first, usually within a day.");
   assert.match(time.notes.join(" "), /notification on TapTurf, not an email or SMS/);
   const verify = ownerAnswer("verify");
   assert.match(verify.reply, /no separate verification on TapTurf\. A turf whose owner has claimed its page shows Claimed and TapTurf verified/);
   const none = ownerAnswer("not_listed");
-  assert.match(none.reply, /no form to add a turf yourself yet\. Email info@tapturf\.in and we add it/);
-  assert.equal(none.links[0].href, "mailto:info@tapturf.in");
-  assert.equal(none.links[0].primary, true);
+  assert.equal(none.reply, "Send your turf's details here and we add it, then you claim its page at tapturf.in/my. It's free.");
+  assert.deepEqual(none.send, { name: null, open: true }, "the form is the first thing to tap, and starts open");
+  assert.match(none.steps[1], new RegExp(`tap "${SEND_LABEL}" below`));
+  assert.deepEqual(none.links, [{ label: "Open myTapturf", href: "/my", primary: false }, { label: "Email info@tapturf.in", href: "mailto:info@tapturf.in" }]);
+  assert.match(none.notes.join(" "), /Rather email\? info@tapturf\.in works too\./);
   assert.match(ownerAnswer("cost").reply, /is free\.$/);
   assert.match(ownerAnswer("manage").reply, /Your page tab, hours Free or Booked and booking requests on Slots, and views and Call and WhatsApp taps on Analytics/);
 });

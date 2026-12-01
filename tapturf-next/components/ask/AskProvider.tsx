@@ -76,7 +76,15 @@ export type AskResponse = {
   /** For blog: the short version of the article on screen, or an answer about it, with its sources. */
   blog?: BlogAnswer;
   /** For owner: a turf owner's question (lib/ask/ownerHelp.ts): the steps under the reply, what is said after them, and the buttons (myTapturf, a turf's claim link, our email). */
-  owner?: { kind: string; about: string; steps: string[]; notes: string[]; links: { label: string; href: string; primary?: boolean }[] };
+  owner?: {
+    kind: string;
+    about: string;
+    steps: string[];
+    notes: string[];
+    links: { label: string; href: string; primary?: boolean }[];
+    /** The card offers "Send your turf's details" (components/ask/ListingForm.tsx): the name typed and the city asked about, and whether the form starts open. */
+    send?: { name: string | null; city: string | null; open: boolean };
+  };
   /** For live: the live score it was answered from (lib/ask/live.ts), and its last update in India's time ("7:41 pm"). */
   live?: { code: string; state: string; asOf: string | null };
   /** For tournament: the tournament it was answered from (lib/ask/tournament.ts), which of the usual questions it was read as ("other": the model phrased the facts), and whether it has a ball-by-ball scorecard. */

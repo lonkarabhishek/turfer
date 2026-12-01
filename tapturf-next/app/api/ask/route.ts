@@ -356,7 +356,9 @@ export async function GET(req: Request) {
     const turfs = await turfsLoad.catch(() => [] as Turf[]);
     // The page's turf only for a question about one turf's page: not "how do I list a turf", which may be another.
     const pageTurf = ctx.turfId && ownerKind !== "list" && ownerKind !== "not_listed" && ownerKind !== "cost" ? (turfs.find((t) => t.id === ctx.turfId) ?? null) : null;
-    const answer = ownerAnswer(ownerKind, ownerVenue(turfs, q, [cityNamed(turfs, q), ctx.city, prefCity], pageTurf));
+    const askedCity = cityNamed(turfs, q);
+    const answer = ownerAnswer(ownerKind, ownerVenue(turfs, q, [askedCity, ctx.city, prefCity], pageTurf));
+    const sendCity = askedCity ?? ctx.city ?? prefCity ?? null;
     ms.handler = Math.round(performance.now() - t0);
     ms.total = Date.now() - started;
     const body = {
@@ -375,7 +377,8 @@ export async function GET(req: Request) {
       memo: { intent: "other", owner_help: true, top: [] },
       relaxed: [],
       total: 0,
-      owner: { kind: answer.kind, about: answer.about, steps: answer.steps, notes: answer.notes, links: answer.links },
+      // send: the card offers "Send your turf's details" (lib/listing/request.ts), with the city asked about as a start.
+      owner: { kind: answer.kind, about: answer.about, steps: answer.steps, notes: answer.notes, links: answer.links, ...(answer.send ? { send: { ...answer.send, city: sendCity ? labelFor(sendCity) : null } } : {}) },
     };
     logFinish(supabase, logId, {
       // No shown_ids: a claim link is no card a player saw (owners see that count on myTapturf).
