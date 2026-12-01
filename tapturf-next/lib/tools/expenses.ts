@@ -1,7 +1,7 @@
 // Relative imports only (none), so the tools' tests run this (lib/tools/expenses.test.ts).
 
 /**
- * The Match Expense Splitter (/tools/expense-splitter; the site owner,
+ * The Match Expense Splitter (/tools/match-expense-splitter; the site owner,
  * 1 Dec 2026: "Match expense splitter with shareable expense summaries"):
  * who played, what was paid for and by whom, and from that what each
  * player owes and the fewest payments that settle it. Everything is worked
@@ -10,8 +10,8 @@
  * address after the # (which a browser never sends to a server).
  *
  * Whole rupees only. Everyone shares every expense equally. When the total
- * does not divide evenly, everyone owes the same round amount and the
- * player who paid the most covers the few rupees left over, said plainly.
+ * does not divide evenly, everyone owes the same round amount and one of
+ * the players who paid covers the few rupees left over, said plainly.
  */
 
 export const LIMITS = { players: 30, expenses: 12, name: 20, what: 24, title: 40, amount: 200_000 } as const;
@@ -33,7 +33,7 @@ export type Settled = {
   each: number;
   /** Rupees left after an even split, covered by `covers` (0 when it divides evenly). */
   extra: number;
-  /** Who covers the extra rupees: the player who paid the most. Null when nothing is left over. */
+  /** Who covers the extra rupees: one of the players who paid. Null when nothing is left over. */
   covers: number | null;
   /** What each player paid, by index. */
   paid: number[];
@@ -52,19 +52,8 @@ export const nameOf = (split: Pick<Split, "players">, i: number): string => oneL
 /** The expenses that count: an amount, and a payer who is one of the players. */
 export const counted = (split: Split): Expense[] => split.expenses.filter((e) => isRupees(e.amount) && Number.isInteger(e.by) && e.by >= 0 && e.by < split.players.length);
 
-/** What each owes and the payments that settle it. Null with fewer than 2 players or nothing paid. */
-export function settle(split: Split): Settled | null {
-  const n = split.players.length;
-  const rows = counted(split);
-  if (n < 2 || n > LIMITS.players || !rows.length) return null;
-  const paid = Array.from({ length: n }, () => 0);
-  for (const e of rows) paid[e.by] += e.amount;
-  const total = paid.reduce((a, b) => a + b, 0);
-  const each = Math.floor(total / n);
-  const extra = total - each * n;
-  // The first of those who paid the most covers the rupees left over, so everyone else owes one round amount.
-  const top = paid.indexOf(Math.max(...paid));
-  const balance = paid.map((p, i) => p - each - (i === top ? extra : 0));
+/** The payments that clear these balances: the biggest debt to the biggest credit, on down. */
+function payments(balance: number[]): Transfer[] {
   const gets = balance.map((b, i) => ({ i, left: b })).filter((x) => x.left > 0).sort((a, b) => b.left - a.left || a.i - b.i);
   const pays = balance.map((b, i) => ({ i, left: -b })).filter((x) => x.left > 0).sort((a, b) => b.left - a.left || a.i - b.i);
   const transfers: Transfer[] = [];
@@ -78,13 +67,38 @@ export function settle(split: Split): Settled | null {
       if (gets[g].left === 0) g++;
     }
   }
+  return transfers;
+}
+
+/** What each owes and the payments that settle it. Null with fewer than 2 players or nothing paid. */
+export function settle(split: Split): Settled | null {
+  const n = split.players.length;
+  const rows = counted(split);
+  if (n < 2 || n > LIMITS.players || !rows.length) return null;
+  const paid = Array.from({ length: n }, () => 0);
+  for (const e of rows) paid[e.by] += e.amount;
+  const total = paid.reduce((a, b) => a + b, 0);
+  const each = Math.floor(total / n);
+  const extra = total - each * n;
+  // Someone who paid covers the rupees left over, so everyone else owes one round amount: whoever of them leaves the
+  // fewest payments (no "pays ₹1" beside a "pays ₹299"), and of those the one who paid the most.
+  const payers = paid.map((amount, i) => ({ i, amount })).filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount || a.i - b.i);
+  let best: { top: number; balance: number[]; transfers: Transfer[] } | null = null;
+  for (const { i: top } of extra ? payers : payers.slice(0, 1)) {
+    const balance = paid.map((p, i) => p - each - (i === top ? extra : 0));
+    const transfers = payments(balance);
+    if (!best || transfers.length < best.transfers.length) best = { top, balance, transfers };
+  }
+  if (!best) return null;
+  const { top, balance, transfers } = best;
   return { total, each, extra, covers: extra ? top : null, paid, balance, transfers };
 }
 
 /** "₹1,800", India's grouping. */
 export const rupees = (n: number): string => `₹${n.toLocaleString("en-IN")}`;
 
-export const TOOL_URL = "https://www.tapturf.in/tools/expense-splitter";
+export const TOOL_PATH = "/tools/match-expense-splitter";
+export const TOOL_URL = `https://www.tapturf.in${TOOL_PATH}`;
 
 /** "8 players · ₹300 each". */
 export const headline = (split: Split, s: Settled): string => `${rupees(s.total)} · ${split.players.length} players · ${rupees(s.each)} each`;
@@ -234,3 +248,45 @@ export const EXPENSE_COPY = {
   kept: "Kept on this phone only. A shared link carries the names and amounts in the link itself.",
   quick: ["Turf", "Balls", "Water", "Bibs", "Umpire"],
 } as const;
+
+// ── What the page keeps on the phone ────────────────────────────────────
+
+/** The split being typed, so a reload does not lose it. This browser only. */
+export const DRAFT_KEY = "tapturf_expenses_v1";
+
+/** A fresh split: six players, one empty expense paid by the first. */
+export const freshSplit = (): Split => ({ title: "", players: Array.from({ length: 6 }, () => ""), expenses: [{ what: "Turf", amount: 0, by: 0 }] });
+
+/**
+ * What is kept: the split as typed (rows without an amount too, so the
+ * form comes back as it was). Read back strictly; anything else is a fresh
+ * split.
+ */
+export function readDraft(raw: string | null): Split | null {
+  if (!raw || raw.length > 8000) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.title !== "string" || !Array.isArray(o.players) || o.players.length < 2 || o.players.length > LIMITS.players || !o.players.every((p) => typeof p === "string")) return null;
+  if (!Array.isArray(o.expenses) || !o.expenses.length || o.expenses.length > LIMITS.expenses) return null;
+  const expenses: Expense[] = [];
+  for (const e of o.expenses as unknown[]) {
+    if (!e || typeof e !== "object") return null;
+    const r = e as Record<string, unknown>;
+    if (typeof r.what !== "string" || typeof r.amount !== "number" || !Number.isInteger(r.amount) || r.amount < 0 || r.amount > LIMITS.amount || typeof r.by !== "number" || !Number.isInteger(r.by) || r.by < 0) return null;
+    expenses.push({ what: oneLine(r.what).slice(0, LIMITS.what), amount: r.amount, by: Math.min(r.by, o.players.length - 1) });
+  }
+  return { title: oneLine(o.title).slice(0, LIMITS.title), players: (o.players as string[]).map((p) => oneLine(p).slice(0, LIMITS.name)), expenses };
+}
+
+/** A new number of players: names kept, and a payer who left becomes the first player. */
+export function withPlayers(split: Split, n: number): Split {
+  const count = Math.min(LIMITS.players, Math.max(2, Math.round(n)));
+  const players = Array.from({ length: count }, (_, i) => split.players[i] ?? "");
+  return { ...split, players, expenses: split.expenses.map((e) => (e.by < count ? e : { ...e, by: 0 })) };
+}

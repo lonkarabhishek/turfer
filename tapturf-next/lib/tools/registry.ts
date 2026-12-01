@@ -3,7 +3,7 @@
  * the sitemap, related-tool links and each page's metadata.
  */
 
-export type ToolSlug = "cricket-nrr-calculator" | "cricket-toss" | "cricket-scorecard-maker" | "cricket-live-scorer" | "turf-session" | "live-scoreboard" | "cricket-tournament-scorer" | "cricket-team-generator";
+export type ToolSlug = "cricket-nrr-calculator" | "cricket-toss" | "cricket-scorecard-maker" | "cricket-live-scorer" | "turf-session" | "live-scoreboard" | "cricket-tournament-scorer" | "cricket-team-generator" | "match-expense-splitter";
 
 export type ToolDef = {
   slug: ToolSlug;
@@ -132,6 +132,20 @@ export const TOOLS: ToolDef[] = [
     h1: "Cricket Team Generator",
     cta: { label: "Teams ready? Find a turf", href: "/sport/box-cricket" },
     related: ["cricket-toss", "cricket-live-scorer"],
+  },
+  {
+    // 1 Dec 2026. Its uses are not counted for the admin or for medals (lib/tools/usage.ts COUNTED_TOOLS has no "expense_splitter": that list is also the database's).
+    slug: "match-expense-splitter",
+    updated: "2026-12-01",
+    key: "expense_splitter",
+    name: "Match Expense Splitter",
+    tagline: "Split the turf, balls and water between players.",
+    title: "Match Expense Splitter - Split Turf Costs Free | TapTurf",
+    description:
+      "Add how many played and what each person paid for the turf, balls or water. See what every player owes and who pays whom, then share the summary on WhatsApp. Free.",
+    h1: "Match Expense Splitter",
+    cta: { label: "Next match? Find a turf", href: "/turfs" },
+    related: ["cricket-team-generator", "cricket-toss"],
   },
 ];
 

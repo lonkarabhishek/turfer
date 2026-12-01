@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EXPENSE_COPY, LIMITS, TOOL_URL, counted, decodeSplit, encodeSplit, extraLine, headline, nameOf, paidLines, rupees, settle, splitFromHash, splitLink, summaryText, tidy, transferLines, type Split } from "./expenses";
+import { toolBySlug } from "./registry";
+import { bannedCopy } from "../seo/defaults";
+import { DRAFT_KEY, EXPENSE_COPY, LIMITS, TOOL_PATH, TOOL_URL, counted, freshSplit, readDraft, withPlayers, decodeSplit, encodeSplit, extraLine, headline, nameOf, paidLines, rupees, settle, splitFromHash, splitLink, summaryText, tidy, transferLines, type Split } from "./expenses";
 
 // The Match Expense Splitter's maths, its share text and the split a link carries. Made-up players.
 
@@ -40,6 +42,19 @@ test("a total that does not divide: everyone owes a round amount and the biggest
   assert.deepEqual(s.balance, [666, -333, -333]);
   assert.deepEqual(s.transfers, [{ from: 1, to: 0, amount: 333 }, { from: 2, to: 0, amount: 333 }]);
   assert.equal(extraLine(split({ players: ["Asha", "Ravi", "Kiran"] }), s), "Asha covers the last ₹1.");
+});
+
+test("the leftover rupees go to the payer who keeps the payments clean", () => {
+  // Asha paid 1,800 and Ravi 601 between 8: with Ravi covering the last rupee nobody pays anybody a single rupee.
+  const sp = split({ expenses: [{ what: "Turf", amount: 1800, by: 0 }, { what: "Balls", amount: 601, by: 1 }] });
+  const s = settle(sp);
+  assert.ok(s);
+  assert.equal(s.each, 300);
+  assert.equal(s.extra, 1);
+  assert.equal(s.covers, 1);
+  assert.equal(extraLine(sp, s), "Ravi covers the last ₹1.");
+  assert.equal(s.transfers.length, 6);
+  assert.ok(s.transfers.every((t) => t.amount === 300));
 });
 
 test("every split settles to zero, whatever is typed", () => {
@@ -140,4 +155,38 @@ test("a split in a link: it comes back as it went, and junk is never half read",
   assert.ok(splitLink(big).length < 2000, String(splitLink(big).length));
   // Markup in a name is only ever text.
   assert.equal(decodeSplit(enc({ p: ["<b>A</b>", "B"], e: [["Turf", 100, 0]] }))?.players[0], "<b>A</b>");
+});
+
+test("what the phone keeps: the form as typed, read back strictly", () => {
+  assert.equal(DRAFT_KEY, "tapturf_expenses_v1");
+  const fresh = freshSplit();
+  assert.equal(fresh.players.length, 6);
+  assert.equal(settle(fresh), null, "a fresh form has nothing to split yet");
+  assert.deepEqual(readDraft(JSON.stringify(fresh)), fresh, "a row without an amount comes back too");
+  const typed = split({ expenses: [{ what: "Turf", amount: 1800, by: 0 }, { what: "", amount: 0, by: 3 }] });
+  assert.deepEqual(readDraft(JSON.stringify(typed)), typed);
+  for (const bad of [null, "", "{", "[]", JSON.stringify({ title: 5, players: ["a", "b"], expenses: [] }), JSON.stringify({ title: "", players: ["a"], expenses: [{ what: "", amount: 0, by: 0 }] }), JSON.stringify({ title: "", players: ["a", "b"], expenses: [{ what: "", amount: -1, by: 0 }] }), JSON.stringify({ title: "", players: ["a", "b"], expenses: [{ what: "", amount: 1.5, by: 0 }] }), "x".repeat(9000)])
+    assert.equal(readDraft(bad), null, String(bad).slice(0, 40));
+  // A payer past the last player is pulled back in.
+  assert.equal(readDraft(JSON.stringify({ title: "", players: ["a", "b"], expenses: [{ what: "Turf", amount: 10, by: 7 }] }))?.expenses[0].by, 1);
+});
+
+test("changing how many played keeps the names, and a payer who left becomes the first player", () => {
+  const sp = split({ expenses: [{ what: "Turf", amount: 900, by: 3 }] });
+  assert.deepEqual(withPlayers(sp, 3).players, ["Asha", "Ravi", "Kiran"]);
+  assert.equal(withPlayers(sp, 3).expenses[0].by, 0);
+  assert.equal(withPlayers(sp, 5).expenses[0].by, 3);
+  assert.equal(withPlayers(sp, 12).players.length, 12);
+  assert.equal(withPlayers(sp, 1).players.length, 2);
+  assert.equal(withPlayers(sp, 99).players.length, LIMITS.players);
+});
+
+test("the tool's page: its address, a title that fits, and honest words", () => {
+  const tool = toolBySlug("match-expense-splitter");
+  assert.ok(tool);
+  assert.equal(TOOL_PATH, `/tools/${tool.slug}`);
+  assert.equal(TOOL_URL, `https://www.tapturf.in/tools/${tool.slug}`);
+  assert.ok(tool.title.length <= 60, `${tool.title.length}`);
+  assert.ok(tool.description.length >= 120 && tool.description.length <= 165, `${tool.description.length}`);
+  for (const w of [tool.title, tool.description, tool.tagline, tool.h1, tool.cta.label, ...Object.values(EXPENSE_COPY).flat()]) assert.equal(bannedCopy(w), null, w);
 });
