@@ -479,6 +479,7 @@ export function ScoringScreen({
           text={shareText(view, live?.url ? { link: live.url } : {})}
           title={view.status === "done" ? "Share the result" : "Share live score"}
           live={live}
+          qrTitle={`${view.setup.teamA} vs ${view.setup.teamB}`}
           onShared={(how) => trackTool("tool_cta_clicked", TOOL, { href: "share", how, status: view.status })}
           onClose={closeSheet}
         />

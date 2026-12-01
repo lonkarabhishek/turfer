@@ -5,6 +5,7 @@ import { Check, Copy, MessageCircle, Share2 } from "lucide-react";
 import { Sheet } from "@/components/tools/scorer/ui";
 import { trackTool } from "@/lib/analytics/tools";
 import { shareText } from "@/lib/tournament/format";
+import { QrToggle } from "@/components/ui/QrToggle";
 
 /**
  * Share the tournament: WhatsApp with a message that names it and ends
@@ -47,6 +48,8 @@ export function ShareSheet({ name, url, onClose, tool }: { name: string; url: st
         <button type="button" onClick={copy} className="press-tight w-full flex items-center justify-center gap-2 h-12 rounded-full border-2 border-primary-200 bg-white text-[15px] font-bold text-primary-800">
           {copied ? <Check className="w-4 h-4 text-accent-600" aria-hidden /> : <Copy className="w-4 h-4" aria-hidden />} {copied ? "Link copied" : "Copy link"}
         </button>
+        {/* For a poster at the ground, or a phone held up: scan to follow. */}
+        <QrToggle url={url} title={name} caption="Scan to follow the tournament" from="tournament" />
         {canShare && (
           <button type="button" onClick={native} className="press-tight w-full flex items-center justify-center gap-2 h-12 rounded-full text-[15px] font-semibold text-primary-700 hover:bg-primary-50">
             <Share2 className="w-4 h-4" aria-hidden /> More ways to share

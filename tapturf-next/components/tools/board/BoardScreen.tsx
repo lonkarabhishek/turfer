@@ -592,6 +592,7 @@ export function BoardScreen({
           text={boardShareText(view, { ...(live?.url ? { link: live.url } : {}), now: sheet.at })}
           title={isLive ? "Share live score" : "Share the result"}
           live={live}
+          qrTitle={`${view.teams.a.name} vs ${view.teams.b.name}`}
           words={BOARD_WORDS}
           onShared={(how) => trackTool("tool_cta_clicked", TOOL, { href: "share", how, status: view.status, sport: board.sport })}
           onClose={closeSheet}

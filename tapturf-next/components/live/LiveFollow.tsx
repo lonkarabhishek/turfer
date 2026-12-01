@@ -1,5 +1,6 @@
 "use client";
 
+import { QrToggle } from "@/components/ui/QrToggle";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -251,6 +252,8 @@ export function LiveFollow({ code, initial, serverNow, tournament = null }: { co
 
   const shareBar = (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+      {/* The whole width under the two buttons: someone watching shows the code to the person next to them. */}
+      <QrToggle url={() => liveUrl(window.location.origin, code)} title={names ?? ""} caption="Scan to follow the live score" from="live_page" className="order-last col-span-2" />
       <button type="button" onClick={share} className="press-tight inline-flex items-center justify-center gap-2 h-12 rounded-full bg-accent-500 text-white text-[16px] font-bold hover:bg-accent-600">
         <Share2 className="w-4 h-4" aria-hidden /> Share this link
       </button>

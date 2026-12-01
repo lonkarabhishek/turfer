@@ -7,6 +7,7 @@ import { viewsLabel } from "@/lib/live/views";
 import { LISTED_BY_DEFAULT, VISIBILITY_COPY } from "@/lib/live/visibility";
 import { VisibilityChoice } from "@/components/live/VisibilityChoice";
 import { Sheet } from "./ui";
+import { QrToggle } from "@/components/ui/QrToggle";
 
 /**
  * Sharing, shared by the Live Cricket Scorer and the Live Scoreboard: the
@@ -118,7 +119,7 @@ export function LiveLoginNote({ live, behind = false, inline = false }: { live?:
   );
 }
 
-export function LiveLinkBlock({ live, text, onShared, words = CRICKET_WORDS }: { live: ShareLive; text: string; onShared: (how: string) => void; words?: ShareWords }) {
+export function LiveLinkBlock({ live, text, onShared, words = CRICKET_WORDS, qrTitle }: { live: ShareLive; text: string; onShared: (how: string) => void; words?: ShareWords; /** The match's name under a saved QR code ("Royals vs Kings"). */ qrTitle?: string }) {
   const { info, url } = live;
   // The link that was copied: one turned on since has not been.
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
@@ -253,6 +254,8 @@ export function LiveLinkBlock({ live, text, onShared, words = CRICKET_WORDS }: {
       <button type="button" onClick={copy} className="press-tight mt-2 w-full inline-flex items-center justify-center gap-2 h-12 rounded-full border-2 border-primary-200 text-[15px] font-bold text-primary-800">
         {copied ? <Check className="w-4 h-4" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />} {copied ? "Copied" : "Copy link"}
       </button>
+      {/* For people at the ground: they scan the scorer's phone. */}
+      <QrToggle url={url} title={qrTitle ?? ""} caption="Scan to follow the live score" from="scorer" className="mt-2" />
       <p role="status" className="mt-3 flex items-start gap-2 text-[14px] leading-snug">
         <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${status ? status.dot : "bg-red-500"}`} aria-hidden />
         <span className={status ? "text-primary-700" : "font-semibold text-red-700"}>{status ? status.text : (fault ?? "Live link stopped.")}</span>
@@ -286,7 +289,7 @@ export function LiveLinkBlock({ live, text, onShared, words = CRICKET_WORDS }: {
  * WhatsApp button sends it, so the one below goes. words: the live
  * block's copy (cricket's by default).
  */
-export function ShareSheet({ text, title, live, onShared, onClose, words }: { text: string; title: string; live?: ShareLive; onShared: (how: string) => void; onClose: () => void; words?: ShareWords }) {
+export function ShareSheet({ text, title, live, onShared, onClose, words, qrTitle }: { text: string; title: string; live?: ShareLive; onShared: (how: string) => void; onClose: () => void; words?: ShareWords; /** The match's name under a saved QR code of its live link. */ qrTitle?: string }) {
   const [copied, setCopied] = useState(false);
   const canNative = typeof navigator !== "undefined" && typeof navigator.share === "function";
   const linkOn = !!live?.info.on && !!live.url;
@@ -303,7 +306,7 @@ export function ShareSheet({ text, title, live, onShared, onClose, words }: { te
     <Sheet title={title} subtitle="Bold bits show as bold in WhatsApp." onClose={onClose}>
       {live && (
         <div className="mb-4">
-          <LiveLinkBlock live={live} text={text} onShared={onShared} words={words} />
+          <LiveLinkBlock live={live} text={text} onShared={onShared} words={words} qrTitle={qrTitle} />
         </div>
       )}
       <pre className="whitespace-pre-wrap break-words rounded-2xl bg-primary-50 p-3 text-[14px] leading-relaxed text-primary-800 font-sans">{text}</pre>
