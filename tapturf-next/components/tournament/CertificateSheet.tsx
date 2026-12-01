@@ -5,6 +5,7 @@ import { Download, Share2 } from "lucide-react";
 import { Sheet } from "@/components/tools/scorer/ui";
 import { trackTool } from "@/lib/analytics/tools";
 import { CERT_COPY as C, PLAYER_MAX, certificateOf } from "@/lib/tournament/certificate";
+import { canvasPng, saveFile, sharesFile } from "@/components/ui/canvasFile";
 import { CERT_H, CERT_W, drawCertificate } from "./drawCertificate";
 
 /**
@@ -45,49 +46,33 @@ export function CertificateSheet({
   const canvas = useRef<HTMLCanvasElement>(null);
   const team = teams.find((t) => t.id === teamId) ?? teams[0];
   const cert = useMemo(() => certificateOf({ code, tournament: name, team: team.name, champion: team.champion, player, format, venue, when, organiser }), [code, name, team, player, format, venue, when, organiser]);
-  const nav = typeof navigator !== "undefined" ? (navigator as Navigator & { canShare?: (d: ShareData) => boolean }) : null;
 
   useEffect(() => {
     if (canvas.current && cert) drawCertificate(canvas.current, cert);
   }, [cert]);
 
-  const blob = (): Promise<Blob | null> =>
-    new Promise((resolve) => {
-      const cv = canvas.current;
-      if (!cv || !cert || !drawCertificate(cv, cert)) return resolve(null);
-      try {
-        cv.toBlob((b) => resolve(b), "image/png");
-      } catch {
-        resolve(null);
-      }
-    });
+  // Nothing is waited on before the save or the share sheet: iOS Safari only allows them from the tap itself.
+  const file = (): File | null => {
+    const cv = canvas.current;
+    return cv && cert && drawCertificate(cv, cert) ? canvasPng(cv, cert.fileName) : null;
+  };
 
-  const download = async () => {
-    const b = await blob();
-    if (!b || !cert) return setNote(C.failed);
+  const download = () => {
+    const f = file();
+    if (!f || !cert) return setNote(C.failed);
     trackTool("tool_cta_clicked", tool, { href: "certificate", how: "download", kind: cert.kind });
-    const url = URL.createObjectURL(b);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = cert.fileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    saveFile(f);
     setNote(C.saved);
   };
 
-  const share = async () => {
-    const b = await blob();
-    if (!b || !cert) return setNote(C.failed);
-    const file = new File([b], cert.fileName, { type: "image/png" });
-    if (!nav || typeof nav.share !== "function" || typeof nav.canShare !== "function" || !nav.canShare({ files: [file] })) return download();
+  const share = () => {
+    const f = file();
+    if (!f || !cert) return setNote(C.failed);
+    if (!sharesFile(f)) return download();
     trackTool("tool_cta_clicked", tool, { href: "certificate", how: "share", kind: cert.kind });
-    try {
-      await nav.share({ files: [file], text: `${cert.name}: ${cert.line}` });
-    } catch {
+    navigator.share({ files: [f], text: `${cert.name}: ${cert.line}` }).catch(() => {
       /* closed the share sheet */
-    }
+    });
   };
 
   return (
@@ -140,10 +125,10 @@ export function CertificateSheet({
         <canvas ref={canvas} width={CERT_W} height={CERT_H} role="img" aria-label={cert ? `${cert.heading}. ${cert.lead} ${cert.name}, ${cert.line}.` : C.title} className="w-full h-auto rounded-xl border border-primary-200 bg-white" />
 
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => void download()} className="press-tight inline-flex items-center justify-center gap-2 h-12 rounded-full bg-accent-500 text-white text-[15px] font-bold hover:bg-accent-600">
+          <button type="button" onClick={download} className="press-tight inline-flex items-center justify-center gap-2 h-12 rounded-full bg-accent-500 text-white text-[15px] font-bold hover:bg-accent-600">
             <Download className="w-4 h-4" aria-hidden /> {C.download}
           </button>
-          <button type="button" onClick={() => void share()} className="press-tight inline-flex items-center justify-center gap-2 h-12 rounded-full border-2 border-primary-200 bg-white text-[15px] font-bold text-primary-800">
+          <button type="button" onClick={share} className="press-tight inline-flex items-center justify-center gap-2 h-12 rounded-full border-2 border-primary-200 bg-white text-[15px] font-bold text-primary-800">
             <Share2 className="w-4 h-4" aria-hidden /> {C.share}
           </button>
         </div>
