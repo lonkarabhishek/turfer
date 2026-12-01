@@ -114,5 +114,6 @@ export const MY_TURFS_COPY = {
   remove: (name: string) => `Take ${name} out of your favourites`,
   clear: "Clear recently viewed",
   full: `You can keep ${FAV_MAX} favourites. Take one out to add another.`,
+  blocked: "This browser isn't keeping anything for TapTurf, so favourites can't be saved here.",
   find: "Find turfs",
 } as const;

@@ -47,7 +47,7 @@ function Layer({ sharp, children }: { sharp?: boolean; children: ReactNode }) {
  * The 3D coin: two baked faces, a reeded edge of 32 facets, and light that
  * moves over it. Decorative; the result is announced by the caller.
  */
-export const TossCoin = memo(function TossCoin({ ref, onResult, sound }: { ref?: Ref<TossCoinHandle>; onResult: (face: Face) => void; sound: boolean }) {
+export const TossCoin = memo(function TossCoin({ ref, onResult, sound, look = "gold" }: { ref?: Ref<TossCoinHandle>; onResult: (face: Face) => void; sound: boolean; /** The coin's look (lib/tools/tossMatch.ts COINS): gold is the coin as drawn; the others tint its two faces (globals.css). */ look?: string }) {
   const root = useRef<HTMLDivElement>(null);
   const player = useRef<TossPlayer | null>(null);
   const live = useRef({ onResult, sound });
@@ -78,7 +78,7 @@ export const TossCoin = memo(function TossCoin({ ref, onResult, sound }: { ref?:
   });
 
   return (
-    <div ref={root} className="toss-stage" style={STAGE_STYLE} aria-hidden>
+    <div ref={root} className="toss-stage" style={STAGE_STYLE} data-coin={look} aria-hidden>
       <div className="toss-shadow">
         <i className="toss-sh-soft" style={style(REST.soft)} />
         <i className="toss-sh-contact" style={style(REST.contact)} />

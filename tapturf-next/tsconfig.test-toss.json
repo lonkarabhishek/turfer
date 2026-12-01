@@ -22,6 +22,7 @@
     "lib/tools/users.test.ts",
     "lib/tools/weeks.test.ts",
     "lib/tools/expenses.test.ts",
-    "lib/qr/qr.test.ts"
+    "lib/qr/qr.test.ts",
+    "lib/tools/tossMatch.test.ts"
   ]
 }

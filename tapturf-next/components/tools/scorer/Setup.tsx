@@ -98,14 +98,14 @@ export function Setup({
   onStart: (m: Match, live: SetupLive) => void;
   initialVenue?: string;
   /** A live tournament's fixture ("Score live"): its teams, overs and title filled in. */
-  initial?: { teamA: string; teamB: string; overs: number; title: string };
+  initial?: { teamA: string; teamB: string; overs: number; title: string; /** Who bats first, when the toss already decided it. */ first?: Side };
   live?: { on: boolean; keepFrom: string | null; loginFirst?: boolean };
 }) {
   const [teamA, setTeamA] = useState(initial?.teamA ?? "Team A");
   const [teamB, setTeamB] = useState(initial?.teamB ?? "Team B");
   const [overs, setOvers] = useState(initial?.overs ?? 6);
   const [players, setPlayers] = useState(8);
-  const [first, setFirst] = useState<Side>("a");
+  const [first, setFirst] = useState<Side>(initial?.first ?? "a");
   const [rules, setRules] = useState<Rules>(DEFAULT_RULES);
   const [showRules, setShowRules] = useState(false);
   const [showMore, setShowMore] = useState(false);

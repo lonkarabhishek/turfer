@@ -33,7 +33,7 @@ export function PotmShare({ view, tool }: { view: MatchView; tool: string }) {
     if (sharesFile(file)) {
       setBusy(true);
       navigator
-        .share({ files: [file], text: card.shareText })
+        .share({ files: [file] })
         .catch(() => {
           /* closed the share sheet */
         })

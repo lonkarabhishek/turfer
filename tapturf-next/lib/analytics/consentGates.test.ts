@@ -96,7 +96,8 @@ test("GA: Accept loads gtag.js once, ads storage denied, no automatic page view;
     assert.deepEqual(dl[0], ["consent", "default", { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "granted" }]);
     assert.equal(dl[1][0], "js");
     assert.deepEqual(dl[2], ["config", "G-KRDVP16TSM", { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false }]);
-    assert.deepEqual(dl[3], ["event", "page_view", { page_path: "/pune" }]);
+    // Every event carries the page's address without the part after the # (lib/analytics/ga.ts pageLocation).
+    assert.deepEqual(dl[3], ["event", "page_view", { page_location: "https://www.tapturf.in/", page_path: "/pune" }]);
     assert.equal(dl.length, 4, "no second config or consent call");
     assert.equal(b.win["ga-disable-G-KRDVP16TSM"], false);
   } finally {
@@ -119,7 +120,7 @@ test("GA: Reject stops it on the page; a new Accept turns it back on without a s
     m.consent.setConsent("accepted");
     production(() => m.ga.gaEvent("turf_view", { turf_id: "t" }));
     const dl = (b.win.dataLayer as IArguments[]).map((a) => [...a]);
-    assert.deepEqual(dl.slice(-2), [["consent", "update", { analytics_storage: "granted" }], ["event", "turf_view", { turf_id: "t" }]]);
+    assert.deepEqual(dl.slice(-2), [["consent", "update", { analytics_storage: "granted" }], ["event", "turf_view", { page_location: "https://www.tapturf.in/", turf_id: "t" }]]);
     assert.equal(b.scripts.length, 1);
     assert.equal(b.win["ga-disable-G-KRDVP16TSM"], false);
   } finally {

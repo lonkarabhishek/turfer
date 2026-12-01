@@ -51,7 +51,7 @@ export default function Page() {
           body: (
             <>
               <p>
-                One person usually pays the turf and someone else brings the balls or the water. Add each of those with who paid it. Every player owes the same share, and the tool works out the fewest payments that settle it: the people who paid nothing pay the people who paid more than their share.
+                One person usually pays the turf and someone else brings the balls or the water. Add each of those with who paid it. Every player owes the same share, and the tool works out a short list of payments that settles it: the people who paid nothing pay the people who paid more than their share.
               </p>
               <p>
                 Still picking sides? Use the{" "}

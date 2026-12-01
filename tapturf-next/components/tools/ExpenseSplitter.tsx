@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, Link2, Minus, Plus, RotateCcw, Share2, Trash2 } from "lucide-react";
+import { Check, Copy, Link2, MessageCircle, Minus, Plus, RotateCcw, Share2, Trash2 } from "lucide-react";
 import { trackTool } from "@/lib/analytics/tools";
 import { ToolCta } from "./ToolCta";
-import { Field, PrimaryButton, SecondaryButton, TextInput } from "./inputs";
+import { Field, SecondaryButton, TextInput } from "./inputs";
 import {
   DRAFT_KEY,
   EXPENSE_COPY as C,
@@ -42,17 +42,23 @@ const input = "w-full h-12 px-3.5 rounded-xl bg-primary-50 border border-primary
 export function ExpenseSplitter({ cta }: { cta: { label: string; href: string } }) {
   const [split, setSplit] = useState<Split>(freshSplit);
   const [ready, setReady] = useState(false);
+  /** Something was changed here: only then is the kept split written over (a shared link just looked at leaves it alone). */
+  const [dirty, setDirty] = useState(false);
   const [shared, setShared] = useState(false);
   const [names, setNames] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
+  const [canShare, setCanShare] = useState(false);
   const used = useRef(false);
   const sayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // A split in the link wins over the one kept here; then the link is taken off the address, so an edit is not undone by a reload.
+  // A split in the link is shown instead of the one kept here, which stays kept until the visitor changes something.
   useEffect(() => {
+    // A split in the link is read and taken off the address at once, before anything is counted for analytics:
+    // the part after the # holds the names and amounts, and must never be sent anywhere.
+    const fromLink = splitFromHash(window.location.hash);
+    if (window.location.hash.startsWith("#s=")) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     const t = setTimeout(() => {
       trackTool("tool_opened", TOOL);
-      const fromLink = splitFromHash(window.location.hash);
       let kept: Split | null = null;
       try {
         kept = readDraft(window.localStorage.getItem(DRAFT_KEY));
@@ -64,23 +70,21 @@ export function ExpenseSplitter({ cta }: { cta: { label: string; href: string } 
         setSplit(start);
         setNames(start.players.some((p) => p));
       }
-      if (fromLink) {
-        setShared(true);
-        window.history.replaceState(null, "", window.location.pathname + window.location.search);
-      }
+      if (fromLink) setShared(true);
+      setCanShare(typeof navigator.share === "function");
       setReady(true);
     }, 0);
     return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !dirty) return;
     try {
       window.localStorage.setItem(DRAFT_KEY, JSON.stringify(split));
     } catch {
       // Private window or storage full: nothing is kept.
     }
-  }, [split, ready]);
+  }, [split, ready, dirty]);
 
   useEffect(
     () => () => {
@@ -96,6 +100,7 @@ export function ExpenseSplitter({ cta }: { cta: { label: string; href: string } 
       used.current = true;
       trackTool("tool_used", TOOL);
     }
+    setDirty(true);
     setSplit(next);
   };
   const setExpense = (i: number, patch: Partial<Split["expenses"][number]>) => change({ ...split, expenses: split.expenses.map((e, k) => (k === i ? { ...e, ...patch } : e)) });
@@ -109,20 +114,15 @@ export function ExpenseSplitter({ cta }: { cta: { label: string; href: string } 
   const text = () => (result ? summaryText(split, result, link()) : "");
   const counts = () => ({ players: split.players.length, expenses: split.expenses.filter((e) => e.amount > 0).length });
 
+  // The phone's own share sheet where there is one; WhatsApp is its own button (a real link, so nothing can block it).
   const share = async () => {
     if (!result) return;
-    const body = text();
     trackTool("tool_result_generated", TOOL, counts());
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share({ text: body });
-        return;
-      } catch (e) {
-        // Closed without sharing: nothing more to do. Anything else falls through to WhatsApp.
-        if (e instanceof DOMException && e.name === "AbortError") return;
-      }
+    try {
+      await navigator.share({ text: text() });
+    } catch {
+      /* closed the share sheet */
     }
-    window.open(`https://wa.me/?text=${encodeURIComponent(body)}`, "_blank", "noopener");
   };
   const copy = async (what: string, done: string, action: string) => {
     if (!result) return;
@@ -135,6 +135,7 @@ export function ExpenseSplitter({ cta }: { cta: { label: string; href: string } 
     }
   };
   const reset = () => {
+    setDirty(true);
     setSplit(freshSplit());
     setNames(false);
     setShared(false);
@@ -274,8 +275,8 @@ export function ExpenseSplitter({ cta }: { cta: { label: string; href: string } 
             {extraLine(split, result) && <p className="mt-1 text-[13px] text-accent-300">{extraLine(split, result)}</p>}
             <p className="mt-3 text-[12px] font-semibold uppercase tracking-wide text-primary-300">{C.paid}</p>
             <ul className="mt-1 space-y-0.5 text-[15px]">
-              {paidLines(split, result).map((l) => (
-                <li key={l} className="break-words">
+              {paidLines(split, result).map((l, i) => (
+                <li key={i} className="break-words">
                   {l}
                 </li>
               ))}
@@ -283,8 +284,8 @@ export function ExpenseSplitter({ cta }: { cta: { label: string; href: string } 
             <p className="mt-3 text-[12px] font-semibold uppercase tracking-wide text-primary-300">{C.settle}</p>
             {result.transfers.length ? (
               <ul className="mt-1 space-y-0.5 text-[15px]">
-                {transferLines(split, result).map((l) => (
-                  <li key={l} className="break-words">
+                {transferLines(split, result).map((l, i) => (
+                  <li key={i} className="break-words">
                     {l}
                   </li>
                 ))}
@@ -299,9 +300,26 @@ export function ExpenseSplitter({ cta }: { cta: { label: string; href: string } 
       </div>
 
       <div className="mt-4 flex flex-col sm:flex-row sm:flex-wrap gap-2">
-        <PrimaryButton onClick={() => void share()} disabled={!result} className="w-full sm:w-auto">
-          <Share2 className="w-4 h-4" aria-hidden /> {C.share}
-        </PrimaryButton>
+        <a
+          href="https://wa.me/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-disabled={!result}
+          onClick={(e) => {
+            if (!result) return e.preventDefault();
+            // Written on the tap, so the link carries the split as it stands.
+            e.currentTarget.href = `https://wa.me/?text=${encodeURIComponent(text())}`;
+            trackTool("tool_result_generated", TOOL, counts());
+          }}
+          className={`press-tight inline-flex w-full sm:w-auto items-center justify-center gap-1.5 h-12 px-6 rounded-full bg-accent-500 text-white text-[15px] font-bold hover:bg-accent-600 transition-colors ${result ? "" : "opacity-40 pointer-events-none"}`}
+        >
+          <MessageCircle className="w-4 h-4" aria-hidden /> {C.whatsapp}
+        </a>
+        {canShare && (
+          <SecondaryButton onClick={() => void share()} disabled={!result} className="w-full sm:w-auto">
+            <Share2 className="w-4 h-4" aria-hidden /> {C.share}
+          </SecondaryButton>
+        )}
         <SecondaryButton onClick={() => void copy(text(), C.copied, "copy")} disabled={!result} className="w-full sm:w-auto">
           <Copy className="w-4 h-4" aria-hidden /> {C.copy}
         </SecondaryButton>

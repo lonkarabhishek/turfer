@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CERT_COPY, PLAYER_MAX, certificateOf, certificatesReady, finishedDay, type CertInput } from "./certificate";
+import { CERT_COPY, PLAYER_MAX, certWhen, certificateOf, certificatesReady, finishedDay, type CertInput } from "./certificate";
 
 // Tournament certificates: what one says. A made-up tournament.
 
@@ -64,4 +64,11 @@ test("the day it finished, India's date, and the sheet's words", () => {
   assert.equal(finishedDay("2026-12-14T10:00:00+00:00"), "14 Dec 2026");
   assert.equal(finishedDay("soon"), null);
   for (const w of Object.values(CERT_COPY)) assert.doesNotMatch(w, /\bbook|[—–]/i);
+});
+
+test("the dates on a certificate: the tournament's own range with its year, else the day it finished", () => {
+  assert.equal(certWhen("2026-12-12", "2026-12-14", "12 to 14 Dec", "2026-12-14T10:00:00+00:00"), "12 to 14 Dec 2026");
+  assert.equal(certWhen("2026-12-12", null, "From 12 Dec", "2026-12-14T10:00:00+00:00"), "14 Dec 2026", "never From 12 Dec");
+  assert.equal(certWhen(null, null, null, "2026-12-14T10:00:00+00:00"), "14 Dec 2026");
+  assert.equal(certWhen(null, null, null, "soon"), null);
 });

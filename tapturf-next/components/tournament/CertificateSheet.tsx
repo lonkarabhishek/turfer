@@ -70,7 +70,7 @@ export function CertificateSheet({
     if (!f || !cert) return setNote(C.failed);
     if (!sharesFile(f)) return download();
     trackTool("tool_cta_clicked", tool, { href: "certificate", how: "share", kind: cert.kind });
-    navigator.share({ files: [f], text: `${cert.name}: ${cert.line}` }).catch(() => {
+    navigator.share({ files: [f] }).catch(() => {
       /* closed the share sheet */
     });
   };

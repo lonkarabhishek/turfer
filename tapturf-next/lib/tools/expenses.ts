@@ -4,7 +4,7 @@
  * The Match Expense Splitter (/tools/match-expense-splitter; the site owner,
  * 1 Dec 2026: "Match expense splitter with shareable expense summaries"):
  * who played, what was paid for and by whom, and from that what each
- * player owes and the fewest payments that settle it. Everything is worked
+ * player owes and a short list of payments that settles it. Everything is worked
  * out here, on the phone; nothing is sent anywhere. A split can be shared
  * as plain text, and as a link that carries the split in the part of the
  * address after the # (which a browser never sends to a server).
@@ -81,7 +81,7 @@ export function settle(split: Split): Settled | null {
   const each = Math.floor(total / n);
   const extra = total - each * n;
   // Someone who paid covers the rupees left over, so everyone else owes one round amount: whoever of them leaves the
-  // fewest payments (no "pays ₹1" beside a "pays ₹299"), and of those the one who paid the most.
+  // shortest list of payments (no "pays ₹1" beside a "pays ₹299"), and of those the one who paid the most.
   const payers = paid.map((amount, i) => ({ i, amount })).filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount || a.i - b.i);
   let best: { top: number; balance: number[]; transfers: Transfer[] } | null = null;
   for (const { i: top } of extra ? payers : payers.slice(0, 1)) {

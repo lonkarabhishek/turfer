@@ -53,11 +53,19 @@ export function startAnalytics(): boolean {
   }
 }
 
+/** The address an event is sent with: never the fragment, and never /map's query. */
+export function pageLocation(loc: Pick<Location, "origin" | "pathname" | "search"> = window.location): string {
+  return `${loc.origin}${loc.pathname}${loc.pathname === "/map" ? "" : loc.search}`;
+}
+
 /** A GA4 event, only with consent (GA is started first if this comes before the page view). */
 export function gaEvent(name: string, params: Record<string, unknown> = {}): void {
   if (!startAnalytics()) return;
   try {
-    (window as unknown as GaWindow).gtag?.("event", name, params);
+    // The page's address without the part after the #: a tool may carry what someone typed there (a shared expense
+    // split, lib/tools/expenses.ts), and without /map's query, which says where its map looks. gtag would otherwise
+    // read the whole address itself.
+    (window as unknown as GaWindow).gtag?.("event", name, { page_location: pageLocation(), ...params });
   } catch {
     /* analytics is never in the way */
   }

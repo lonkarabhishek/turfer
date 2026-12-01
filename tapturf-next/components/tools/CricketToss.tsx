@@ -2,16 +2,62 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Activity, ChevronRight, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import dynamic from "next/dynamic";
+import { Activity, ChevronRight, RotateCcw, Settings2, Volume2, VolumeX } from "lucide-react";
 import { trackTool } from "@/lib/analytics/tools";
 import { STATUS_H } from "@/lib/tools/tossSim";
+import { funnelStep } from "@/lib/tools/tossFunnel";
+import {
+  COIN_KEY,
+  HANDOFF_KEY,
+  HAPTIC_KEY,
+  HISTORY_KEY,
+  LAND_BUZZ,
+  TEAMS_KEY,
+  TOSS_COPY,
+  coinStyleOf,
+  decisionLine,
+  handoffOf,
+  parseHistory,
+  teamName,
+  toTeams,
+  winnerOf,
+  withToss,
+  type CoinStyle,
+  type TossRecord,
+  type TossTeams,
+} from "@/lib/tools/tossMatch";
 import { ToolCta } from "./ToolCta";
 import { TossCoin, type TossCoinHandle } from "./TossCoin";
+import { BattingOrder, CoinSettings, MatchFields, NextTools, ShortcutHint, TossHistory, TossShare } from "./toss/TossExtras";
+import type { BeforeInstallPromptEvent } from "@/components/install/InstallGuide";
+
+// The install steps, fetched only if someone taps "Add to home screen".
+const InstallGuide = dynamic(() => import("@/components/install/InstallGuide").then((m) => m.InstallGuide), { ssr: false });
 
 const TOOL = "toss";
 /** Where a toss leads: the match itself. Shown once the coin has landed. */
 const SCORER_HREF = "/tools/cricket-live-scorer";
 const BOARD_HREF = "/tools/live-scoreboard";
+/** The other tools a toss leads to, offered once the coin has landed. */
+const NEXT_TOOLS = [
+  { href: "/tools/cricket-team-generator", label: "Pick the teams" },
+  { href: "/tools/match-expense-splitter", label: "Split the costs" },
+  { href: BOARD_HREF, label: "Another sport: Live Scoreboard" },
+];
+/** Tosses on this phone before the home screen hint shows. */
+const SHORTCUT_FROM = 3;
+const NO_TEAMS: TossTeams = { a: "", b: "", caller: "a" };
+
+/** One value kept on this phone; nothing happens when storage is blocked. */
+function keep(key: string, value: string | null) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Private window or storage off: the toss works the same.
+  }
+}
 type Side = "heads" | "tails";
 type Pick = "bat" | "bowl";
 type Phase = "idle" | "flying" | "landed";
@@ -59,24 +105,111 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
   const [pick, setPick] = useState<Pick | null>(null);
   const [nudged, setNudged] = useState(false);
   const [tosses, setTosses] = useState(0);
+  // Everything below is optional and off until asked for (lib/tools/tossMatch.ts): Match Mode, the last tosses, the coin's look.
+  const [matchOn, setMatchOn] = useState(false);
+  const [teams, setTeams] = useState<TossTeams>(NO_TEAMS);
+  const [record, setRecord] = useState<TossRecord | null>(null);
+  const [history, setHistory] = useState<TossRecord[]>([]);
+  const [now, setNow] = useState(0);
+  const [coinStyle, setCoinStyle] = useState<CoinStyle>("gold");
+  const [buzz, setBuzz] = useState(false);
+  const [canBuzz, setCanBuzz] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [canInstall, setCanInstall] = useState(false);
+  const [guide, setGuide] = useState<"ios" | "android" | null>(null);
+  const installEvent = useRef<BeforeInstallPromptEvent | null>(null);
   const sound = useSyncExternalStore(subscribeSound, readSound, () => false);
   const coin = useRef<TossCoinHandle>(null);
   const calls = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     trackTool("tool_opened", TOOL);
+    // What this phone kept, read after mount so the server and the first paint agree.
+    const t = setTimeout(() => {
+      try {
+        setHistory(parseHistory(localStorage.getItem(HISTORY_KEY)));
+        const kept = JSON.parse(localStorage.getItem(TEAMS_KEY) ?? "null") as { on?: unknown } | null;
+        const keptTeams = toTeams(kept);
+        if (keptTeams) {
+          setTeams(keptTeams);
+          setMatchOn(kept?.on === true);
+        }
+        setCoinStyle(coinStyleOf(localStorage.getItem(COIN_KEY)));
+        setBuzz(localStorage.getItem(HAPTIC_KEY) === "1");
+      } catch {
+        // Storage blocked or not JSON: a plain quick toss.
+      }
+      setNow(Date.now());
+      setCanBuzz(typeof navigator.vibrate === "function");
+      // The home screen hint is for a phone's browser, not for TapTurf already opened from the home screen.
+      let standalone = false;
+      try {
+        standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+      } catch {
+        // No matchMedia: treat as a browser tab.
+      }
+      setCanInstall(!standalone && /android|iphone|ipad|ipod/i.test(navigator.userAgent));
+    }, 0);
+    const onInstall = (e: Event) => {
+      e.preventDefault();
+      installEvent.current = e as BeforeInstallPromptEvent;
+    };
+    window.addEventListener("beforeinstallprompt", onInstall);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("beforeinstallprompt", onInstall);
+    };
   }, []);
+
+  const saveTeams = (next: TossTeams, on: boolean) => {
+    setTeams(next);
+    setMatchOn(on);
+    keep(TEAMS_KEY, JSON.stringify({ ...next, on }));
+  };
+  const saveHistory = (list: TossRecord[]) => {
+    setHistory(list);
+    keep(HISTORY_KEY, list.length ? JSON.stringify(list) : null);
+  };
 
   // Stable, so calling heads or tails doesn't re-render the coin.
   const callNow = useRef(call);
+  const latest = useRef({ matchOn, teams, buzz, history });
   useEffect(() => {
     callNow.current = call;
-  }, [call]);
+    latest.current = { matchOn, teams, buzz, history };
+  }, [call, matchOn, teams, buzz, history]);
   const onResult = useCallback((result: Side) => {
     setFace(result);
     setPhase("landed");
-    trackTool("tool_result_generated", TOOL, { result, won: result === callNow.current });
+    const l = latest.current;
+    trackTool("tool_result_generated", TOOL, { result, won: result === callNow.current, match: l.matchOn });
+    if (!callNow.current) return;
+    // The toss as it is kept on this phone and shared; the step everything after it is counted from.
+    const at = Date.now();
+    const rec: TossRecord = { at, face: result, call: callNow.current, pick: null, teams: l.matchOn ? l.teams : null };
+    setRecord(rec);
+    setNow(at);
+    const list = withToss(l.history, rec);
+    setHistory(list);
+    keep(HISTORY_KEY, JSON.stringify(list));
+    funnelStep("toss", at);
+    if (l.buzz) {
+      try {
+        navigator.vibrate?.(LAND_BUZZ);
+      } catch {
+        // No vibration on this device.
+      }
+    }
   }, []);
+
+  /** Bat or bowl, chosen by whoever won: the toss kept on this phone and the one shared follow. */
+  const choose = (p: Pick) => {
+    setPick(p);
+    if (!record) return;
+    const rec = { ...record, pick: p };
+    setRecord(rec);
+    saveHistory(withToss(history, rec));
+  };
 
   // `forced` is the test hook below; it may interrupt a toss, and the coin lands the first one.
   const flip = (forced?: Side): number => {
@@ -106,6 +239,7 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
     const ms = coin.current?.toss(result) ?? 0;
     setPhase("flying");
     setPick(null);
+    setRecord(null);
     setNudged(false);
     setTosses((n) => n + 1);
     return ms;
@@ -128,6 +262,7 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
   const reset = () => {
     setCall(null);
     setPick(null);
+    setRecord(null);
     setNudged(false);
     setPhase("idle");
   };
@@ -135,6 +270,22 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
   const landed = phase === "landed";
   const won = landed && face === call;
   const flying = phase === "flying";
+  // Match Mode: the names as shown, who calls, and once it lands who won.
+  const callerName = matchOn ? teamName(teams, teams.caller) : null;
+  const winner = matchOn && record?.teams ? winnerOf(record) : null;
+  const winnerName = winner && record?.teams ? teamName(record.teams, winner) : null;
+  const handoff = record ? handoffOf(record, record.at) : null;
+
+  const install = () => {
+    trackTool("tool_cta_clicked", TOOL, { href: "install" });
+    const e = installEvent.current;
+    if (e) {
+      installEvent.current = null;
+      void e.prompt().catch(() => {});
+      return;
+    }
+    setGuide(/iphone|ipad|ipod/i.test(navigator.userAgent) ? "ios" : "android");
+  };
 
   return (
     // Clipped across only (clip, not hidden): the turning light layers' corners can't widen a 360px page, and the coin still rises freely.
@@ -148,10 +299,19 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
       >
         {sound ? <Volume2 className="h-[18px] w-[18px]" aria-hidden /> : <VolumeX className="h-[18px] w-[18px]" aria-hidden />}
       </button>
+      <button
+        type="button"
+        aria-expanded={settings}
+        aria-label="Coin settings"
+        onClick={() => setSettings((v) => !v)}
+        className={`absolute right-[52px] top-2 z-10 grid h-10 w-10 place-items-center rounded-full border bg-white transition-colors ${settings ? "border-primary-300 text-primary-900" : "border-primary-200 text-primary-400"}`}
+      >
+        <Settings2 className="h-[18px] w-[18px]" aria-hidden />
+      </button>
 
       {/* Coin stage, with the status line in the headroom the flight passes through. */}
       <div className="relative">
-        <TossCoin ref={coin} onResult={onResult} sound={sound} />
+        <TossCoin ref={coin} onResult={onResult} sound={sound} look={coinStyle} />
         <div
           aria-live="polite"
           className={`absolute inset-x-11 top-0 flex flex-col items-center justify-end pb-1 text-center transition-opacity duration-150 ${flying ? "opacity-0" : "opacity-100"}`}
@@ -160,10 +320,10 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
           {landed ? (
             <div key={tosses} className="toss-pop">
               <p className="text-[27px] font-extrabold leading-[1.15] tracking-tight text-primary-900">It&rsquo;s {face}.</p>
-              <p className={`mt-1 text-[19px] leading-snug ${won ? "font-bold text-accent-500" : "font-semibold text-primary-500"}`}>{won ? "You won the toss." : "You lost the toss."}</p>
+              <p className={`mt-1 text-[19px] leading-snug ${won || winnerName ? "font-bold text-accent-500" : "font-semibold text-primary-500"}`}>{winnerName ? `${winnerName} won the toss.` : won ? "You won the toss." : "You lost the toss."}</p>
             </div>
           ) : (
-            <p className="text-[16px] leading-snug text-primary-600">{flying ? "In the air…" : nudged ? "Call it first: heads or tails?" : call ? `You called ${call}. Flip it.` : "Call it: heads or tails?"}</p>
+            <p className="text-[16px] leading-snug text-primary-600">{flying ? "In the air…" : nudged ? "Call it first: heads or tails?" : call ? `${callerName ?? "You"} called ${call}. Flip it.` : callerName ? `${callerName} to call: heads or tails?` : "Call it: heads or tails?"}</p>
           )}
         </div>
       </div>
@@ -198,20 +358,39 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
             >
               {flying ? "In the air…" : "Flip coin"}
             </button>
+            {/* Optional, under the flip so the coin and its two buttons never move: the two teams, for a result that reads as theirs. */}
+            <div>
+              <button
+                type="button"
+                aria-expanded={matchOn}
+                disabled={flying}
+                onClick={() => {
+                  saveTeams(teams, !matchOn);
+                  trackTool("tool_action", TOOL, { action: matchOn ? "match_mode_off" : "match_mode_on" });
+                }}
+                className="w-full min-h-11 text-center text-[14px] font-semibold text-accent-700 hover:underline disabled:opacity-50"
+              >
+                {matchOn ? `${TOSS_COPY.matchOn}: on. Turn off` : `${TOSS_COPY.matchOn}: add team names`}
+              </button>
+              {matchOn && <MatchFields teams={teams} onChange={(t) => saveTeams(t, true)} disabled={flying} />}
+            </div>
           </>
         )}
 
-        {landed && won && pick == null && (
-          <div role="radiogroup" aria-label="Bat or bowl" className="grid grid-cols-2 gap-3">
+        {landed && (won || winnerName) && pick == null && (
+          <div role="radiogroup" aria-label={winnerName ? `${winnerName} chose to` : "Bat or bowl"} className="grid grid-cols-2 gap-3">
             {(["bat", "bowl"] as Pick[]).map((p) => (
-              <button key={p} type="button" role="radio" aria-checked={false} onClick={() => setPick(p)} className="press-tight h-14 rounded-2xl border-2 border-primary-200 bg-white text-[16px] font-bold capitalize text-primary-800 hover:border-accent-400 transition-colors">
+              <button key={p} type="button" role="radio" aria-checked={false} onClick={() => choose(p)} className="press-tight h-14 rounded-2xl border-2 border-primary-200 bg-white text-[16px] font-bold capitalize text-primary-800 hover:border-accent-400 transition-colors">
                 {p}
               </button>
             ))}
           </div>
         )}
-        {landed && won && pick && <p className="text-center text-[15px] font-semibold text-accent-700">You won the toss and chose to {pick}.</p>}
-        {landed && !won && <p className="text-center text-[14px] text-primary-500">The other side decides whether to bat or bowl.</p>}
+        {landed && (won || winnerName) && pick && <p className="text-center text-[15px] font-semibold text-accent-700">{record ? decisionLine(record) : `You won the toss and chose to ${pick}.`}</p>}
+        {landed && !won && !winnerName && <p className="text-center text-[14px] text-primary-500">The other side decides whether to bat or bowl.</p>}
+
+        {/* The result to the group: WhatsApp text, or a picture. */}
+        {landed && record && <TossShare record={record} />}
 
         {landed && (
           <button type="button" onClick={reset} className="press-tight w-full h-12 rounded-full border border-primary-200 bg-white text-[15px] font-semibold text-primary-800 hover:border-accent-400 inline-flex items-center justify-center gap-2 transition-colors">
@@ -224,27 +403,64 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
           <div data-toss-next className="toss-pop">
             <Link
               href={SCORER_HREF}
-              onClick={() => trackTool("tool_cta_clicked", TOOL, { href: SCORER_HREF })}
+              onClick={() => {
+                trackTool("tool_cta_clicked", TOOL, { href: SCORER_HREF, match: !!handoff });
+                funnelStep("scorer");
+                // Match Mode: the scorer's new match starts with these teams and who bats first (this tab only).
+                try {
+                  if (handoff) sessionStorage.setItem(HANDOFF_KEY, JSON.stringify(handoff));
+                } catch {
+                  // Storage blocked: the scorer just opens.
+                }
+              }}
               className="press-tight flex items-center gap-3 min-h-[64px] rounded-2xl border border-accent-500/40 bg-accent-50 px-3.5 py-2.5 hover:border-accent-500 transition-colors"
             >
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-accent-500/30">
                 <Activity className="h-5 w-5 text-accent-600" aria-hidden />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-bold leading-snug text-primary-900">Score this match live</span>
-                <span className="block text-[13px] leading-snug text-primary-600">Ball by ball on your phone. Free, and your group can follow along.</span>
+                <span className="block text-[15px] font-bold leading-snug text-primary-900 break-words">{handoff ? TOSS_COPY.scoreWith(handoff.teamA, handoff.teamB) : TOSS_COPY.score}</span>
+                <span className="block text-[13px] leading-snug text-primary-600">{TOSS_COPY.scoreSub}</span>
               </span>
               <ChevronRight className="h-5 w-5 shrink-0 text-primary-400" aria-hidden />
             </Link>
-            <p className="mt-2 text-center text-[13px] text-primary-500">
-              Football, badminton or another sport?{" "}
-              <Link href={BOARD_HREF} onClick={() => trackTool("tool_cta_clicked", TOOL, { href: BOARD_HREF })} className="whitespace-nowrap font-semibold text-accent-700 underline underline-offset-2">
-                Live Scoreboard
-              </Link>
-            </p>
+            <div className="mt-2.5">
+              <NextTools items={NEXT_TOOLS} />
+            </div>
           </div>
         )}
       </div>
+
+      {/* Quiet rows under the toss, each closed until tapped. */}
+      <div className="mt-4 space-y-2">
+        {settings && (
+          <CoinSettings
+            coin={coinStyle}
+            onCoin={(c) => {
+              setCoinStyle(c);
+              keep(COIN_KEY, c);
+              trackTool("tool_action", TOOL, { action: "coin", look: c });
+            }}
+            buzz={buzz}
+            onBuzz={(on) => {
+              setBuzz(on);
+              keep(HAPTIC_KEY, on ? "1" : "0");
+              if (on) {
+                try {
+                  navigator.vibrate?.(LAND_BUZZ);
+                } catch {
+                  // No vibration on this device.
+                }
+              }
+            }}
+            canBuzz={canBuzz}
+          />
+        )}
+        <BattingOrder team={winnerName ?? null} />
+        <TossHistory list={history} now={now} onClear={() => saveHistory([])} />
+        {canInstall && history.length >= SHORTCUT_FROM && <ShortcutHint onOpen={install} />}
+      </div>
+      {guide && <InstallGuide device={guide} onClose={() => setGuide(null)} />}
 
       <ToolCta tool={TOOL} label={cta.label} href={cta.href} />
     </div>

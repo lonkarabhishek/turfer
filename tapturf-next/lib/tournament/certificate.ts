@@ -92,6 +92,15 @@ export function finishedDay(iso: string): string | null {
   return new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }).format(d);
 }
 
+/**
+ * The dates a certificate carries: the tournament's own range with its year ("12 to 14 Dec 2026") when it gave a
+ * start and an end, else the day it finished. Never "From 12 Dec", which says nothing of when it ended.
+ */
+export function certWhen(starts: string | null, ends: string | null, range: string | null, updatedAt: string): string | null {
+  const year = /^(\d{4})-\d{2}-\d{2}$/.exec(ends ?? "")?.[1];
+  return starts && ends && range && year ? `${range} ${year}` : finishedDay(updatedAt);
+}
+
 export const CERT_COPY = {
   open: "Certificates",
   title: "Certificates",

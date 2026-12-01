@@ -26,11 +26,13 @@ export function SaveTurfButton({ turf }: { turf: SavedTurf }) {
   const tap = () => {
     const r = toggleFav(turf);
     if (r === "added" || r === "removed") gaEvent(r === "added" ? "turf_fav_add" : "turf_fav_remove", {});
-    setNote(r === "full" ? C.full : r === "added" ? `${C.saved}. ${C.favCaption}` : "");
+    setNote(r === "full" ? C.full : r === false ? C.blocked : r === "added" ? `${C.saved}. ${C.favCaption}` : "");
   };
+  // Said in view only when the tap did nothing: the list is full, or this browser keeps nothing.
+  const problem = note === C.full || note === C.blocked ? note : null;
 
   return (
-    <div className="shrink-0 flex flex-col items-end">
+    <div className="relative shrink-0">
       <button
         type="button"
         onClick={tap}
@@ -43,7 +45,8 @@ export function SaveTurfButton({ turf }: { turf: SavedTurf }) {
       <span role="status" className="sr-only">
         {note}
       </span>
-      {note === C.full && <p className="mt-1 max-w-[14rem] text-right text-[12px] text-primary-500 leading-snug">{note}</p>}
+      {/* Laid over the page under the button, so it takes no room from the name beside it. */}
+      {problem && <p className="absolute right-0 top-full z-10 mt-1 w-56 rounded-xl bg-primary-900 px-3 py-2 text-[12px] leading-snug text-white shadow-elevated">{problem}</p>}
     </div>
   );
 }

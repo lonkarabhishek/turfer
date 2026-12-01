@@ -3,7 +3,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef } from "react";
 import { useConsent } from "@/lib/consent";
-import { gaEvent, startAnalytics } from "@/lib/analytics/ga";
+import { gaEvent, pageLocation, startAnalytics } from "@/lib/analytics/ga";
 
 /**
  * Google Analytics 4 for the App Router, only after Accept on the cookie
@@ -45,7 +45,8 @@ function RouteTracker() {
     sent.current = path;
     gaEvent("page_view", {
       page_path: path,
-      page_location: bare ? `${window.location.origin}${pathname}` : window.location.href,
+      // Never the part after the #: lib/analytics/ga.ts pageLocation.
+      page_location: pageLocation(),
       page_title: document.title,
     });
   }, [consent, pathname, searchParams]);

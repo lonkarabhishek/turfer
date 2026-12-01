@@ -714,6 +714,10 @@ p, li { letter-spacing: 0; }
 }
 /* Light over the faces. Lathe and glint carry their face's placement in their own transform. */
 /* A face turned from the light darkens as metal: warm brown on the gold, cool gray on the steel. */
+/* Optional looks (lib/tools/tossMatch.ts COINS): a tint on the two face pictures only. They are leaves of the 3D
+   tree, so the filter flattens nothing; the gold coin has no filter at all and paints exactly as before. */
+.toss-stage[data-coin="silver"] .toss-heads, .toss-stage[data-coin="silver"] .toss-tails { filter: grayscale(1) brightness(1.06) contrast(1.05); }
+.toss-stage[data-coin="turf"] .toss-heads, .toss-stage[data-coin="turf"] .toss-tails { filter: hue-rotate(72deg) saturate(0.85); }
 .toss-shade { background: radial-gradient(circle closest-side, #2E1D07 64.3%, #262D36 64.9%); }
 .toss-lathe {
   background: conic-gradient(rgba(255,255,255,.6), rgba(255,255,255,0) 32deg, rgba(255,255,255,0) 148deg,

@@ -262,7 +262,7 @@ export default async function TurfDetailPage({
           )}
           {/* The name, and beside it the heart that saves this turf to the visitor's own favourites (kept in their browser). */}
           <div className="flex items-start justify-between gap-3">
-            <h1 className="min-w-0 text-[28px] md:text-[36px] font-bold text-primary-800 leading-tight font-serif">
+            <h1 className="min-w-0 break-words text-[28px] md:text-[36px] font-bold text-primary-800 leading-tight font-serif">
               {meta.name}
             </h1>
             <SaveTurfButton turf={savedTurfOf(turf)} />

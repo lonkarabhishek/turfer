@@ -27,6 +27,8 @@ import Link from "next/link";
 import { Trophy } from "lucide-react";
 import { bindScoreLink, takeTournamentAsk, useScoreLink } from "@/components/tournament/useScoreLink";
 import type { ScoreHandoff } from "@/lib/tournament/store";
+import { HANDOFF_KEY, handoffNote, readHandoff, type TossHandoff } from "@/lib/tools/tossMatch";
+import { funnelStep } from "@/lib/tools/tossFunnel";
 
 /** A live match touched within this long is reopened straight into scoring on reload. */
 const RESUME_MS = 12 * 60 * 60 * 1000;
@@ -63,6 +65,8 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
   const [prefill, setPrefill] = useState({ venue: "", live: false });
   /** From a live tournament's "Score live" (?tournament, ?fixture): the new match is that fixture's, its teams and overs filled in. */
   const [fixtureAsk, setFixtureAsk] = useState<ScoreHandoff | null>(null);
+  /** From the Cricket Toss's Match Mode ("Start scoring A vs B"): the new match has the toss's teams and who bats first. */
+  const [tossAsk, setTossAsk] = useState<TossHandoff | null>(null);
   /** The link last copied from the page card: one turned on since shows "Copy link" again. */
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const live = useLiveSync(liveLinks, { load: loadMatch, token: liveToken });
@@ -131,6 +135,18 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
         setPrefill({ venue: fixture.ask.venue, live: true });
         setNewOpen(true);
       }
+      // The toss's hand-off, taken once: this tab only, and only for half an hour after the toss.
+      let toss: TossHandoff | null = null;
+      try {
+        toss = fixture.ask ? null : readHandoff(window.sessionStorage.getItem(HANDOFF_KEY), t0);
+        window.sessionStorage.removeItem(HANDOFF_KEY);
+      } catch {
+        /* storage blocked: a plain new match */
+      }
+      if (toss) {
+        setTossAsk(toss);
+        setNewOpen(true);
+      }
       const ask = returning ? takeLiveAsk("cricket", t0) : null;
       loginAsk.current = ask;
       const m = ix.current ? loadMatch(ix.current) : null;
@@ -138,7 +154,7 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
         setMatch(m);
         const meta = ix.list.find((x) => x.id === m.id);
         // A login return opens its own match below.
-        if (!ask && !venue && !fromGame && !fixture.ask && meta && meta.status === "live" && t0 - meta.updatedAt < RESUME_MS) openScorer();
+        if (!ask && !venue && !fromGame && !fixture.ask && !toss && meta && meta.status === "live" && t0 - meta.updatedAt < RESUME_MS) openScorer();
       }
       setHydrated(true);
     }, 0);
@@ -264,6 +280,9 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
       bindScoreLink(fixtureAsk, m.id);
       setFixtureAsk(null);
     }
+    setTossAsk(null);
+    // A match started after a toss in this tab is one step of the toss's funnel (lib/tools/tossFunnel.ts); otherwise nothing is sent.
+    funnelStep("match");
     setMatch(m);
     persist(m);
     setNewOpen(false);
@@ -434,11 +453,14 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
               </span>
             </p>
           )}
+          {tossAsk && !fixtureAsk && (
+            <p className="mb-3 rounded-2xl bg-accent-50 border border-accent-500/30 px-3.5 py-2.5 text-[14px] text-accent-900">{handoffNote(tossAsk)} Change anything below before you start.</p>
+          )}
           <Setup
-            key={fixtureAsk ? `t:${fixtureAsk.code}:${fixtureAsk.fixture}` : "new"}
+            key={fixtureAsk ? `t:${fixtureAsk.code}:${fixtureAsk.fixture}` : tossAsk ? `toss:${tossAsk.at}` : "new"}
             onStart={start}
             initialVenue={prefill.venue}
-            initial={fixtureAsk ? { teamA: fixtureAsk.teamA, teamB: fixtureAsk.teamB, overs: fixtureAsk.overs, title: fixtureAsk.title } : undefined}
+            initial={fixtureAsk ? { teamA: fixtureAsk.teamA, teamB: fixtureAsk.teamB, overs: fixtureAsk.overs, title: fixtureAsk.title } : tossAsk ? { teamA: tossAsk.teamA, teamB: tossAsk.teamB, overs: 6, title: "", ...(tossAsk.first ? { first: tossAsk.first } : {}) } : undefined}
             live={liveLinks ? { on: prefill.live, keepFrom: fixtureAsk ? null : keepFrom, loginFirst: !auth.user } : undefined}
           />
         </div>

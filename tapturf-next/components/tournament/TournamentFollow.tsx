@@ -1,7 +1,7 @@
 "use client";
 
 import { CertificateSheet } from "./CertificateSheet";
-import { CERT_COPY, certificatesReady, finishedDay } from "@/lib/tournament/certificate";
+import { CERT_COPY, certWhen, certificatesReady } from "@/lib/tournament/certificate";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -564,7 +564,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
           teams={t.teams.map((x) => ({ id: x.id, name: x.name, champion: champion?.id === x.id }))}
           format={formatLabel(t.settings)}
           venue={t.settings.venue?.name ?? null}
-          when={when ?? finishedDay(t.updatedAt)}
+          when={certWhen(t.settings.starts, t.settings.ends, when, t.updatedAt)}
           organiser={data.host?.name ?? null}
           tool={TOOL}
           onClose={() => setOpen(null)}

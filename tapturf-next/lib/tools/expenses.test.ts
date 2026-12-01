@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { pageLocation } from "../analytics/ga";
 import { toolBySlug } from "./registry";
 import { bannedCopy } from "../seo/defaults";
 import { DRAFT_KEY, EXPENSE_COPY, LIMITS, TOOL_PATH, TOOL_URL, counted, freshSplit, readDraft, withPlayers, decodeSplit, encodeSplit, extraLine, headline, nameOf, paidLines, rupees, settle, splitFromHash, splitLink, summaryText, tidy, transferLines, type Split } from "./expenses";
@@ -189,4 +192,17 @@ test("the tool's page: its address, a title that fits, and honest words", () => 
   assert.ok(tool.title.length <= 60, `${tool.title.length}`);
   assert.ok(tool.description.length >= 120 && tool.description.length <= 165, `${tool.description.length}`);
   for (const w of [tool.title, tool.description, tool.tagline, tool.h1, tool.cta.label, ...Object.values(EXPENSE_COPY).flat()]) assert.equal(bannedCopy(w), null, w);
+});
+
+test("a shared split never reaches analytics: events carry the address without what follows the #", () => {
+  const at = (pathname: string, search = "") => pageLocation({ origin: "https://www.tapturf.in", pathname, search });
+  assert.equal(at("/tools/match-expense-splitter"), "https://www.tapturf.in/tools/match-expense-splitter");
+  assert.equal(at("/turfs", "?q=kings"), "https://www.tapturf.in/turfs?q=kings");
+  assert.equal(at("/map", "?lat=18.5&lng=73.8"), "https://www.tapturf.in/map", "nor where the map looks");
+  // Every event goes out with that address, and the tool takes the split off the address before it counts anything.
+  const ga = fs.readFileSync(path.join(process.cwd(), "lib/analytics/ga.ts"), "utf8");
+  assert.match(ga, /gtag\?\.\("event", name, \{ page_location: pageLocation\(\), \.\.\.params \}\)/);
+  const tool = fs.readFileSync(path.join(process.cwd(), "components/tools/ExpenseSplitter.tsx"), "utf8");
+  assert.ok(tool.indexOf("window.history.replaceState(") < tool.indexOf('trackTool("tool_opened"'), "the address is cleaned first");
+  assert.doesNotMatch(tool, /fetch\(/);
 });
