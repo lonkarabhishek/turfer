@@ -20,6 +20,7 @@
     "lib/tools/tossSim.test.ts",
     "lib/tools/usage.test.ts",
     "lib/tools/users.test.ts",
-    "lib/tools/weeks.test.ts"
+    "lib/tools/weeks.test.ts",
+    "lib/tools/expenses.test.ts"
   ]
 }
