@@ -4,14 +4,15 @@ import { beaconBody, freshModules, installBrowser, type FakeBrowser } from "../c
 
 /**
  * Every helper that tracks or stores a visit, with and without Accept on
- * the cookie banner (lib/consent.ts): Google Analytics (ga.ts), the visit
- * note (visitor.ts), the tools' guest tag (tools.ts), Call/WhatsApp taps
+ * the cookie banner (lib/consent.ts): Google Analytics (ga.ts), Google
+ * AdSense's script (ads.ts), the visit note (visitor.ts), the tools' guest tag (tools.ts), Call/WhatsApp taps
  * (contactClicks.ts). TapTurf's own anonymous counts run either way.
  */
 
 type Mods = {
   consent: typeof import("../consent");
   ga: typeof import("./ga");
+  ads: typeof import("./ads");
   visitor: typeof import("./visitor");
   tools: typeof import("./tools");
   contact: typeof import("./contactClicks");
@@ -29,6 +30,7 @@ function boot(o: Parameters<typeof installBrowser>[0] = {}): { b: FakeBrowser; m
   const m: Mods = {
     consent: require("../consent"),
     ga: require("./ga"),
+    ads: require("./ads"),
     visitor: require("./visitor"),
     tools: require("./tools"),
     contact: require("./contactClicks"),
@@ -47,6 +49,19 @@ function production<T>(fn: () => T): T {
   } finally {
     if (was === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
     else (process.env as Record<string, string>).NODE_ENV = was;
+  }
+}
+
+/** Runs fn in production with the ads switch as given (lib/ads.ts NEXT_PUBLIC_ADS; "toss" is on, null is not set). */
+function withAds<T>(fn: () => T, value: string | null = "toss"): T {
+  const was = process.env.NEXT_PUBLIC_ADS;
+  if (value === null) Reflect.deleteProperty(process.env, "NEXT_PUBLIC_ADS");
+  else process.env.NEXT_PUBLIC_ADS = value;
+  try {
+    return production(fn);
+  } finally {
+    if (was === undefined) Reflect.deleteProperty(process.env, "NEXT_PUBLIC_ADS");
+    else process.env.NEXT_PUBLIC_ADS = was;
   }
 }
 
@@ -82,7 +97,7 @@ test("GA: never outside production, even with consent", () => {
   }
 });
 
-test("GA: Accept loads gtag.js once, ads storage denied, no automatic page view; events then queue", () => {
+test("GA: Accept loads gtag.js once, Google's consent state granted for analytics and ads, GA's own ad signals off, no automatic page view; events then queue", () => {
   const { b, m } = boot();
   try {
     m.consent.setConsent("accepted");
@@ -93,7 +108,7 @@ test("GA: Accept loads gtag.js once, ads storage denied, no automatic page view;
     });
     assert.deepEqual(b.scripts.map((s) => s.src), ["https://www.googletagmanager.com/gtag/js?id=G-KRDVP16TSM"]);
     const dl = (b.win.dataLayer as IArguments[]).map((a) => [...a]);
-    assert.deepEqual(dl[0], ["consent", "default", { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "granted" }]);
+    assert.deepEqual(dl[0], ["consent", "default", { ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted", analytics_storage: "granted" }]);
     assert.equal(dl[1][0], "js");
     assert.deepEqual(dl[2], ["config", "G-KRDVP16TSM", { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false }]);
     // Every event carries the page's address without the part after the # (lib/analytics/ga.ts pageLocation).
@@ -120,13 +135,19 @@ test("GA: Reject stops it on the page; a new Accept turns it back on without a s
     m.consent.setConsent("accepted");
     production(() => m.ga.gaEvent("turf_view", { turf_id: "t" }));
     const dl = (b.win.dataLayer as IArguments[]).map((a) => [...a]);
-    assert.deepEqual(dl.slice(-2), [["consent", "update", { analytics_storage: "granted" }], ["event", "turf_view", { page_location: "https://www.tapturf.in/", turf_id: "t" }]]);
+    assert.deepEqual(dl.slice(-2), [["consent", "update", { ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted", analytics_storage: "granted" }], ["event", "turf_view", { page_location: "https://www.tapturf.in/", turf_id: "t" }]]);
     assert.equal(b.scripts.length, 1);
     assert.equal(b.win["ga-disable-G-KRDVP16TSM"], false);
   } finally {
     b.uninstall();
   }
 });
+
+// ---------------------------------------------------------------------------
+// Google AdSense
+
+const ADS_SRC = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4556049898419830";
+type AdsFlags = { pauseAdRequests?: number; requestNonPersonalizedAds?: number };
 
 // ---------------------------------------------------------------------------
 // The visit note
@@ -291,7 +312,7 @@ test("tool uses: a Reject stored by another tab stops the tag here before the ne
   try {
     m.account.setSignInToken(null);
     m.consent.setConsent("accepted");
-    b.jar.put("tt_consent", "rejected.v1"); // the other tab; this one is still on screen
+    b.jar.put("tt_consent", "rejected.v2"); // the other tab; this one is still on screen
     m.tools.trackTool("tool_used", "toss");
     assert.equal("device" in (await beaconBody(b.beacons[0])), false);
     assert.equal(b.local.getItem("tt_tools_device"), null);
@@ -327,25 +348,126 @@ test("Reject's list is exactly the keys these modules keep with consent", () => 
   }
 });
 
-test("AdSense is verification only: a meta tag and ads.txt, which load nothing; no ad script, ad unit or ad call anywhere", () => {
-  /* eslint-disable @typescript-eslint/no-require-imports */
-  const fs = require("node:fs") as typeof import("node:fs");
-  const path = require("node:path") as typeof import("node:path");
-  /* eslint-enable @typescript-eslint/no-require-imports */
-  const root = process.cwd();
-  // The two things that tell AdSense whose site this is (the site owner, 27 Nov 2026: "i wont start showing ads, its just verifications").
-  assert.equal(fs.readFileSync(path.join(root, "public/ads.txt"), "utf8"), "google.com, pub-4556049898419830, DIRECT, f08c47fec0942fa0\n");
-  const layout = fs.readFileSync(path.join(root, "app/layout.tsx"), "utf8");
-  assert.match(layout, /<meta name="google-adsense-account" content="ca-pub-4556049898419830" \/>/);
-  // Nothing of Google's ad code is in the app: no loader, no unit, no push. Adding one means the cookie banner's rule first.
-  const hits: string[] = [];
-  const walk = (dir: string) => {
-    for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
-      const rel = `${dir}/${e.name}`;
-      if (e.isDirectory()) walk(rel);
-      else if (/\.(tsx?|css)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) && /adsbygoogle|googlesyndication|doubleclick/.test(fs.readFileSync(path.join(root, rel), "utf8"))) hits.push(rel);
+// ---------------------------------------------------------------------------
+// Google AdSense: one unit, on the Cricket Toss page, behind a switch (lib/ads.ts)
+
+const TOSS = "/tools/cricket-toss";
+
+test("ads: no consent, nothing loads and nothing is made, even in production with the switch on", () => {
+  for (const [label, cookie, gpc] of [
+    ["no choice yet", null, false],
+    ["a Reject", "rejected.v2", false],
+    ["an Accept from before ads", "accepted.v1", false],
+    ["Global Privacy Control", null, true],
+  ] as const) {
+    const { b, m } = boot({ gpc });
+    try {
+      if (cookie) b.jar.put("tt_consent", cookie);
+      withAds(() => assert.equal(m.ads.startAds(TOSS), false, label));
+      assert.equal(b.scripts.length, 0, label);
+      assert.equal("adsbygoogle" in b.win, false, label);
+    } finally {
+      b.uninstall();
     }
-  };
-  for (const dir of ["app", "components", "lib"]) walk(dir);
-  assert.deepEqual(hits, []);
+  }
+});
+
+test("ads: the switch. Off, unset or any other word: nothing loads, with consent, in production", () => {
+  for (const value of [null, "", "off", "on", "1", "true", "TOSS", "toss "]) {
+    const { b, m } = boot();
+    try {
+      m.consent.setConsent("accepted");
+      withAds(() => assert.equal(m.ads.startAds(TOSS), false, JSON.stringify(value)), value);
+      assert.equal(b.scripts.length, 0, JSON.stringify(value));
+      assert.equal("adsbygoogle" in b.win, false, JSON.stringify(value));
+    } finally {
+      b.uninstall();
+    }
+  }
+});
+
+test("ads: never outside production, even with consent and the switch on", () => {
+  const { b, m } = boot();
+  try {
+    m.consent.setConsent("accepted");
+    process.env.NEXT_PUBLIC_ADS = "toss";
+    assert.equal(m.ads.startAds(TOSS), false);
+    assert.equal(b.scripts.length, 0);
+  } finally {
+    Reflect.deleteProperty(process.env, "NEXT_PUBLIC_ADS");
+    b.uninstall();
+  }
+});
+
+test("ads: only the Cricket Toss page. Every other page loads nothing, with consent, in production, with the switch on", () => {
+  const { b, m } = boot();
+  try {
+    m.consent.setConsent("accepted");
+    withAds(() => {
+      for (const path of ["/", "/turfs", "/turf/kings-turf-arena-nashik", "/games", "/tools", "/tools/cricket-live-scorer", "/tools/live-scoreboard", "/tools/cricket-toss/x", "/tools/cricket-tossed", "/live/abc", "/dashboard", "/admin", "/my", "/blog", null, undefined, ""]) {
+        assert.equal(m.ads.startAds(path), false, String(path));
+      }
+    });
+    assert.equal(b.scripts.length, 0);
+    assert.equal("adsbygoogle" in b.win, false, "and nothing of it is made on a page it never ran on");
+  } finally {
+    b.uninstall();
+  }
+});
+
+test("ads: on the toss page, Accept adds the owner's script once, exactly as AdSense gave it; asking again adds no second", () => {
+  const { b, m } = boot();
+  try {
+    m.consent.setConsent("accepted");
+    withAds(() => {
+      assert.equal(m.ads.startAds(TOSS), true);
+      assert.equal(m.ads.startAds(`${TOSS}/`), true, "a trailing slash is the same page");
+      assert.equal(m.ads.startAds(`${TOSS}?utm_source=shortcut`), true, "and so is a query string");
+    });
+    assert.deepEqual((b.scripts as unknown as Record<string, unknown>[]).map((s) => ({ async: s.async, src: s.src, crossOrigin: s.crossOrigin })), [{ async: true, src: ADS_SRC, crossOrigin: "anonymous" }], "async, crossorigin anonymous, that src, once");
+    assert.equal((b.win.adsbygoogle as unknown[] | undefined)?.length ?? 0, 0, "the loader never pushes: the one unit's one push is the slot's own");
+  } finally {
+    b.uninstall();
+  }
+});
+
+test("ads: Reject after Accept pauses the script, deletes its cookies and loads nothing after; a new Accept lifts the pause without a second script", () => {
+  const { b, m } = boot();
+  try {
+    m.consent.setConsent("accepted");
+    withAds(() => m.ads.startAds(TOSS));
+    // The script has run: it put its own object where the array was, and set its cookies.
+    const ads: Record<string, unknown> & AdsFlags = { loaded: true };
+    b.win.adsbygoogle = ads;
+    b.jar.put("__gads", "ID=1", "tapturf.in");
+    b.jar.put("__gpi", "UID=2", "tapturf.in");
+    b.jar.put("__eoi", "ID=3", "tapturf.in");
+
+    m.consent.setConsent("rejected");
+    assert.deepEqual([ads.pauseAdRequests, ads.requestNonPersonalizedAds], [1, 1], "paused at once, by the Reject itself");
+    assert.deepEqual(b.jar.names(), ["tt_consent"], "its cookies are gone");
+    withAds(() => assert.equal(m.ads.startAds(TOSS), false));
+    assert.equal(b.scripts.length, 1);
+
+    m.consent.setConsent("accepted");
+    withAds(() => assert.equal(m.ads.startAds(TOSS), true));
+    assert.deepEqual([ads.pauseAdRequests, ads.requestNonPersonalizedAds], [0, 0]);
+    assert.equal(b.scripts.length, 1, "the script is here already");
+    assert.deepEqual(Object.keys(ads).sort(), ["loaded", "pauseAdRequests", "requestNonPersonalizedAds"], "only its two switches were touched");
+  } finally {
+    b.uninstall();
+  }
+});
+
+test("ads: a Reject stored by another tab stops the load here before the script is added", () => {
+  const { b, m } = boot();
+  try {
+    m.consent.setConsent("accepted");
+    b.jar.put("tt_consent", "rejected.v2"); // the other tab; nothing fired here
+    withAds(() => assert.equal(m.ads.startAds(TOSS), false));
+    assert.equal(b.scripts.length, 0);
+    assert.equal(m.consent.getConsent(), "denied");
+  } finally {
+    b.uninstall();
+  }
 });

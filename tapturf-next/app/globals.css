@@ -881,3 +881,21 @@ html[data-tt-pills] #tt-pills { min-height: 2.25rem; margin-bottom: .75rem; }
   @keyframes outcomeStep { from { opacity: 0; } to { opacity: 1; } }
   .outcome-in, .outcome-out, .outcome-step { animation-duration: 180ms; }
 }
+
+/* The Cricket Toss page's one ad (components/ads/TossAd.tsx, lib/ads.ts). Its place has the unit's own size,
+   so nothing moves when the ad arrives: 320 by 100, and 728 by 90 from 800 px (lib/ads.ts TOSS_AD_SIZES). The
+   slot shows only to a browser that tapped Accept (html[data-tt-ads], set before the first paint); everyone
+   else has no slot. Never sticky, never over the page. With no ad to show, its own quiet line takes the place. */
+.toss-ad { display: none; margin-top: 4rem; padding-top: 1.25rem; border-top: 1px solid var(--color-primary-200, #e5e7eb); }
+html[data-tt-ads="1"] .toss-ad { display: block; }
+.toss-ad-label { margin-bottom: 0.5rem; text-align: center; font-size: 11px; letter-spacing: 0.04em; color: var(--color-primary-400, #9ca3af); }
+.toss-ad-frame { position: relative; display: flex; justify-content: center; margin: 0 -1rem; min-height: 100px; overflow: hidden; }
+.toss-ad-unit { flex: none; width: 320px; height: 100px; }
+.toss-ad-house { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; padding: 0 1rem; text-align: center; font-size: 14px; color: var(--color-primary-600, #4b5563); }
+.toss-ad:has(ins[data-ad-status="unfilled"]) .toss-ad-house { display: flex; }
+.toss-ad:has(ins[data-ad-status="unfilled"]) .toss-ad-label { visibility: hidden; }
+.toss-ad:has(ins[data-ad-status="unfilled"]) .toss-ad-unit { visibility: hidden; }
+@media (min-width: 800px) {
+  .toss-ad-frame { min-height: 90px; }
+  .toss-ad-unit { width: 728px; height: 90px; }
+}

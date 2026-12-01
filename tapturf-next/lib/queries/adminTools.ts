@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { toTossFunnel, type TossFunnel } from "@/lib/tools/funnel";
+import { pageRows, toTossPage, type PageRow } from "@/lib/tools/tossPageStats";
 import { ownerRead } from "@/lib/admin/db";
 import { readAllPages, rowsOf, type Reason, type Section } from "@/lib/admin/section";
 import { toAdminLiveLink, toLiveViews, withViews, type AdminLiveLink, type LiveViews } from "@/lib/admin/live";
@@ -70,6 +71,30 @@ export const getTossFunnel = cache(async (): Promise<TossFunnel | null> => {
     return data as unknown;
   });
   return s.ok ? toTossFunnel(s.data) : null;
+});
+
+/**
+ * The Cricket Toss page day by day for the last 60 India days (20261213_toss_page.sql: opened, a first toss
+ * finished, an ad asked for), with the toss funnel's counts for the same days beside them (shared, another
+ * tool or the scorer opened). Null when the page's counts can't be read (before that file is applied too):
+ * the admin then shows no such table. The funnel's side is zeros when only it can't be read. Never throws.
+ */
+export const getTossPage = cache(async (): Promise<PageRow[] | null> => {
+  const [page, funnel] = await Promise.all([
+    ownerRead("admin_toss_page", async ({ supabase, token }, signal) => {
+      const { data, error } = await supabase.rpc("admin_toss_page", { p_firebase_token: token, p_days: 60 }).abortSignal(signal);
+      if (error) throw error;
+      return data as unknown;
+    }),
+    ownerRead("admin_toss_funnel_60", async ({ supabase, token }, signal) => {
+      const { data, error } = await supabase.rpc("admin_toss_funnel", { p_firebase_token: token, p_days: 60 }).abortSignal(signal);
+      if (error) throw error;
+      return data as unknown;
+    }),
+  ]);
+  const p = page.ok ? toTossPage(page.data) : null;
+  if (!p) return null;
+  return pageRows(p, funnel.ok ? (toTossFunnel(funnel.data)?.daily ?? null) : null);
 });
 
 /**

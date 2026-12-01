@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ToolPage } from "@/components/tools/ToolPage";
 import { CricketToss } from "@/components/tools/CricketToss";
+import { TossAd } from "@/components/ads/TossAd";
 import { toolBySlug, TOOLS_BASE } from "@/lib/tools/registry";
 import { DEFAULT_OG_IMAGE, OG_BASE, ROBOTS_INDEX, TWITTER_CARD } from "@/lib/seo/defaults";
 
@@ -55,6 +56,8 @@ export default function Page() {
         },
       ]}
       faq={FAQ}
+      // The one ad on TapTurf (lib/ads.ts): nothing unless NEXT_PUBLIC_ADS is "toss", and then only after Accept on the cookie banner.
+      afterTool={<TossAd />}
     >
       <CricketToss cta={tool.cta} />
     </ToolPage>

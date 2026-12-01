@@ -7,6 +7,7 @@ import { Activity, ChevronRight, RotateCcw, Settings2, Volume2, VolumeX } from "
 import { trackTool } from "@/lib/analytics/tools";
 import { STATUS_H } from "@/lib/tools/tossSim";
 import { funnelStep } from "@/lib/tools/tossFunnel";
+import { tossPageCount } from "@/lib/tools/tossPage";
 import {
   COIN_KEY,
   HANDOFF_KEY,
@@ -193,6 +194,11 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
     setHistory(list);
     keep(HISTORY_KEY, JSON.stringify(list));
     funnelStep("toss", at);
+    // The page's own count: the first toss finished in this page load (lib/tools/tossPage.ts).
+    if (!firstCounted.current) {
+      firstCounted.current = true;
+      tossPageCount("first");
+    }
     if (l.buzz) {
       try {
         navigator.vibrate?.(LAND_BUZZ);
@@ -246,6 +252,15 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
   };
 
   // End-to-end hook for local test builds only: window.__tossTo('heads' | 'tails') -> ms to the result.
+  // The page's own counts (lib/tools/tossPage.ts): that it was opened, once a page load.
+  const firstCounted = useRef(false);
+  const viewCounted = useRef(false);
+  useEffect(() => {
+    if (viewCounted.current) return;
+    viewCounted.current = true;
+    tossPageCount("view");
+  }, []);
+
   const flipRef = useRef(flip);
   useEffect(() => {
     flipRef.current = flip;

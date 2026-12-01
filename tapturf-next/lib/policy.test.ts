@@ -18,7 +18,7 @@ test("policy: the friends a host says are in already, and tagging", () => {
   assert.match(things, /A game&rsquo;s page also lists its activity, such as when it was posted or changed and when each player joined\./);
   assert.doesNotMatch(things, /until they say yes only you see who you tagged/, "the sentence from before is gone");
   // No new site-wide notice for it (the site owner's call); the policy's date moves.
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
 
@@ -28,16 +28,38 @@ test("policy notice: a new id, so people who dismissed the last one see it", () 
   assert.ok(PRIVACY_NOTICE.id.slice(0, 10) <= PRIVACY_UPDATED, "a change the policy's date already covers");
 });
 
-test("policy notice: emails, and where the policy says it", () => {
+test("policy notice: the ad on the Cricket Toss page, and where the policy says it", () => {
   assert.equal(
     PRIVACY_NOTICE.text,
-    "If your account has an email Google confirmed, TapTurf now emails you about your games: a welcome, join requests and answers, game changes and reminders. Resend sends them for us. Turn each kind off on the Me tab or with the link in any email. We don't track opens or taps, and we never email about booking requests.",
+    "If you accept cookies, TapTurf can now show an ad from Google AdSense on the Cricket Toss page. AdSense uses cookies to show and measure ads and may personalise them. If you reject, none of it loads.",
   );
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.anchor, "ads");
+  const at = privacyPage.indexOf(`id="ads"`);
+  assert.ok(at >= 0, "the policy has #ads");
+  const para = privacyPage.slice(at, privacyPage.indexOf("</p>", at)).replace(/\s+/g, " ");
+  assert.match(para, /TapTurf may show one ad, on the Cricket Toss page, under the toss\. It shows only after you accept cookies/);
+  assert.match(para, /cookies on your device \(named __gads, __gpi and __eoi\)/, "the cookies by name");
+  assert.match(para, /Google may use them to show you personalised ads/);
+  assert.match(para, /adssettings\.google\.com/, "where to turn personalised ads off");
+  assert.match(para, /Nothing of Google AdSense loads before you accept, nothing of it loads on any other page of TapTurf, and nothing of it loads on a page you open or reload after you reject\./);
+  assert.match(para, /If you reject after accepting, it is told to ask for no more ads, its cookies are deleted and the ad is hidden\./);
+  assert.match(para, /three numbers a day, with nothing about who/, "the page's own counts");
+  const page = privacyPage.replace(/\s+/g, " ");
+  assert.match(page, /We do not sell personal information\./);
+  assert.doesNotMatch(page, /we do not show third-party advertising/, "the sentence from before ads is gone");
+  assert.match(page, /We give it nothing from your account: not your name, your number or your email\./);
+});
+
+test("policy notice: emails (the notice before), and where the policy says it", () => {
+  assert.ok(
+    PRIVACY_NOTICE.earlier.text.startsWith(
+    "If your account has an email Google confirmed, TapTurf now emails you about your games: a welcome, join requests and answers, game changes and reminders. Resend sends them for us. Turn each kind off on the Me tab or with the link in any email. We don't track opens or taps, and we never email about booking requests.",
+    ),
+  );
+  assert.equal(PRIVACY_NOTICE.earlier.id, "2026-11-12-emails", "the emails notice's id, so those who dismissed it see only what is new");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
-  assert.equal(PRIVACY_NOTICE.anchor, "emails");
-  const at = privacyPage.indexOf(`id="${PRIVACY_NOTICE.anchor}"`);
-  assert.ok(at >= 0, `the policy has #${PRIVACY_NOTICE.anchor}`);
+  const at = privacyPage.indexOf(`id="emails"`);
+  assert.ok(at >= 0, "the policy has #emails");
   const para = privacyPage.slice(at, privacyPage.indexOf("</p>", at)).replace(/\s+/g, " ");
   assert.match(para, /If your account has an email Google confirmed, we email you about your account and your games/);
   assert.match(para, /a welcome when you make your account; when someone asks to join a game you host, and when a request is still waiting for your answer; when a host accepts your request; when a game you are in or asked to join is cancelled, or its venue, day or time changes; and a reminder the day before a game and about 3 hours before it starts/, "the six kinds");
@@ -52,7 +74,7 @@ test("policy notice: emails, and where the policy says it", () => {
   assert.match(para, /It names your turf, how long ago its slots were updated and, if there were any, how many times players asked for a slot there in the last 7 days\./, "what it says");
   assert.match(para, /Turn it off on the Me tab \(Reminders to update your free slots\), on myTapturf&rsquo;s Slots tab, or with the link in that email\./, "how to turn it off");
   // It reaches only people who run a turf and collects nothing new: no new site-wide notice, and the last one's words stay true.
-  assert.match(PRIVACY_NOTICE.text, /we never email about booking requests\.$/);
+  assert.match(PRIVACY_NOTICE.earlier.text, /we never email about booking requests\. /);
   assert.equal(para.split("booking request").length - 1, 1, "the paragraph speaks of booking requests once: to say we never email about them");
   const page = privacyPage.replace(/\s+/g, " ");
   assert.match(page, /<li>Resend, which sends our emails\.<\/li>/, "Resend, in the list of who handles data");
@@ -67,9 +89,8 @@ test("policy notice: emails, and where the policy says it", () => {
 });
 
 test("policy notice: booking requests (the notice before), and where the policy says it", () => {
-  assert.equal(PRIVACY_NOTICE.earlier.id, "2026-11-06-booking-requests", "the booking requests notice's id, so those who dismissed it see only what is new");
   assert.ok(
-    PRIVACY_NOTICE.earlier.text.startsWith(
+    PRIVACY_NOTICE.earlier.text.includes(
       "On turfs that take booking requests on TapTurf, you can now ask for a free hour. When you send one, that turf's owner and managers see your name, your number and your note, so they can confirm it and reach you; nobody else does. You pay at the turf; nothing is paid on TapTurf.",
     ),
   );
@@ -169,7 +190,7 @@ test("policy: asking whether you got a slot after a Call or WhatsApp tap, and wh
   assert.match(things, /when you tap Call or WhatsApp on a turf page\. After you tap Call or WhatsApp, we may ask you once, when you are back on TapTurf, whether you got a slot; your answer \(and the time, if you pick one\) is stored without your name, number or account: only the turf, what you answered and whether you were signed in\./);
   assert.match(page, /so we can ask whether you got a slot without asking too often, the turf you last tapped Call or WhatsApp on \(until you close the tab; it is sent to us only with your answer, if you give one\) and when we last asked or you answered/, "the browser's notes, under Stored on your device");
   // No new site-wide notice for it: the answer names nobody. The date already covers the day it was written.
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.ok(PRIVACY_UPDATED >= "2026-11-12");
 });
 
@@ -184,7 +205,7 @@ test("policy: Ask for a slot, what is kept and what never reaches us", () => {
   const table = sql.slice(sql.indexOf("create table if not exists private.slot_asks ("), sql.indexOf(");", sql.indexOf("create table if not exists private.slot_asks (")));
   assert.deepEqual([...table.matchAll(/^  (\w+) /gm)].map((m) => m[1]), ["id", "turf_id", "slot_date", "slot_hour", "slot_minute", "minutes", "sport", "players", "signed_in", "created_at"]);
   // No new site-wide notice for it (an ask names nobody); the policy's date moves to the day it ships.
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
 
@@ -201,7 +222,7 @@ test("policy: the medal on your photo, who sees it and how to turn it off", () =
   // Only for people whose profile is public, asked on every read.
   assert.match(sql, /join public\.usernames n on n\.user_id = b\.user_id and n\.taggable/);
   // No new site-wide notice for it (the medals were on the public profile already); the policy's date moves to the day it ships.
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
 
@@ -216,7 +237,7 @@ test("policy: a host can delete a game they posted, and what is kept", () => {
   assert.deepEqual([...sql.matchAll(/^alter table public\.games add column if not exists (\w+) /gm)].map((m) => m[1]), ["removed_at", "removed_status"], "kept: when it was taken off and the state it was in");
   assert.doesNotMatch(sql, /create table/i, "no new table: nothing else is stored");
   // No new site-wide notice for it (nothing new is collected or shared); the policy's date moves to the day it ships.
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
 
@@ -239,7 +260,7 @@ test("policy: tools used signed in count toward medals, and the profile shows ho
   assert.match(para("played-with"), /Only you see your list; it is never public \(your public profile shows only how many people are on it, as a number\)\./);
   assert.match(page, /your profile also shows your game and review counts, how many players you have played with \(a number, never who\), your current weekly streak \(a number of weeks\), medals and reviewed turfs/);
   // No new site-wide notice (the medals and the counts were on the public profile already; this adds one more count); the policy's date moves to the day it ships.
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
 
@@ -264,7 +285,7 @@ test("policy: a tournament you start signed in names you if your profile is publ
   const host = fs.readFileSync(path.join(process.cwd(), "lib/tournament/host.ts"), "utf8");
   assert.match(host, /export const HOST_COPY_MAX_MS = 90_000;/);
   // No new site-wide notice was added with it; the policy's date moves to the day it ships.
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
 
@@ -307,7 +328,7 @@ test("policy: the Me tab lists the live matches and tournaments you started, to 
   const passport = fs.readFileSync(path.join(process.cwd(), "lib/profile/passport.ts"), "utf8");
   assert.match(passport, /bestStreak: p\.streak\.best, streak: p\.streak\.current, turfers: count/, "the public passport carries it as a number, beside the best streak");
   // No new site-wide notice was added with it; the policy's date moves to the day it ships.
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
 
@@ -345,7 +366,7 @@ test("policy: a tournament with a TapTurf turf as its venue is listed on that tu
   assert.match(card, /const \[shown, setShown\] = useState<EventsCard \| null>\(card\);/);
   assert.match(fs.readFileSync(path.join(process.cwd(), "components/turf/useTurfEvents.ts"), "utf8"), /const serverSnapshot = \(\) => null;/, "which is nothing in the server's render and its hydration");
   // No new site-wide notice was added with it; the policy's date moves to the day it ships.
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
 
@@ -366,7 +387,7 @@ test("policy: a tournament's page lists its changes with their times, never who 
   const lines = fs.readFileSync(path.join(process.cwd(), "lib/tournament/activity.ts"), "utf8");
   assert.match(lines, /i\.host\?\.name \? `\$\{i\.host\.name\} \$\{verb\} the tournament` : `Tournament \$\{verb\}`/);
   // No new site-wide notice for it (every line is something the page already showed); the policy's date moves to the day it ships.
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
 
@@ -391,7 +412,7 @@ test("policy: every account is given a username, private until its person keeps 
   assert.match(words, /export const SNOOZE_MS = 7 \* 24 \* 60 \* 60 \* 1000;/, "7 days, as the page says");
   assert.match(words, /It stays private until you say so\./, "the notice says the same");
   // No new site-wide notice: nothing new is collected or shown. The policy's date moves to the day it ships.
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
 
@@ -416,7 +437,7 @@ test("policy: a turf's details sent from Ask TapTurf, what is kept and who sees 
   assert.match(form, /href="\/privacy#listing-requests"/);
   assert.doesNotMatch(form, /localStorage|sessionStorage/, "what is typed is kept in memory only");
   // No new site-wide notice: it is asked for by the person sending it, in the form's own words. The policy's date moves to the day it ships.
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
 
@@ -435,7 +456,7 @@ test("policy: favourites, recently viewed turfs and a split of expenses stay on 
   // The paragraph still ends by saying what of it is sent, and these are not on that list.
   const sent = device.slice(device.indexOf("None of this is sent to us except"));
   assert.doesNotMatch(sent, /favourites|recently viewed|expenses/);
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
 
@@ -464,6 +485,6 @@ test("policy: what the coin toss keeps on the phone, and the count of what follo
   const toss = fs.readFileSync(path.join(process.cwd(), "app/tools/cricket-toss/page.tsx"), "utf8");
   assert.doesNotMatch(toss, /Nothing is saved/);
   assert.match(toss, /kept on this phone only/);
-  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_NOTICE.id, "2026-12-01-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });

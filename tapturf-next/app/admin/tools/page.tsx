@@ -4,7 +4,8 @@ import { ChevronLeft, ExternalLink, MapPin } from "lucide-react";
 import { isAdmin } from "@/lib/admin/auth";
 import { AdminGate } from "@/components/admin/AdminGate";
 import { ago, istDateTime, tickedIds } from "@/lib/admin/people";
-import { getToolUsers, getToolWeeks, getTossFunnel } from "@/lib/queries/adminTools";
+import { getToolUsers, getToolWeeks, getTossFunnel, getTossPage } from "@/lib/queries/adminTools";
+import { PAGE_COPY, beforeAfter, pageLine, type PageRow } from "@/lib/tools/tossPageStats";
 import { FUNNEL_COPY, funnelRows, windowLine, type TossFunnel } from "@/lib/tools/funnel";
 import { WEEKS_COPY, backWords, type ToolWeek } from "@/lib/tools/weeks";
 import { adminTickRows } from "@/lib/queries/adminUsers";
@@ -187,6 +188,72 @@ function ActivityRow({ r, ticked }: { r: ToolActivityRow; ticked: Ticked }) {
  * week, this week first. Counts only, for everyone, whatever the page's
  * filters say.
  */
+/** The Cricket Toss page before and after its ad (lib/tools/tossPageStats.ts has every word and the sums). */
+function TossPageTable({ rows }: { rows: PageRow[] }) {
+  const P = PAGE_COPY;
+  const split = beforeAfter(rows);
+  const head = (
+    <thead>
+      <tr className="text-[12px] text-primary-500">
+        {[P.cols.what, P.cols.view, P.cols.first, P.cols.tools, P.cols.share, P.cols.ad].map((c, i) => (
+          <th key={i} scope="col" className={`px-4 py-2.5 font-semibold ${i === 0 ? "" : "text-right"}`}>
+            {c}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+  const line = (l: ReturnType<typeof pageLine>, strong = false) => (
+    <tr key={l.label} className="border-t border-primary-100">
+      <th scope="row" className={`px-4 py-2.5 text-primary-900 whitespace-nowrap ${strong ? "font-semibold" : "font-normal"}`}>
+        {l.label}
+      </th>
+      {[l.view, l.first, l.tools, l.share, l.ad].map((v, i) => (
+        <td key={i} className="px-4 py-2.5 text-right tabular-nums text-primary-900 whitespace-nowrap">
+          {v}
+        </td>
+      ))}
+    </tr>
+  );
+  return (
+    <section className="mb-8" aria-labelledby="toss-page">
+      <h2 id="toss-page" className="text-xs font-bold text-primary-500 mb-1">
+        {P.heading}
+      </h2>
+      <p className="text-[13px] text-primary-500 mb-3 max-w-3xl">{P.sub}</p>
+      {rows.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-primary-200">
+          <p className="px-5 py-8 text-center text-sm text-primary-400">{P.none}</p>
+        </div>
+      ) : (
+        <>
+          <p className="text-[13px] font-semibold text-primary-800 mb-2">{split.adsFrom ? P.adsFrom(split.adsFrom) : P.noAds}</p>
+          <div className="rounded-2xl bg-white border border-primary-200 overflow-x-auto">
+            <table className="w-full min-w-[40rem] text-left text-[14px]">
+              {head}
+              <tbody>
+                {line(pageLine(P.before(split.before), split.before), true)}
+                {split.adsFrom && line(pageLine(P.after(split.after), split.after), true)}
+              </tbody>
+            </table>
+          </div>
+          {split.adsFrom && !split.comparable && <p className="mt-2 text-[12px] text-primary-500 max-w-3xl">{P.thin}</p>}
+          <details className="mt-3">
+            <summary className="cursor-pointer text-[13px] font-semibold text-primary-700">{P.daily}</summary>
+            <div className="mt-2 rounded-2xl bg-white border border-primary-200 overflow-x-auto">
+              <table className="w-full min-w-[40rem] text-left text-[14px]">
+                {head}
+                <tbody>{rows.map((r) => line(pageLine(P.dayLabel(r.day), r)))}</tbody>
+              </table>
+            </div>
+          </details>
+          <p className="mt-2 text-[12px] text-primary-500 max-w-3xl">{P.limits}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** What people did after a Cricket Toss: each step's count and its share of the tosses (lib/tools/funnel.ts has every word). */
 function FunnelTable({ funnel }: { funnel: TossFunnel }) {
   const F = FUNNEL_COPY;
@@ -298,7 +365,7 @@ export default async function ToolUsersPage({ searchParams }: { searchParams: Pr
   const who = whoFilter(sp.who);
   // The tick next to signed-in people: the same owner-only read as the people list; without it, no ticks.
   // The weekly table is everyone's, whatever the filters: null when it can't be read, and the page is as it was.
-  const [res, tickRows, weeks, funnel] = await Promise.all([getToolUsers(tool, who, MAX_PEOPLE), adminTickRows(), getToolWeeks(), getTossFunnel()]);
+  const [res, tickRows, weeks, funnel, tossPage] = await Promise.all([getToolUsers(tool, who, MAX_PEOPLE), adminTickRows(), getToolWeeks(), getTossFunnel(), getTossPage()]);
   const ticked = tickedIds(tickRows);
   const now = readTime();
 
@@ -327,6 +394,7 @@ export default async function ToolUsersPage({ searchParams }: { searchParams: Pr
 
       {weeks && <WeeksTable weeks={weeks} />}
       {funnel && <FunnelTable funnel={funnel} />}
+      {tossPage && <TossPageTable rows={tossPage} />}
 
       <div className="flex gap-2 overflow-x-auto scrollbar-hide mb-3 -mx-4 px-4 sm:mx-0 sm:px-0">
         {(Object.keys(WHO_FILTERS) as WhoFilter[]).map((w) => (

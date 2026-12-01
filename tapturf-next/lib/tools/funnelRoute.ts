@@ -3,9 +3,13 @@ import { accountKey, accountRpcIfThere, readSmallJson } from "../account/server"
 import { clientNetwork, windowCounter } from "../limits";
 import { isBotAgent, isPrefetch, viewFromPage } from "../live/views";
 import { FUNNEL_STEPS, type FunnelStep } from "./tossMatch";
+import { isPageCount, type PageCount } from "./tossPage";
 
 /**
- * POST /api/tools/funnel { step }: one step after a Cricket Toss
+ * POST /api/tools/funnel { step } or { page }: one step after a Cricket
+ * Toss, or one of the toss page's own three counts (opened, a first toss
+ * finished, an ad asked for: lib/tools/tossPage.ts, public.toss_page_add,
+ * 20261213_toss_page.sql). A step is: one step after a Cricket Toss
  * (lib/tools/tossFunnel.ts says when the page sends one), counted by
  * public.toss_funnel_add with the server key (20261209_toss_funnel.sql: one
  * number per step per India day). The page never waits on it.
@@ -42,14 +46,24 @@ export function parseStep(body: unknown): FunnelStep | null {
   return keys.length === 1 && keys[0] === "step" && (FUNNEL_STEPS as readonly unknown[]).includes(step) ? (step as FunnelStep) : null;
 }
 
+/** A body as one of the page's own counts: { page } and nothing else (lib/tools/tossPage.ts; 20261213_toss_page.sql). */
+export function parsePage(body: unknown): PageCount | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const keys = Object.keys(body);
+  const page = (body as { page?: unknown }).page;
+  return keys.length === 1 && keys[0] === "page" && isPageCount(page) ? page : null;
+}
+
 export async function postFunnel(req: Request, deps: FunnelDeps = {}): Promise<Response> {
   const key = accountKey();
   if (!key) return quiet();
   if (isBotAgent(req.headers.get("user-agent")) || isPrefetch(req.headers) || !viewFromPage(req.headers, req.url)) return quiet();
-  const step = parseStep(await readSmallJson(req, BODY_MAX_BYTES));
-  if (!step) return new Response(null, { status: 400, headers: HEADERS });
+  const body = await readSmallJson(req, BODY_MAX_BYTES);
+  const step = parseStep(body);
+  const page = step ? null : parsePage(body);
+  if (!step && !page) return new Response(null, { status: 400, headers: HEADERS });
   if (!(deps.limit ?? perNet)(netHash(req, key))) return quiet();
-  const res = await (deps.rpc ?? (accountRpcIfThere as Rpc))("toss_funnel_add", { p_step: step });
+  const res = step ? await (deps.rpc ?? (accountRpcIfThere as Rpc))("toss_funnel_add", { p_step: step }) : await (deps.rpc ?? (accountRpcIfThere as Rpc))("toss_page_add", { p_what: page });
   // Before the migration, a database that is down or a day's cap: nothing counted, and the page notices nothing.
   return Response.json({ ok: "data" in res && res.data.r === "ok" }, { headers: HEADERS });
 }
