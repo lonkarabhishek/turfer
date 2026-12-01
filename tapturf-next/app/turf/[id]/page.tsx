@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { SaveTurfButton } from "@/components/myTurfs/SaveTurfButton";
+import { savedTurfOf } from "@/lib/myTurfs/tile";
 import { AskPageContext } from "@/components/ask/AskPageContext";
 import { AskAboutButton } from "@/components/ask/AskAboutButton";
 import { CONTACT_EMAIL, CONTACT_MAILTO } from "@/lib/contact";
@@ -258,9 +260,13 @@ export default async function TurfDetailPage({
               </div>
             </div>
           )}
-          <h1 className="text-[28px] md:text-[36px] font-bold text-primary-800 leading-tight font-serif">
-            {meta.name}
-          </h1>
+          {/* The name, and beside it the heart that saves this turf to the visitor's own favourites (kept in their browser). */}
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="min-w-0 text-[28px] md:text-[36px] font-bold text-primary-800 leading-tight font-serif">
+              {meta.name}
+            </h1>
+            <SaveTurfButton turf={savedTurfOf(turf)} />
+          </div>
           {/* Claimed, and by whom; it jumps to the panel that says what it means. */}
           {claimed && <OwnerBadge managers={managers} />}
           <div className="flex flex-wrap items-center gap-2 mt-2 text-sm">

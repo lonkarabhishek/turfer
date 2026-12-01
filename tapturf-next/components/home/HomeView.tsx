@@ -1,4 +1,5 @@
 import { getHomeData } from "@/lib/home/data";
+import { MyTurfsRows } from "@/components/myTurfs/MyTurfsRows";
 import { AskPageContext } from "@/components/ask/AskPageContext";
 import { scopeHome } from "@/lib/home/select";
 import { homeJsonLd } from "@/lib/seo/pageMetadata";
@@ -55,6 +56,9 @@ export async function HomeView({ requested }: { requested: string | null }) {
       <OpenGames scope={s.scope} rows={s.games.rows} inScope={s.games.inScope} total={s.games.total} />
 
       <SportGrid scope={s.scope} primary={s.sports.primary} more={s.sports.more} inCity={s.sports.inCity} />
+
+      {/* This browser's own favourites and recently viewed turfs; nothing for anyone with neither. */}
+      <MyTurfsRows />
 
       {s.cityList.rows.length > 0 && (
         <section className="max-w-6xl mx-auto px-4 sm:px-6 mt-12">

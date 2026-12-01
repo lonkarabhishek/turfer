@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, MapPin, Gamepad2, PlusCircle, Calculator, BookOpen, LocateFixed, Store, Cookie, Radio } from "lucide-react";
+import { Menu, X, MapPin, Heart, Gamepad2, PlusCircle, Calculator, BookOpen, LocateFixed, Store, Cookie, Radio } from "lucide-react";
 import { CityMenuRow } from "@/components/city/CityMenuRow";
 import { openCookieSettings } from "@/lib/consent";
 import { PreferredSourceBadge } from "@/components/ui/PreferredSourceBadge";
@@ -12,6 +12,8 @@ import { PreferredSourceBadge } from "@/components/ui/PreferredSourceBadge";
 const LINKS = [
   { href: "/turfs", label: "All turfs", icon: MapPin },
   { href: "/turf-near-me", label: "Turf near me", icon: LocateFixed },
+  // This browser's own favourites and recently viewed turfs (lib/myTurfs/store.ts).
+  { href: "/turfs/saved", label: "Favourites and recently viewed", icon: Heart },
   { href: "/games", label: "Open games", icon: Gamepad2 },
   { href: "/game/create", label: "Host a game", icon: PlusCircle },
   // Live scores, tournaments and results for anyone to browse (lib/live/browse.ts).

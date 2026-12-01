@@ -419,3 +419,22 @@ test("policy: a turf's details sent from Ask TapTurf, what is kept and who sees 
   assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
   assert.equal(PRIVACY_UPDATED, "2026-12-01");
 });
+
+test("policy: favourites, recently viewed turfs and a split of expenses stay on the device (1 Dec 2026)", () => {
+  const page = privacyPage.replace(/\s+/g, " ");
+  const at = page.indexOf('id: "device"');
+  const device = page.slice(at, page.indexOf("</p>", at));
+  assert.match(device, /the match expenses you are splitting in the Match Expense Splitter \(until you start over\), the turfs you marked as favourites and the last 12 turf pages you opened \(each with its name, area and photo link, so the site can show them to you again; you can take a favourite out or clear the recently viewed list on the &ldquo;Favourites and recently viewed&rdquo; page\),/);
+  // What the sentence says is what the code keeps: twelve, in this browser, and none of it is sent.
+  const store = fs.readFileSync(path.join(process.cwd(), "lib/myTurfs/store.ts"), "utf8");
+  assert.match(store, /export const RECENT_MAX = 12;/);
+  assert.match(store, /export const FAV_KEY = "tapturf_fav_turfs_v1";/);
+  assert.match(fs.readFileSync(path.join(process.cwd(), "lib/tools/expenses.ts"), "utf8"), /export const DRAFT_KEY = "tapturf_expenses_v1";/);
+  for (const f of ["components/myTurfs/useMyTurfs.ts", "components/tools/ExpenseSplitter.tsx"]) assert.doesNotMatch(fs.readFileSync(path.join(process.cwd(), f), "utf8"), /fetch\(|\/api\//, f);
+  assert.match(fs.readFileSync(path.join(process.cwd(), "components/layout/HeaderMenu.tsx"), "utf8"), /href: "\/turfs\/saved", label: "Favourites and recently viewed"/);
+  // The paragraph still ends by saying what of it is sent, and these are not on that list.
+  const sent = device.slice(device.indexOf("None of this is sent to us except"));
+  assert.doesNotMatch(sent, /favourites|recently viewed|expenses/);
+  assert.equal(PRIVACY_NOTICE.id, "2026-11-12-emails");
+  assert.equal(PRIVACY_UPDATED, "2026-12-01");
+});
