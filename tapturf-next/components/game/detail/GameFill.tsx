@@ -14,8 +14,9 @@ import { Avatar } from "./Avatar";
  * until the host taps Find players (or arrives from an alert at #fill), so
  * a host's page view is not a read. Then: the players who said they are
  * ready to play in this city and sport, the people from the host's earlier
- * games, and everyone invited so far with their answer. A row says a first
- * name and a photo, never a number. An invite holds no spot.
+ * games, and everyone invited so far with their answer. A ready player is
+ * a first name and initials, never a photo or a number. An invite holds no
+ * spot.
  */
 export function GameFill({ gameId, cityLabel, spots }: { gameId: string; cityLabel: string; spots: number }) {
   const { getToken } = useAuth();
@@ -134,7 +135,8 @@ export function GameFill({ gameId, cityLabel, spots }: { gameId: string; cityLab
                   <ul className="mt-2 space-y-2">
                     {fill.ready.map((p) => (
                       <li key={p.ref} className="flex items-center gap-3 rounded-2xl border border-primary-200 p-3">
-                        <Avatar src={p.photo} name={p.name} size={40} />
+                        {/* Initials only: a ready player's photo is never sent (lib/ready/invites.ts). */}
+                        <Avatar name={p.name} size={40} />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[15px] font-semibold text-primary-900">{p.name}</p>
                           <p className="text-[13px] leading-snug text-primary-600 break-words">{readyPlayerLine(p, today, cityLabel)}</p>

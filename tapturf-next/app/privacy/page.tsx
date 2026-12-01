@@ -175,16 +175,18 @@ const SECTIONS: LegalSection[] = [
           day you picked, and you can change it or turn it off at any time. Everyone sees how many players
           are ready in a city and for which sports: a number, never who. Who is ready is shown only to the
           host of a game that is open, has not started, has a spot free and is in your city and sport. They
-          see your first name and the first letter of your last name, your profile photo, and the
-          localities, days and times of day you picked, and can invite you. They never see your number, your
-          email or your username there. An invitation is an alert in the app, never an email or SMS. You
+          see your first name and the first letter of your last name, and the localities, days and times of
+          day you picked, and can invite you. They never see your photo, your number, your email or your
+          username there. An invitation is an alert in the app, never an email or SMS. You
           answer &ldquo;I&rsquo;m in&rdquo; or &ldquo;Can&rsquo;t make it&rdquo;, and the host is told your
-          answer. A host can invite you to a game once; after you say you can&rsquo;t make it, that host
-          cannot invite you again for 14 days; and no more than 3 invitations reach you in 24 hours. A host
-          can invite people who played in their earlier games in the last 180 days in the same way. If the
-          host of a repeat game adds you to its regulars, you are told once, asked in the app before each of
-          its games and reminded once, and you can leave the regulars at any time, after which that host
-          cannot add you again. We keep who invited whom to which game, the answer and when, and who a
+          answer. A host can invite you to a game once, can have one invitation to you waiting at a time
+          and can send you two in 7 days; after you say you can&rsquo;t make it, that host cannot invite you
+          again for 14 days; and no more than 3 invitations reach you in 24 hours. A host can invite people
+          who played in their earlier games in the last 180 days in the same way (they were in that
+          host&rsquo;s lineup, so the host sees their photo too). If the host of a repeat game adds you to
+          its regulars, you are told once, asked in the app before its next game and reminded once, and you
+          can leave the regulars at any time, after which that host cannot add you to any of their repeat
+          games again. We keep who invited whom to which game, the answer and when, and who a
           repeat&rsquo;s regulars are, with the accounts they are about.
         </p>
         <p id="listing-requests" className="scroll-mt-24">

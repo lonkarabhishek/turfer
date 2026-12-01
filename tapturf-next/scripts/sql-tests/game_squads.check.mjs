@@ -24,7 +24,7 @@ const sql = read(NAME);
 fileChecks(sql, ok);
 const EARLIER = fs.readdirSync(M).filter((f) => f.endsWith(".sql") && f < NAME).map(read);
 const made = [...sql.matchAll(/^create or replace function ([\w.]+)\(/gm)].map((m) => m[1]);
-eq(made, ["private.squad_max", "private.squad_day_words", "private.squad_spots_words", "private.squad_past_player",
+eq(made, ["private.squad_max", "private.squad_add_day_max", "private.squad_end_invites", "private.squad_day_words", "private.squad_spots_words", "private.squad_past_player",
   "public.game_squad_for", "public.game_squad_add", "public.game_squad_remove", "public.game_squad_leave", "private.game_squads_run"], "the functions");
 ok(made.every((f) => EARLIER.every((t) => !t.includes(`create or replace function ${f}(`))), "all new: no function of an earlier file is replaced");
 eq([...sql.matchAll(/^create table if not exists ([\w.]+)/gm)].map((m) => m[1]), ["private.game_squads", "private.game_fill_nudges"], "two tables, in private");
@@ -132,11 +132,21 @@ eq(await add(HOST, S, refOf(s0.can, "Ravi K.")), { r: "no", why: "left" }, "the 
 ok(!(await squad(HOST, S)).can.some((p) => p.name === "Ravi K."), "nor are they offered");
 eq((await squad(RAVI, S)).mine, false, "Ravi is no regular");
 eq((await rpc("game_squad_leave", [KEY, PRIYA, S])).r, "gone", "someone who never was one cannot leave");
+// Leaving holds for every repeat of that host.
+await h.fresh(HOST);
+const madeB = await rpc("game_series_create", [KEY, HOST, JSON.stringify({ ...GAME, date: ist(4), start_time: "07:00", end_time: "08:00" }), JSON.stringify({ rule: { freq: "weekly", interval: 1, days: [new Date(`${ist(4)}T00:00:00Z`).getUTCDay()] }, ends: { type: "never" } })]);
+const SB = madeB.series.id;
+eq(await add(HOST, SB, refOf(s0.can, "Ravi K.")), { r: "no", why: "left" }, "someone who left one of a host's repeats cannot be added to another of that host's");
+ok(!(await squad(HOST, SB)).can.some((p) => p.name === "Ravi K.") && (await squad(HOST, SB)).can.some((p) => p.name === "Priya S."), "nor are they offered there, while the others are");
 
 // Thirty at most.
 await q(`insert into private.game_squads (series_id, user_id, host_id) select $1, gen_random_uuid(), $2 from generate_series(1, 30)`, [S, HOST]);
 eq(await add(HOST, S, refOf(s0.can, "Priya S.")), { r: "many" }, "the 31st regular is refused");
 await q(`update private.game_squads set status = 'removed' where series_id = $1 and user_id not in (select id from public.users)`, [S]);
+// Forty added by one host in 24 hours.
+await q(`insert into private.game_squads (series_id, user_id, host_id, status) select $1, gen_random_uuid(), $2, 'removed' from generate_series(1, 9)`, [S, HOST]);
+eq(await add(HOST, S, refOf(s0.can, "Priya S.")), { r: "limit" }, "the 41st regular a host adds in 24 hours is refused");
+await q(`update private.game_squads set added_at = added_at - interval '2 days' where host_id = $1 and user_id not in (select id from public.users)`, [HOST]);
 
 // A stopped repeat takes no new regulars.
 const made2 = await rpc("game_series_create", [KEY, HOST2, JSON.stringify({ ...GAME, date: ist(3) }), JSON.stringify({ rule: { freq: "weekly", interval: 1, days: [new Date(`${ist(3)}T00:00:00Z`).getUTCDay()] }, ends: { type: "never" } })]);
@@ -159,6 +169,12 @@ eq(await q(`select source, status from private.game_invites where game_id = $1 o
 eq(await q(`select 1 from private.game_invites where game_id = $1`, [second]), [], "the game a week on is not asked about yet");
 eq((await row(first)).current_players, 2, "an invitation holds no spot");
 eq((await run()).invited, 0, "an hour on nobody is asked twice");
+// Only the repeat's next game: another of its games two hours after the first, also inside 72 hours, waits its turn.
+const third = made1.games[2].id;
+await q(`update public.games set date = $2, start_time = '21:00', end_time = '22:00' where id = $1`, [third, ist(2)]);
+eq((await run()).invited, 0, "a second game of the repeat inside 72 hours is not asked about while the first is still to come");
+eq(await q(`select 1 from private.game_invites where game_id = $1`, [third]), [], "nobody is asked about it");
+await q(`update public.games set date = $2 where id = $1`, [third, ist(16)]);
 eq((await notices(PRIYA, "game_squad_invite")).length, 1, "one alert");
 eq((await one(`select private.invite_host_sent($1) n`, [HOST])).n, 0, "the squad's invitations are not the host's own: none of their 20 a day is used");
 
@@ -187,6 +203,19 @@ await q(`update public.games set max_players = 20 where id = $1`, [second]);
 const r2 = await run();
 ok(r2.invited >= 12, "once a spot is free the regulars not in it are asked");
 ok((await q(`select 1 from private.game_invites where game_id = $1 and user_id = $2`, [second, KIRAN])).length === 1, "Kiran among them: last game's no was for that game only");
+
+// Leaving, or being taken off, ends the invitations still waiting, and nobody is reminded after.
+{
+  const D = (i) => `dddddddd-dddd-4ddd-8ddd-${String(i).padStart(12, "0")}`;
+  const waitingOf = async (who) => (await q(`select status from private.game_invites where user_id = $1 and source = 'squad' order by created_at`, [who])).map((r) => r.status);
+  eq(await waitingOf(D(1)), ["pending", "pending"], "(a regular with two invitations waiting)");
+  eq((await rpc("game_squad_leave", [KEY, D(1), S])).r, "ok", "they leave the regulars");
+  eq(await waitingOf(D(1)), ["no", "no"], "and both invitations end");
+  const ref2 = (await one(`select ref from private.game_squads where series_id = $1 and user_id = $2`, [S, D(2)])).ref;
+  eq((await rpc("game_squad_remove", [KEY, HOST, S, ref2])).r, "ok", "the host takes another off");
+  eq(await waitingOf(D(2)), ["no", "no"], "and theirs end too");
+  eq((await notices(HOST, "game_invite_no")).filter((n) => /Squad/.test(n.message)).length, 0, "the host gets no \"can't make it\" for either");
+}
 
 // The reminder: once, 12 hours after asking, with the game inside 24 hours.
 eq((await run()).reminded, 0, "nobody is reminded an hour after being asked");
@@ -232,5 +261,17 @@ const cricket = await create(ZOYA, { sport: "Swimming" });
 await moveTo(cricket, 20);
 eq((await run()).nudged, 0, "not for a game more than a day away, one inside 2 hours, a city where nobody is ready, or a sport Ready to Play has none for");
 eq((await notices(ZOYA, "game_fill_nudge")).length, 0, "that host heard nothing");
+
+// Someone who just said no to the host's own invitation is not made a regular to be asked again.
+{
+  const refM = (await one(`select ref from private.game_squads where series_id = $1 and user_id = $2`, [S, MEERA])).ref;
+  eq((await rpc("game_squad_remove", [KEY, HOST, S, refM])).r, "ok", "(Meera is taken off)");
+  const g = await create(HOST);
+  await q(`insert into private.game_invites (game_id, user_id, host_id, source, status, answered_at) values ($1, $2, $3, 'past', 'no', now())`, [g, MEERA, HOST]);
+  eq(await add(HOST, S, refOf(s0.can, "Meera I.")), { r: "no", why: "cool" }, "not for 14 days after their no");
+  ok(!(await squad(HOST, S)).can.some((p) => p.name === "Meera I."), "nor offered");
+  await q(`update private.game_invites set answered_at = now() - interval '15 days' where game_id = $1 and user_id = $2`, [g, MEERA]);
+  eq(await add(HOST, S, refOf(s0.can, "Meera I.")), { r: "ok" }, "15 days on they can be");
+}
 
 console.log(`game_squads.check: ${passed} checks passed`);

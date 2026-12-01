@@ -29,6 +29,7 @@ const MISSING_FOR_MS = 60_000;
 let missingUntil = 0;
 export function forgetInvitesMissing(): void {
   missingUntil = 0;
+  squadMissingUntil = 0;
 }
 
 /** Per account, per instance: list reads a minute, invitations and answers in 10 minutes. */
@@ -138,14 +139,16 @@ export async function answerInviteFor(userId: string, gameId: string, answer: un
 /* ---------------- regulars of a repeat (lib/ready/squads.ts; 20261212_game_squads.sql) ---------------- */
 
 const squadWrites = windowCounter(60, 10 * 60_000, Date.now);
+/** The regulars' functions are a later file than the invitations': one missing never turns the other off. */
+let squadMissingUntil = 0;
 
 /** A repeat's regulars: the host reads them and who could be added; anyone else only whether they are one. */
 export async function squadFor(userId: string, seriesId: string, now = Date.now()): Promise<SquadResponse | { error: "not_found" | "slow" | "unavailable" }> {
-  if (now < missingUntil) return { on: false, host: false, mine: false };
+  if (now < squadMissingUntil) return { on: false, host: false, mine: false };
   if (!reads(userId)) return { error: "slow" };
   const res = await accountRpcIfThere("game_squad_for", { p_user_id: userId, p_series_id: seriesId });
   if ("missing" in res) {
-    missing(now);
+    squadMissingUntil = now + MISSING_FOR_MS;
     return { on: false, host: false, mine: false };
   }
   if ("unavailable" in res) return { error: "unavailable" };
@@ -158,7 +161,7 @@ export async function squadFor(userId: string, seriesId: string, now = Date.now(
 
 /** The host adds or takes off a regular, or a regular leaves. */
 export async function squadChange(userId: string, seriesId: string, body: Record<string, unknown>, now = Date.now()): Promise<SquadResult> {
-  if (now < missingUntil) return { r: "off" };
+  if (now < squadMissingUntil) return { r: "off" };
   const keys = Object.keys(body);
   if (keys.length !== 1) return { r: "bad" };
   const [key] = keys;
@@ -168,7 +171,7 @@ export async function squadChange(userId: string, seriesId: string, body: Record
   else if ((key === "add" || key === "remove") && isRef(body[key])) res = await accountRpcIfThere(key === "add" ? "game_squad_add" : "game_squad_remove", { p_user_id: userId, p_series_id: seriesId, p_ref: (body[key] as string).toLowerCase() });
   else return { r: "bad" };
   if ("missing" in res) {
-    missing(now);
+    squadMissingUntil = now + MISSING_FOR_MS;
     return { r: "off" };
   }
   if ("unavailable" in res) return { r: "unavailable" };
@@ -177,7 +180,8 @@ export async function squadChange(userId: string, seriesId: string, body: Record
     case "ok":
       return { r: "ok" };
     case "no":
-      return d.why === "own" || d.why === "left" ? { r: "no", why: d.why } : { r: "unavailable" };
+      return d.why === "own" || d.why === "left" || d.why === "cool" ? { r: "no", why: d.why } : { r: "unavailable" };
+    case "limit":
     case "many":
     case "away":
     case "closed":

@@ -13,11 +13,13 @@ set local lock_timeout = '5s';
 --     take in the game first;
 --   the players who were in an earlier game of this host in the last 180
 --     days, the ones of the same repeat first.
--- A list says a first name and last initial, a photo, and for a ready
--- player their localities, days and parts of the day. Never a number, an
--- address, an account id or a username. Each row carries a handle that
--- means something only to this function (a ready row's rid, or the id of
--- the player's row in that host's own earlier lineup).
+-- A ready player is shown as a first name and last initial with their
+-- localities, days and parts of the day, and nothing else: no photo (a
+-- photo's address is on the player's public row, so it would name the
+-- account), no number, no address, no account id, no username. Their handle
+-- is the ready row's own rid. An earlier player was in that host's own
+-- public lineup already, so their row also has the photo, and its handle is
+-- the id of their row in that lineup.
 --
 -- An invitation holds no spot: it is one row here and one in-app
 -- notification (game_invite; no email, no SMS). "I'm in" makes the player a
@@ -28,10 +30,12 @@ set local lock_timeout = '5s';
 -- being read when the game starts or is called off: no job.
 --
 -- Against spam, all here:
---   one invitation a player a game, ever (answered or not);
---   10 waiting on one game;
+--   one invitation a player a game, ever (answered or not), and never
+--     someone who took themselves off that game's list when tagged;
+--   10 of the host's own waiting on one game;
 --   20 sent by one host in 24 hours;
 --   3 reaching one player in 24 hours, from everyone together;
+--   from one host to one player: one waiting at a time, and 2 in 7 days;
 --   a player who said no to a host is not shown to, or invited by, that
 --     host again for 14 days;
 --   never someone already in the game, waiting on a request of their own,
@@ -68,6 +72,7 @@ begin
      or to_regprocedure('private.game_notify(uuid, text, text, text, jsonb)') is null
      or to_regprocedure('private.game_sport_text(text)') is null
      or to_regprocedure('private.game_clock_text(time)') is null
+     or to_regprocedure('private.email_venue_name(public.games)') is null
      or to_regclass('private.game_tags') is null then
     raise exception 'game_invites: run this after 20261210_ready_players.sql and the games files';
   end if;
@@ -110,11 +115,13 @@ revoke all on function private.invite_player_day_max() from public, anon, authen
 revoke all on function private.invite_cool_days() from public, anon, authenticated;
 revoke all on function private.invite_past_days() from public, anon, authenticated;
 
--- A first name and last initial ("Asha R."): what a host's list says of someone. A name that starts with a digit says "Player".
+-- A first name and last initial ("Asha R."): what a host's list says of someone. A first word that is not a
+-- plain name (a digit, a dot, an underscore or an @ in it: a number, or the front of an email address an account
+-- was named after) says "Player".
 create or replace function private.invite_short_name(p_name text)
 returns text language sql immutable set search_path = '' as $$
   select case
-    when w.n = 0 or w.first ~ '[0-9]' then 'Player'
+    when w.n = 0 or w.first ~ '[0-9._@]' then 'Player'
     when w.n = 1 or w.last !~ '^[[:alpha:]]' then left(w.first, 20)
     else left(w.first, 20) || ' ' || upper(left(w.last, 1)) || '.'
   end
@@ -122,6 +129,14 @@ returns text language sql immutable set search_path = '' as $$
           from (select string_to_array(btrim(regexp_replace(coalesce(p_name, ''), '[[:space:]]+', ' ', 'g')), ' ') as a) x) w
 $$;
 revoke all on function private.invite_short_name(text) from public, anon, authenticated;
+
+-- A first name for a sentence ("Asha is in for your game"): the first word when it is a plain name, else the words given.
+create or replace function private.invite_first_name(p_name text, p_else text)
+returns text language sql immutable set search_path = '' as $$
+  select case when w.first is null or w.first = '' or w.first ~ '[0-9._@]' then p_else else left(w.first, 20) end
+    from (select split_part(btrim(regexp_replace(coalesce(p_name, ''), '[[:space:]]+', ' ', 'g')), ' ', 1) as first) w
+$$;
+revoke all on function private.invite_first_name(text, text) from public, anon, authenticated;
 
 -- The city a game is in: its turf's, or a typed venue's when that is a city id.
 create or replace function private.invite_game_city(p_game public.games)
@@ -139,13 +154,14 @@ returns boolean language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.invite_game_open(public.games) from public, anon, authenticated;
 
--- Invitations of a game still waiting (someone in the game by now no longer waits).
+-- The host's own invitations of a game still waiting (someone in the game by now no longer waits; a repeat's
+-- regulars, asked by the squad job, are not the host's to count).
 create or replace function private.invite_waiting(p_game_id uuid)
 returns integer language sql stable security definer set search_path = '' as $$
   select count(*)::integer
     from private.game_invites i
     join public.users u on u.id = i.user_id
-   where i.game_id = p_game_id and i.status = 'pending'
+   where i.game_id = p_game_id and i.status = 'pending' and i.source <> 'squad'
      and not exists (select 1 from public.game_participants p where p.game_id = i.game_id and p.user_id = i.user_id)
 $$;
 revoke all on function private.invite_waiting(uuid) from public, anon, authenticated;
@@ -160,8 +176,11 @@ revoke all on function private.invite_host_sent(uuid) from public, anon, authent
 
 -- Why this host cannot invite this player to this game; null when they can.
 -- own, gone (no such account), joined, asked (a request of theirs waits: answer that), tagged,
+-- declined (the host tagged them on this game and they took themselves off),
 -- invited (once a game, ever), cool (they said no to an invitation this host sent in the last 14 days; a regular's
 -- "not this week" to the squad's own invitation is not that),
+-- waiting (an invitation this host sent them for another game is still unanswered),
+-- often (this host invited them twice in the last 7 days),
 -- busy (3 invitations reached them in the last 24 hours).
 create or replace function private.invite_blocked(p_game_id uuid, p_host_id uuid, p_user_id uuid)
 returns text
@@ -176,10 +195,19 @@ as $$
     when exists (select 1 from public.game_participants p where p.game_id = p_game_id and p.user_id = p_user_id) then 'joined'
     when exists (select 1 from public.game_requests r where r.game_id = p_game_id and r.user_id = p_user_id and r.status = 'pending') then 'asked'
     when exists (select 1 from private.game_tags t where t.game_id = p_game_id and t.user_id = p_user_id and t.status = 'pending') then 'tagged'
+    when exists (select 1 from private.game_tags t where t.game_id = p_game_id and t.user_id = p_user_id and t.status = 'no') then 'declined'
     when exists (select 1 from private.game_invites i where i.game_id = p_game_id and i.user_id = p_user_id) then 'invited'
     when exists (select 1 from private.game_invites i
                   where i.host_id = p_host_id and i.user_id = p_user_id and i.status = 'no' and i.source <> 'squad'
                     and i.answered_at > now() - make_interval(days => private.invite_cool_days())) then 'cool'
+    when exists (select 1 from private.game_invites i
+                   join public.games g on g.id = i.game_id
+                  where i.host_id = p_host_id and i.user_id = p_user_id and i.status = 'pending' and i.source <> 'squad'
+                    and private.invite_game_open(g)
+                    and not exists (select 1 from public.game_participants p where p.game_id = i.game_id and p.user_id = i.user_id)) then 'waiting'
+    when (select count(*) from private.game_invites i
+           where i.host_id = p_host_id and i.user_id = p_user_id and i.source <> 'squad'
+             and i.created_at > now() - interval '7 days') >= 2 then 'often'
     when (select count(*) from private.game_invites i
            where i.user_id = p_user_id and i.source <> 'squad' and i.created_at > now() - interval '1 day') >= private.invite_player_day_max() then 'busy'
     else null end
@@ -187,7 +215,8 @@ $$;
 revoke all on function private.invite_blocked(uuid, uuid, uuid) from public, anon, authenticated;
 
 -- The host's list of players who said they are ready, for one game of theirs. Answers
--- {r: ok, open, why, spots, waiting, left, players: [{ref, name, photo, areas, from, to, bands, fits, near}]}:
+-- {r: ok, open, why, spots, waiting, left, players: [{ref, name, areas, from, to, bands, fits, near}]}
+-- (no photo: its address is on the player's public row, and would name the account):
 -- open false with why closed (started or off), full, sport (not a sport players can be ready for) or
 -- city (the game has no city TapTurf knows), and no players then. left: invitations the host may still
 -- send today. At most 30 players: those whose days and time of day take in the game first, then those
@@ -240,11 +269,11 @@ begin
     'waiting', private.invite_waiting(v_game.id),
     'left', greatest(private.invite_host_day_max() - private.invite_host_sent(p_user_id), 0),
     'players', coalesce((
-      select jsonb_agg(jsonb_build_object('ref', x.rid, 'name', private.invite_short_name(x.name), 'photo', x.photo,
+      select jsonb_agg(jsonb_build_object('ref', x.rid, 'name', private.invite_short_name(x.name),
                                           'areas', to_jsonb(x.areas), 'from', x.from_day, 'to', x.to_day, 'bands', to_jsonb(x.bands),
                                           'fits', x.fits, 'near', x.near)
                        order by x.fits desc, x.near desc, x.set_at desc, x.rid)
-        from (select r.rid, u.name::text as name, u.profile_image_url as photo, r.areas, r.from_day, r.to_day, r.bands, r.set_at,
+        from (select r.rid, u.name::text as name, r.areas, r.from_day, r.to_day, r.bands, r.set_at,
                      (v_game.date between r.from_day and r.to_day
                       and (cardinality(r.bands) = 0 or v_band = any (r.bands))) as fits,
                      (v_area is not null and v_area = any (r.areas)) as near
@@ -259,7 +288,7 @@ $$;
 
 revoke all on function public.ready_players_for(text, uuid, uuid) from public, anon, authenticated;
 grant execute on function public.ready_players_for(text, uuid, uuid) to anon;
-comment on function public.ready_players_for(text, uuid, uuid) is 'Server key only: for the host of an open game with a spot free, the players ready to play in its city and sport (a first name and last initial, a photo, localities, days, parts of the day, and a handle to invite by). Never a number, an account id or a username. 30 at most.';
+comment on function public.ready_players_for(text, uuid, uuid) is 'Server key only: for the host of an open game with a spot free, the players ready to play in its city and sport (a first name and last initial, localities, days, parts of the day, and a handle to invite by). Never a photo, a number, an account id or a username. 30 at most.';
 
 -- The host's list of people who played in their earlier games (the last 180 days), for one game of
 -- theirs. Answers {r: ok, open, why, spots, waiting, left, players: [{ref, name, photo, games, last, series}]}:
@@ -332,7 +361,7 @@ comment on function public.game_past_players_for(text, uuid, uuid) is 'Server ke
 -- past: the handle from game_past_players_for. Answers {r: ok, waiting, left} or r: unavailable, bad,
 -- gone (the game), not_host, closed, full, away (that player is no longer on the list: not ready any
 -- more, or not someone the host played with), no with why (own, gone, joined, asked, tagged, invited,
--- cool, busy), many (10 waiting on this game), limit (20 sent in 24 hours).
+-- declined, cool, waiting, often, busy), many (10 waiting on this game), limit (20 sent in 24 hours).
 create or replace function public.game_invite_send(p_key text, p_user_id uuid, p_game_id uuid, p_kind text, p_ref uuid)
 returns jsonb
 language plpgsql
@@ -393,10 +422,7 @@ begin
   if v_why is not null then
     return jsonb_build_object('r', 'no', 'why', v_why);
   end if;
-  -- The host's own waiting invitations: a repeat's regulars, asked by the squad job, are not theirs to count.
-  if (select count(*) from private.game_invites i
-       where i.game_id = v_game.id and i.status = 'pending' and i.source <> 'squad'
-         and not exists (select 1 from public.game_participants p where p.game_id = i.game_id and p.user_id = i.user_id)) >= private.invite_wait_max() then
+  if private.invite_waiting(v_game.id) >= private.invite_wait_max() then
     return jsonb_build_object('r', 'many');
   end if;
   if private.invite_host_sent(p_user_id) >= private.invite_host_day_max() then
@@ -404,8 +430,13 @@ begin
   end if;
   insert into private.game_invites (game_id, user_id, host_id, source)
   values (v_game.id, v_target, p_user_id, p_kind)
+  on conflict (game_id, user_id) do nothing
   returning id into v_invite;
-  v_message := coalesce(nullif(split_part(btrim(coalesce(v_game.host_name, '')), ' ', 1), ''), 'A host')
+  if v_invite is null then
+    -- The squad job asked them about this game in the same moment.
+    return jsonb_build_object('r', 'no', 'why', 'invited');
+  end if;
+  v_message := private.invite_first_name(v_game.host_name, 'A host')
                || ' invited you to ' || coalesce(private.game_sport_text(v_game.sport), 'a game') || ', '
                || to_char(v_game.date, 'Dy FMDD Mon') || ', ' || private.game_clock_text(v_game.start_time)
                || ' at ' || private.email_venue_name(v_game) || '. '
@@ -419,7 +450,7 @@ $$;
 
 revoke all on function public.game_invite_send(text, uuid, uuid, text, uuid) from public, anon, authenticated;
 grant execute on function public.game_invite_send(text, uuid, uuid, text, uuid) to anon;
-comment on function public.game_invite_send(text, uuid, uuid, text, uuid) is 'Server key only: the host of an open game with a spot free invites one player from one of their two lists. One a player a game, 10 waiting a game, 20 a host and 3 a player in 24 hours, never within 14 days of that player saying no to that host. One in-app notification, no email.';
+comment on function public.game_invite_send(text, uuid, uuid, text, uuid) is 'Server key only: the host of an open game with a spot free invites one player from one of their two lists. One a player a game, 10 waiting a game, 20 a host and 3 a player in 24 hours, one waiting and 2 in 7 days from a host to a player, never within 14 days of that player saying no to that host. One in-app notification, no email.';
 
 -- The invited player's answer. Yes: they are a player of the game if a spot is still free (full
 -- otherwise, and the invitation keeps waiting). No: it ends. The host is told once, in the app.
@@ -455,7 +486,7 @@ begin
   if not private.invite_game_open(v_game) then
     return jsonb_build_object('r', 'closed');
   end if;
-  select nullif(split_part(btrim(coalesce(u.name::text, '')), ' ', 1), '') into v_name from public.users u where u.id = p_user_id;
+  select private.invite_first_name(u.name::text, 'A player') into v_name from public.users u where u.id = p_user_id;
   if not found then
     return jsonb_build_object('r', 'bad');
   end if;
@@ -487,7 +518,7 @@ grant execute on function public.game_invite_answer(text, uuid, uuid, boolean) t
 comment on function public.game_invite_answer(text, uuid, uuid, boolean) is 'Server key only: the invited player says I''m in (a player of the game at once, if a spot is still free) or can''t make it. The host is told once, in the app.';
 
 -- Who is invited to a game. The host: {r: ok, host: true, waiting, left, invites: [{name, photo, status,
--- source, at}]}, the newest first, 40 at most. Anyone else: {r: ok, host: false, mine}: their own
+-- source, at}]}, the newest first, 40 at most (a ready player's photo only once they are in: the lineup shows it then). Anyone else: {r: ok, host: false, mine}: their own
 -- invitation while it waits and the game can still be joined ({source, by: the host's first name}), else null.
 create or replace function public.game_invites_for(p_key text, p_user_id uuid, p_game_id uuid)
 returns jsonb
@@ -514,8 +545,9 @@ begin
       'waiting', private.invite_waiting(v_game.id),
       'left', greatest(private.invite_host_day_max() - private.invite_host_sent(p_user_id), 0),
       'invites', coalesce((
-        select jsonb_agg(jsonb_build_object('name', private.invite_short_name(x.name), 'photo', x.photo, 'status', x.status,
-                                            'source', x.source, 'at', x.created_at)
+        select jsonb_agg(jsonb_build_object('name', private.invite_short_name(x.name),
+                                            'photo', case when x.source <> 'ready' or x.status = 'yes' then x.photo end,
+                                            'status', x.status, 'source', x.source, 'at', x.created_at)
                          order by x.created_at desc, x.id)
           from (select i.id, i.created_at, i.source, u.name::text as name, u.profile_image_url as photo,
                        case when i.status = 'pending'
@@ -529,7 +561,7 @@ begin
   end if;
   return jsonb_build_object('r', 'ok', 'host', false, 'mine', (
     select jsonb_build_object('source', i.source,
-                              'by', coalesce(nullif(split_part(btrim(coalesce(v_game.host_name, '')), ' ', 1), ''), 'The host'))
+                              'by', private.invite_first_name(v_game.host_name, 'The host'))
       from private.game_invites i
      where i.game_id = v_game.id and i.user_id = p_user_id and i.status = 'pending'
        and private.invite_game_open(v_game)

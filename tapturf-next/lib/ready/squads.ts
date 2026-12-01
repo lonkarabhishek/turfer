@@ -7,7 +7,8 @@ import { isRef } from "./invites";
  * to 30 regulars, picked from the people of their earlier games. Three
  * days before each game of the repeat that has a spot free, the regulars
  * not in it are asked "are you in?" in the app, and reminded once the day
- * before. A regular can leave for good. Pure: shapes, strict parses, words.
+ * before. A regular can leave, and then that host cannot add them to any
+ * of their repeats again. Pure: shapes, strict parses, words.
  */
 
 export const SQUAD_MAX = 30;
@@ -18,7 +19,7 @@ export type SquadMember = { ref: string; name: string; photo: string | null };
 export type SquadCandidate = SquadMember & { games: number; series: boolean };
 /** What the host's card reads. on false: the database has no regulars yet. */
 export type SquadResponse = { on: boolean; host: true; active: boolean; max: number; squad: SquadMember[]; can: SquadCandidate[] } | { on: boolean; host: false; mine: boolean };
-export type SquadResult = { r: "ok" } | { r: "no"; why: "own" | "left" } | { r: "many" | "away" | "closed" | "gone" | "not_host" | "bad" | "off" | "unavailable" | "login" | "slow" };
+export type SquadResult = { r: "ok" } | { r: "no"; why: "own" | "left" | "cool" } | { r: "many" | "limit" | "away" | "closed" | "gone" | "not_host" | "bad" | "off" | "unavailable" | "login" | "slow" };
 
 const photoOf = (v: unknown): string | null => (typeof v === "string" && /^https:\/\//.test(v) && v.length <= 600 ? v : null);
 
@@ -64,7 +65,7 @@ export const SQUAD_COPY = {
   notYet: "Regulars aren't available yet.",
   // The regular's side.
   leave: "Leave the regulars",
-  left: "You've left the regulars. You won't be asked about these games again.",
+  left: "You've left the regulars. You won't be asked about this host's repeat games again.",
 } as const;
 
 /** What to tell a host whose change did not go. */
@@ -73,9 +74,11 @@ export function squadProblem(r: SquadResult): string {
     case "ok":
       return "";
     case "no":
-      return r.why === "left" ? "They left the regulars, so they can't be added again." : "That's you.";
+      return r.why === "left" ? "They left your regulars, so they can't be added again." : r.why === "cool" ? "They said they couldn't make one of your games lately. Try again in a couple of weeks." : "That's you.";
     case "many":
       return `A repeat can have ${SQUAD_MAX} regulars.`;
+    case "limit":
+      return "That's a lot of regulars added today. Add more tomorrow.";
     case "away":
       return "They're no longer on this list.";
     case "closed":

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isCitySlug } from "@/lib/city";
+import { isLiveCity } from "@/lib/queries/cities";
 import { READY_AREAS_FRESH_S, readyAreasOf } from "@/lib/ready/shared.server";
 
 /**
@@ -18,7 +19,8 @@ const NONE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 
 export async function GET(_req: Request, ctx: { params: Promise<{ city: string }> }) {
   const { city } = await ctx.params;
-  if (!isCitySlug(city)) return NextResponse.json({ error: "bad" }, { status: 400, headers: NONE });
+  // Only a city with turfs is ever asked of the database (the hourly live list): any other word costs nothing.
+  if (!isCitySlug(city) || !(await isLiveCity(city))) return NextResponse.json({ error: "bad" }, { status: 400, headers: NONE });
   try {
     return new NextResponse(JSON.stringify({ areas: await readyAreasOf(city) }), { headers: HEADERS });
   } catch (e) {

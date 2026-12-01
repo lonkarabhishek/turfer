@@ -27,7 +27,7 @@ const sql = read(NAME);
 fileChecks(sql, ok);
 const EARLIER = fs.readdirSync(M).filter((f) => f.endsWith(".sql") && f < NAME).map(read);
 const made = [...sql.matchAll(/^create or replace function ([\w.]+)\(/gm)].map((m) => m[1]);
-eq(made, ["private.invite_wait_max", "private.invite_host_day_max", "private.invite_player_day_max", "private.invite_cool_days", "private.invite_past_days", "private.invite_short_name",
+eq(made, ["private.invite_wait_max", "private.invite_host_day_max", "private.invite_player_day_max", "private.invite_cool_days", "private.invite_past_days", "private.invite_short_name", "private.invite_first_name",
   "private.invite_game_city", "private.invite_game_open", "private.invite_waiting", "private.invite_host_sent", "private.invite_blocked",
   "public.ready_players_for", "public.game_past_players_for", "public.game_invite_send", "public.game_invite_answer", "public.game_invites_for"], "the functions");
 ok(made.every((f) => EARLIER.every((t) => !t.includes(`create or replace function ${f}(`))), "all new: no function of an earlier file is replaced");
@@ -68,7 +68,7 @@ for (const f of made.filter((n) => n.startsWith("private."))) {
 }
 
 // The short name.
-for (const [name, want] of [["Asha Rao", "Asha R."], ["  ravi   kumar ", "ravi K."], ["Dev", "Dev"], ["Farah Ali Khan", "Farah K."], ["", "Player"], [null, "Player"], ["9876543210", "Player"], ["98765 Ravi", "Player"], ["Ravi 99", "Ravi"], ["Meera (GK)", "Meera"]]) {
+for (const [name, want] of [["Asha Rao", "Asha R."], ["  ravi   kumar ", "ravi K."], ["Dev", "Dev"], ["Farah Ali Khan", "Farah K."], ["", "Player"], [null, "Player"], ["9876543210", "Player"], ["98765 Ravi", "Player"], ["Ravi 99", "Ravi"], ["Meera (GK)", "Meera"], ["asha.rao", "Player"], ["ravi_k", "Player"], ["me@example.com", "Player"]]) {
   eq((await one(`select private.invite_short_name($1) n`, [name])).n, want, `short name of ${JSON.stringify(name)}`);
 }
 
@@ -98,14 +98,18 @@ const l1 = await list(HOST, g1);
 eq([l1.r, l1.open, l1.why, l1.spots, l1.waiting, l1.left], ["ok", true, null, 9, 0, 20], "open, 9 spots, nothing waiting, 20 invitations left today");
 eq(names(l1), ["Ravi K.", "Priya S.", "Farah K.", "Dev", "Meera I."], "pune football only, never the host: fits and near first, then fits (set last first), then the rest");
 eq(l1.players.map((p) => [p.fits, p.near]), [[true, true], [true, false], [true, false], [false, false], [false, false]], "fits: their days and time of day take in the game; near: they picked its locality");
-eq(Object.keys(l1.players[0]).sort(), ["areas", "bands", "fits", "from", "name", "near", "photo", "ref", "to"], "a row has these keys only");
+eq(Object.keys(l1.players[0]).sort(), ["areas", "bands", "fits", "from", "name", "near", "ref", "to"], "a row has these keys only: no photo, whose address would name the account");
+ok(!JSON.stringify(l1).includes("img.example"), "no photo address anywhere in the ready list");
+for (const [name, want] of [["Asha Rao", "Asha"], ["9876543210", "A player"], ["asha.rao", "A player"], ["", "A player"], [null, "A player"]]) {
+  eq((await one(`select private.invite_first_name($1, 'A player') n`, [name])).n, want, `first name of ${JSON.stringify(name)} for a sentence`);
+}
 eq(l1.players[0].ref, await rid(RAVI), "the handle is the ready row's own, not the account's id");
 const flat = JSON.stringify(l1);
 for (const [id, name, u] of [[RAVI, "Kumar", "ravi_k"], [PRIYA, "Sharma", "priya23"], [FARAH, "Ali", null]]) {
   ok(!flat.includes(id) && !flat.includes(name) && !(u && flat.includes(u)), `no account id, surname or username of ${name}`);
 }
 ok(!/standin@example\.com|\+91|[6-9][0-9]{9}/.test(flat), "no email and no number");
-eq(l1.players[0], { ref: await rid(RAVI), name: "Ravi K.", photo: `https://img.example/${RAVI.slice(-2)}.jpg`, areas: ["Baner"], from: ist(0), to: ist(6), bands: ["evening"], fits: true, near: true }, "what a host reads of one player");
+eq(l1.players[0], { ref: await rid(RAVI), name: "Ravi K.", areas: ["Baner"], from: ist(0), to: ist(6), bands: ["evening"], fits: true, near: true }, "what a host reads of one player");
 
 // Games that take no invitations.
 const swim = await create(HOST, { sport: "Swimming" });
@@ -138,6 +142,10 @@ ok(!l2.includes("Neha J.") && !l2.includes("Gopi N.") && !l2.includes("Zoya K.")
 eq([(await send(HOST, g2, "ready", await rid(NEHA))), (await send(HOST, g2, "ready", await rid(GOPI))), (await send(HOST, g2, "ready", await rid(ZOYA))), (await send(HOST, g2, "ready", await rid(HOST)))],
   [{ r: "no", why: "joined" }, { r: "no", why: "asked" }, { r: "no", why: "tagged" }, { r: "no", why: "own" }], "and each is refused by name when invited anyway");
 eq(await q(`select 1 from private.game_invites`), [], "no invitation was made by a refusal");
+// Tagged, and took themselves off the game's list: not invited to that game either.
+eq((await rpc("game_tag_answer", [KEY, ZOYA, g2, false])).r, "ok", "(Zoya takes herself off)");
+eq(await send(HOST, g2, "ready", await rid(ZOYA)), { r: "no", why: "declined" }, "someone who took themselves off a game's list is not invited to it");
+ok(!names(await list(HOST, g2)).includes("Zoya K."), "nor listed for it");
 
 // Sending.
 const before = await row(g1);
@@ -167,6 +175,7 @@ await ready(PRIYA);
 const i1 = await invites(HOST, g1);
 eq([i1.host, i1.waiting, i1.left, i1.invites.map((i) => [i.name, i.status, i.source])], [true, 1, 19, [["Ravi K.", "pending", "ready"]]], "the host reads who is invited");
 eq(Object.keys(i1.invites[0]).sort(), ["at", "name", "photo", "source", "status"], "with these keys only");
+eq(i1.invites[0].photo, null, "a ready player still to answer has no photo here either");
 eq(await invites(RAVI, g1), { r: "ok", host: false, mine: { source: "ready", by: "Asha" } }, "Ravi reads his own invitation");
 eq(await invites(PRIYA, g1), { r: "ok", host: false, mine: null }, "Priya has none, and learns nothing of Ravi's");
 
@@ -179,7 +188,7 @@ eq((await row(g1)).current_players, (await one(`select private.game_in($1) n`, [
 eq((await notices(HOST, "game_invite_yes")).map((n) => [n.title, n.message, n.metadata.gameId]), [["Invite accepted", `Ravi is in for your Football game on ${await dayText(2)}.`, g1]], "the host is told once");
 eq((await answer(RAVI, g1, true)).r, "gone", "an answer is given once");
 eq((await invites(RAVI, g1)).mine, null, "and the invitation no longer waits");
-eq((await invites(HOST, g1)).invites.map((i) => i.status), ["yes"], "the host sees the answer");
+eq((await invites(HOST, g1)).invites.map((i) => [i.status, i.photo]), [["yes", `https://img.example/${RAVI.slice(-2)}.jpg`]], "the host sees the answer, and the photo the lineup now shows");
 
 await send(HOST, g1, "ready", await rid(FARAH));
 const a2 = await answer(FARAH, g1, false);
@@ -253,6 +262,34 @@ eq(await send(hosts[3], gs[3], "ready", target), { r: "no", why: "busy" }, "the 
 ok(!(await list(hosts[3], gs[3])).players.some((p) => p.ref === target), "and that player is off every host's list meanwhile");
 await q(`update private.game_invites set created_at = created_at - interval '25 hours' where user_id = $1`, [EXTRA[25]]);
 eq((await send(hosts[3], gs[3], "ready", target)).r, "ok", "a day on they can be invited again");
+
+// From one host to one player: one waiting at a time, and two in 7 days.
+{
+  const one1 = await create(GOPI, { max_players: 12 });
+  const two2 = await create(GOPI, { max_players: 12 });
+  const three3 = await create(GOPI, { max_players: 12 });
+  const who = EXTRA[27], ref = refs[27];
+  eq((await send(GOPI, one1, "ready", ref)).r, "ok", "a host invites a player");
+  eq(await send(GOPI, two2, "ready", ref), { r: "no", why: "waiting" }, "and not to a second game while the first invitation waits");
+  ok(!(await list(GOPI, two2)).players.some((p) => p.ref === ref), "nor sees them on the second game's list");
+  eq((await answer(who, one1, true)).r, "ok", "(they say yes)");
+  eq((await send(GOPI, two2, "ready", ref)).r, "ok", "then a second invitation in the week is fine");
+  eq((await answer(who, two2, true)).r, "ok", "(yes again)");
+  eq(await send(GOPI, three3, "ready", ref), { r: "no", why: "often" }, "a third from the same host in 7 days is refused");
+  await q(`update private.game_invites set created_at = created_at - interval '8 days' where host_id = $1 and user_id = $2`, [GOPI, who]);
+  eq((await send(GOPI, three3, "ready", ref)).r, "ok", "8 days on they can be invited again");
+}
+
+// A name that is a number, or the front of an email address, is never said to the host.
+{
+  await q(`update public.users set name = '9876543210' where id = $1`, [EXTRA[28]]);
+  const gname = await create(HOST2, { max_players: 12 });
+  const l = await list(HOST2, gname);
+  eq(l.players.find((p) => p.ref === refs[28]).name, "Player", "the list says Player");
+  await send(HOST2, gname, "ready", refs[28]);
+  await answer(EXTRA[28], gname, false);
+  eq((await notices(HOST2, "game_invite_no")).at(-1).message, `A player can't make your Football game on ${await dayText(2)}.`, "and so does the alert");
+}
 
 // An account that is gone.
 await q(`insert into private.game_invites (game_id, user_id, host_id, source) values ($1, $2, $3, 'ready')`, [g1, U(998), HOST]);

@@ -68,13 +68,13 @@ export function GameInvited({
     onAnswered(r.text, r.joined);
   };
 
-  // A regular who no longer wants to be asked: off the repeat's regulars for good, and this invitation ends.
+  // A regular who no longer wants to be asked: off this host's regulars for good, and this invitation ends with it.
   const leave = async () => {
     if (busy || !seriesId) return;
     setBusy(true);
     const r = await squadChange(() => token.current(), seriesId, { leave: true });
     if (r.r === "ok" || r.r === "gone") {
-      await answerInvite(() => token.current(), gameId, false);
+      // Leaving ends the invitations still waiting (private.squad_end_invites): nothing more to answer.
       setMine(null);
       onAnswered(SQUAD_COPY.left, false);
     } else onAnswered(SQUAD_COPY.failed, false);

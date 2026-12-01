@@ -9,9 +9,12 @@ import { areaWords, bandWords, dayLabel, dayWords, isReadyBand, type ReadyBand }
  *
  * Only the host of a game that is open, not started and has a spot free
  * reads the two lists: players who said they are ready in the game's city
- * and sport, and people who played in the host's earlier games. A list says
- * a first name and last initial, a photo, and for a ready player their
- * localities and timings: never a number, an account id or a username. An
+ * and sport, and people who played in the host's earlier games. A ready
+ * player is a first name and last initial with their localities and
+ * timings, and no photo (a photo's address is on the player's public row,
+ * so it would name the account); someone from the host's own earlier
+ * lineups, which are public, has their photo too. Never a number or a
+ * username. An
  * invitation holds no spot and is one in-app notification; "I'm in" makes
  * the player a player at once while a spot is free.
  *
@@ -20,10 +23,11 @@ import { areaWords, bandWords, dayLabel, dayWords, isReadyBand, type ReadyBand }
  */
 
 /** The same numbers as the migration (private.invite_*). */
-export const INVITE_LIMITS = { waiting: 10, hostDay: 20, playerDay: 3, coolDays: 14, pastDays: 180, list: 30, invited: 40 } as const;
+export const INVITE_LIMITS = { waiting: 10, hostDay: 20, playerDay: 3, hostPlayerWeek: 2, coolDays: 14, pastDays: 180, list: 30, invited: 40 } as const;
 
 export type InviteSource = "ready" | "past" | "squad";
-export type ReadyPlayer = { ref: string; name: string; photo: string | null; areas: string[]; from: string; to: string; bands: ReadyBand[]; fits: boolean; near: boolean };
+/** No photo: its address would name the account. */
+export type ReadyPlayer = { ref: string; name: string; areas: string[]; from: string; to: string; bands: ReadyBand[]; fits: boolean; near: boolean };
 export type PastPlayer = { ref: string; name: string; photo: string | null; games: number; last: string; series: boolean };
 export type Invited = { name: string; photo: string | null; status: "pending" | "yes" | "no"; source: InviteSource; at: string };
 export type FillWhy = "closed" | "full" | "sport" | "city" | null;
@@ -44,7 +48,7 @@ export type FillResponse = {
 export type MyInvite = { source: InviteSource; by: string };
 export type MineResponse = { on: boolean; host: false; mine: MyInvite | null };
 
-export type NoWhy = "own" | "gone" | "joined" | "asked" | "tagged" | "invited" | "cool" | "busy";
+export type NoWhy = "own" | "gone" | "joined" | "asked" | "tagged" | "declined" | "invited" | "cool" | "waiting" | "often" | "busy";
 export type SendResult =
   | { r: "ok"; waiting: number; left: number }
   | { r: "no"; why: NoWhy }
@@ -58,7 +62,7 @@ const text = (v: unknown, max: number): string | null => (typeof v === "string" 
 const photoOf = (v: unknown): string | null => (typeof v === "string" && /^https:\/\//.test(v) && v.length <= 600 ? v : null);
 const count = (v: unknown): number => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0);
 const SOURCES: readonly string[] = ["ready", "past", "squad"];
-const WHYS: readonly string[] = ["own", "gone", "joined", "asked", "tagged", "invited", "cool", "busy"];
+const WHYS: readonly string[] = ["own", "gone", "joined", "asked", "tagged", "declined", "invited", "cool", "waiting", "often", "busy"];
 export const isNoWhy = (v: unknown): v is NoWhy => typeof v === "string" && WHYS.includes(v);
 
 /** The ready list as the routes send it: these keys only, 30 at most. */
@@ -73,7 +77,6 @@ export function parseReadyPlayers(raw: unknown): ReadyPlayer[] {
     out.push({
       ref: o.ref,
       name,
-      photo: photoOf(o.photo),
       areas: Array.isArray(o.areas) ? o.areas.filter((a): a is string => typeof a === "string" && a.length <= 40).slice(0, 3) : [],
       from: o.from,
       to: o.to,
@@ -145,7 +148,7 @@ export const INVITE_COPY = {
   loading: "Finding players…",
   readyTitle: "Ready to play",
   readyNone: "Nobody has said they're ready for this sport here right now.",
-  readyHint: "Players who said they're free. You see a first name and photo, never a number.",
+  readyHint: "Players who said they're free. You see a first name, never a photo or a number.",
   fits: "Free at this time",
   near: "Picked this locality",
   pastTitle: "Played with you before",
@@ -191,8 +194,11 @@ export function sendProblem(r: SendResult): string {
           joined: "They're already in this game.",
           asked: "They've already asked to join: accept their request above.",
           tagged: "You've already added them as confirmed.",
+          declined: "They took themselves off this game's list.",
           invited: "They've already been invited to this game.",
           cool: `They said they couldn't make one of your games. You can invite them again ${INVITE_LIMITS.coolDays} days after that.`,
+          waiting: "They haven't answered your invite to another game yet.",
+          often: `You've invited them ${INVITE_LIMITS.hostPlayerWeek} times this week. Try them next week.`,
           busy: "They've had a few invites today. Try them tomorrow.",
         } satisfies Record<NoWhy, string>
       )[r.why];

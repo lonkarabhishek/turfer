@@ -22,15 +22,15 @@ const GAME = "bbbbbbbb-bbbb-4bbb-8bbb-000000000001";
 const TODAY = "2026-12-01";
 
 test("invites: the limits are the migration's", () => {
-  assert.deepEqual(INVITE_LIMITS, { waiting: 10, hostDay: 20, playerDay: 3, coolDays: 14, pastDays: 180, list: 30, invited: 40 });
+  assert.deepEqual(INVITE_LIMITS, { waiting: 10, hostDay: 20, playerDay: 3, hostPlayerWeek: 2, coolDays: 14, pastDays: 180, list: 30, invited: 40 });
 });
 
 test("invites: a ready player is read strictly, and never more than the list says", () => {
   const row = { ref: REF, name: "Ravi K.", photo: "https://img.example/1.jpg", areas: ["Baner"], from: TODAY, to: "2026-12-07", bands: ["evening", "dawn"], fits: true, near: 1, user_id: "x", phone: "9876543210" };
-  assert.deepEqual(parseReadyPlayers([row]), [{ ref: REF, name: "Ravi K.", photo: "https://img.example/1.jpg", areas: ["Baner"], from: TODAY, to: "2026-12-07", bands: ["evening"], fits: true, near: false }],
-    "these keys only: anything else in a row is not kept");
+  assert.deepEqual(parseReadyPlayers([row]), [{ ref: REF, name: "Ravi K.", areas: ["Baner"], from: TODAY, to: "2026-12-07", bands: ["evening"], fits: true, near: false }],
+    "these keys only: anything else in a row is not kept, a photo least of all (its address would name the account)");
   assert.deepEqual(parseReadyPlayers([{ ...row, ref: "nope" }, { ...row, name: "" }, { ...row, from: "soon" }, null, 7]), [], "a row that is not one is left out");
-  assert.equal(parseReadyPlayers([{ ...row, photo: "javascript:alert(1)" }])[0].photo, null, "a photo that is not an https address is no photo");
+  assert.equal(parsePastPlayers([{ ref: REF, name: "Priya S.", photo: "javascript:alert(1)", games: 1, last: "2026-11-22" }])[0].photo, null, "a photo that is not an https address is no photo");
   assert.equal(parseReadyPlayers(Array.from({ length: 50 }, () => row)).length, 30, "30 at most");
   assert.deepEqual(parseReadyPlayers("x"), []);
 });
@@ -58,7 +58,7 @@ test("invites: the lines under a name", () => {
 });
 
 test("invites: every refusal has plain words for the host", () => {
-  const whys: NoWhy[] = ["own", "gone", "joined", "asked", "tagged", "invited", "cool", "busy"];
+  const whys: NoWhy[] = ["own", "gone", "joined", "asked", "tagged", "declined", "invited", "cool", "waiting", "often", "busy"];
   const results: SendResult[] = [...whys.map((why) => ({ r: "no" as const, why })), ...(["closed", "full", "away", "many", "limit", "off", "unavailable", "login", "bad", "not_host", "gone", "slow"] as const).map((r) => ({ r }))];
   for (const r of results) {
     const words = sendProblem(r);
@@ -81,7 +81,7 @@ test("invites: what a player is told after answering", () => {
   for (const w of [INVITE_COPY.cardLine("Asha"), INVITE_COPY.lead, INVITE_COPY.readyHint, INVITE_COPY.full, ...Object.values(INVITE_COPY.why)]) {
     assert.ok(!/\bbook/i.test(w) && !/hurry|last chance/i.test(w), `no "book", no hurry: ${w}`);
   }
-  assert.ok(/never a number/i.test(INVITE_COPY.readyHint), "the host's list says a number is never shown");
+  assert.ok(/never a photo or a number/i.test(INVITE_COPY.readyHint), "the host's list says a photo and a number are never shown");
 });
 
 test("invites: where their alerts open", () => {
@@ -98,7 +98,7 @@ test("squads: the lists are read strictly, and every refusal has words", async (
   assert.deepEqual(parseCandidates([{ ref: REF, name: "Priya S.", photo: "https://img.example/1.jpg", games: 2, series: true }, { ref: REF, name: "Dev" }]),
     [{ ref: REF, name: "Priya S.", photo: "https://img.example/1.jpg", games: 2, series: true }, { ref: REF, name: "Dev", photo: null, games: 1, series: false }]);
   assert.deepEqual(parseSquad("x"), []);
-  for (const r of [{ r: "no", why: "left" }, { r: "no", why: "own" }, { r: "many" }, { r: "away" }, { r: "closed" }, { r: "off" }, { r: "login" }, { r: "unavailable" }, { r: "slow" }] as const) {
+  for (const r of [{ r: "no", why: "left" }, { r: "no", why: "own" }, { r: "no", why: "cool" }, { r: "many" }, { r: "limit" }, { r: "away" }, { r: "closed" }, { r: "off" }, { r: "login" }, { r: "unavailable" }, { r: "slow" }] as const) {
     const words = squadProblem(r);
     assert.ok(words.length > 8 && !/\bbook/i.test(words), `${JSON.stringify(r)}: ${words}`);
   }

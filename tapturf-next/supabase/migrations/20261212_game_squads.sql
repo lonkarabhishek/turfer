@@ -9,19 +9,25 @@ set local lock_timeout = '5s';
 --
 -- A repeat's host keeps a list of regulars (30 at most), picked from the
 -- people who played in their earlier games. A regular is told once when
--- added and can leave at any time; someone who left cannot be added again
--- by the host. Nothing about a squad is on any public page.
+-- added and can leave at any time; someone who left the regulars of any of
+-- a host's repeats cannot be added to any of that host's repeats again, and
+-- neither can someone who said no to that host's own invitation in the
+-- last 14 days. A host adds 40 regulars in 24 hours at the most. Nothing
+-- about a squad is on any public page.
 --
 -- One job, every hour, working only between 8 in the morning and 10 at
 -- night in India (so nothing reaches a phone at night), does three things,
 -- each an in-app notification and never an email or SMS:
---   1. Asks the regulars. For each game of a repeat that is open, starts in
---      the next 72 hours and has a spot free, every regular not already in
---      it, waiting on it or invited to it gets one invitation
+--   1. Asks the regulars. For the next game of a repeat (only the soonest
+--      one, so a daily repeat asks about one game at a time), when it is
+--      open, starts in the next 72 hours and has a spot free, every regular
+--      not already in it, waiting on it or invited to it gets one invitation
 --      (private.game_invites, source squad), answered like any invitation:
 --      "I'm in" or "Can't make it". It holds no spot.
---   2. Reminds once. A regular who has not answered 12 hours on, with the
---      game inside 24 hours and a spot still free, is asked once more.
+--   2. Reminds once. A regular (still one) who has not answered 12 hours
+--      on, with the game inside 24 hours and a spot still free, is asked
+--      once more. Leaving the regulars, or being taken off, ends the
+--      invitations still waiting.
 --   3. Points the host at ready players. A game (a repeat's or not) that is
 --      open, starts in 2 to 24 hours and has a spot free, while at least
 --      one player the host could invite is ready in its city and sport:
@@ -56,6 +62,8 @@ begin
      or to_regprocedure('private.invite_blocked(uuid, uuid, uuid)') is null
      or to_regprocedure('private.invite_game_open(public.games)') is null
      or to_regprocedure('private.invite_short_name(text)') is null
+     or to_regprocedure('private.invite_first_name(text, text)') is null
+     or to_regprocedure('private.invite_cool_days()') is null
      or to_regprocedure('private.ready_on(private.ready_players)') is null then
     raise exception 'game_squads: run this after 20261211_game_invites.sql and the repeats file';
   end if;
@@ -91,6 +99,27 @@ create or replace function private.squad_max()
 returns integer language sql immutable set search_path = '' as $$ select 30 $$;
 revoke all on function private.squad_max() from public, anon, authenticated;
 
+-- Regulars one host may add in 24 hours, over all their repeats.
+create or replace function private.squad_add_day_max()
+returns integer language sql immutable set search_path = '' as $$ select 40 $$;
+revoke all on function private.squad_add_day_max() from public, anon, authenticated;
+
+-- The invitations the squad job sent someone for a repeat's games that still wait are ended (nobody is told):
+-- when they leave the regulars, or the host takes them off.
+create or replace function private.squad_end_invites(p_series_id uuid, p_user_id uuid)
+returns integer language plpgsql security definer set search_path = '' as $$
+declare
+  v_n integer;
+begin
+  update private.game_invites i set status = 'no', answered_at = now()
+   where i.user_id = p_user_id and i.source = 'squad' and i.status = 'pending'
+     and i.game_id in (select g.id from public.games g where g.series_id = p_series_id);
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
+$$;
+revoke all on function private.squad_end_invites(uuid, uuid) from public, anon, authenticated;
+
 -- "today", "tomorrow" or "on Sat 5 Dec", by India's calendar.
 create or replace function private.squad_day_words(p_day date)
 returns text language sql stable set search_path = '' as $$
@@ -122,7 +151,9 @@ revoke all on function private.squad_past_player(uuid, uuid) from public, anon, 
 
 -- A repeat's regulars. The host: {r: ok, host: true, active, max, squad: [{ref, name, photo}], can: [{ref, name,
 -- photo, games, series}]}: can is who could be added (people from the host's earlier games in the last 180 days
--- who are not regulars and did not leave), those who played this repeat first. Anyone else: {r: ok, host: false,
+-- who are not regulars, did not leave the regulars of any of this host's repeats and did not say no to this host's
+-- own invitation in the last 14 days), those who played this repeat first. These people were in the host's own
+-- public lineups, so a row has their photo, and its handle is the id of their row in that lineup. Anyone else: {r: ok, host: false,
 -- mine: true when they are a regular}. r: unavailable, bad, gone.
 create or replace function public.game_squad_for(p_key text, p_user_id uuid, p_series_id uuid)
 returns jsonb
@@ -170,7 +201,11 @@ begin
                  and private.game_start_at(g.date, g.start_time) <= now()
                  and g.date >= (now() at time zone 'Asia/Kolkata')::date - private.invite_past_days()
                  and not exists (select 1 from private.game_squads q
-                                  where q.series_id = p_series_id and q.user_id = p.user_id and q.status in ('on', 'left'))
+                                  where q.user_id = p.user_id
+                                    and ((q.series_id = p_series_id and q.status = 'on') or (q.host_id = p_user_id and q.status = 'left')))
+                 and not exists (select 1 from private.game_invites i
+                                  where i.host_id = p_user_id and i.user_id = p.user_id and i.status = 'no' and i.source <> 'squad'
+                                    and i.answered_at > now() - make_interval(days => private.invite_cool_days()))
                group by p.user_id
                order by series desc, games desc, last_day desc
                limit 30) x), '[]'::jsonb));
@@ -183,8 +218,9 @@ comment on function public.game_squad_for(text, uuid, uuid) is 'Server key only:
 
 -- The host adds a regular by a handle from game_squad_for's can list. Told once, the first time. Answers
 -- {r: ok} or r: unavailable, bad, gone (the repeat), not_host, closed (the repeat has stopped), away (not
--- someone from the host's earlier games), no with why own or left (they left the regulars, so the host
--- cannot add them again), many (30 regulars).
+-- someone from the host's earlier games), no with why own, left (they left the regulars of one of this
+-- host's repeats, so this host cannot add them again) or cool (they said no to this host's own invitation in
+-- the last 14 days), many (30 regulars), limit (40 added by this host in 24 hours).
 create or replace function public.game_squad_add(p_key text, p_user_id uuid, p_series_id uuid, p_ref uuid)
 returns jsonb
 language plpgsql
@@ -221,14 +257,19 @@ begin
   if v_target = p_user_id then
     return jsonb_build_object('r', 'no', 'why', 'own');
   end if;
+  -- Leaving is for good, and for every repeat of this host.
+  if exists (select 1 from private.game_squads q where q.host_id = p_user_id and q.user_id = v_target and q.status = 'left') then
+    return jsonb_build_object('r', 'no', 'why', 'left');
+  end if;
   select * into v_row from private.game_squads q where q.series_id = p_series_id and q.user_id = v_target for update;
-  if found then
-    if v_row.status = 'left' then
-      return jsonb_build_object('r', 'no', 'why', 'left');
-    end if;
-    if v_row.status = 'on' then
-      return jsonb_build_object('r', 'ok');
-    end if;
+  if found and v_row.status = 'on' then
+    return jsonb_build_object('r', 'ok');
+  end if;
+  -- Someone who just said no to this host is not made a regular to be asked again.
+  if exists (select 1 from private.game_invites i
+              where i.host_id = p_user_id and i.user_id = v_target and i.status = 'no' and i.source <> 'squad'
+                and i.answered_at > now() - make_interval(days => private.invite_cool_days())) then
+    return jsonb_build_object('r', 'no', 'why', 'cool');
   end if;
   if (select count(*) from private.game_squads q where q.series_id = p_series_id and q.status = 'on') >= private.squad_max() then
     return jsonb_build_object('r', 'many');
@@ -238,6 +279,9 @@ begin
     update private.game_squads q set status = 'on', changed_at = now() where q.series_id = p_series_id and q.user_id = v_target;
     return jsonb_build_object('r', 'ok');
   end if;
+  if (select count(*) from private.game_squads q where q.host_id = p_user_id and q.added_at > now() - interval '1 day') >= private.squad_add_day_max() then
+    return jsonb_build_object('r', 'limit');
+  end if;
   insert into private.game_squads (series_id, user_id, host_id) values (p_series_id, v_target, p_user_id);
   select g.id into v_next from public.games g
    where g.series_id = p_series_id and coalesce(g.status, 'open') in ('open', 'full')
@@ -246,7 +290,7 @@ begin
   v_place := left(coalesce(nullif(btrim((select t.name::text from public.turfs t where t.id = v_series.turf_id)), ''),
                            nullif(btrim(v_series.venue_name), ''), 'the venue'), 60);
   perform private.game_notify(v_target, 'game_squad_added', 'You''re a regular',
-    coalesce(nullif(split_part(btrim(coalesce((select u.name::text from public.users u where u.id = p_user_id), '')), ' ', 1), ''), 'A host')
+    private.invite_first_name((select u.name::text from public.users u where u.id = p_user_id), 'A host')
       || ' added you to the regulars of their repeat ' || coalesce(private.game_sport_text(v_series.sport), 'game')
       || ' at ' || v_place || '. You''ll be asked before each game, and you can leave the regulars any time.',
     jsonb_strip_nulls(jsonb_build_object('seriesId', p_series_id, 'gameId', v_next)));
@@ -256,7 +300,7 @@ $$;
 
 revoke all on function public.game_squad_add(text, uuid, uuid, uuid) from public, anon, authenticated;
 grant execute on function public.game_squad_add(text, uuid, uuid, uuid) to anon;
-comment on function public.game_squad_add(text, uuid, uuid, uuid) is 'Server key only: a repeat''s host adds a regular from the people of their earlier games. 30 at most; told once; never someone who left.';
+comment on function public.game_squad_add(text, uuid, uuid, uuid) is 'Server key only: a repeat''s host adds a regular from the people of their earlier games. 30 a repeat and 40 a host in 24 hours; told once; never someone who left the regulars of any of this host''s repeats, or said no to this host in the last 14 days.';
 
 -- The host takes a regular off, by the handle of game_squad_for's squad list. Nobody is told. ok or gone.
 create or replace function public.game_squad_remove(p_key text, p_user_id uuid, p_series_id uuid, p_ref uuid)
@@ -265,6 +309,8 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_user uuid;
 begin
   if private.account_key_ok(p_key) is not true then
     return jsonb_build_object('r', 'unavailable');
@@ -276,10 +322,12 @@ begin
     return jsonb_build_object('r', 'not_host');
   end if;
   update private.game_squads q set status = 'removed', changed_at = now()
-   where q.series_id = p_series_id and q.ref = p_ref and q.status = 'on';
+   where q.series_id = p_series_id and q.ref = p_ref and q.status = 'on'
+  returning q.user_id into v_user;
   if not found then
     return jsonb_build_object('r', 'gone');
   end if;
+  perform private.squad_end_invites(p_series_id, v_user);
   return jsonb_build_object('r', 'ok');
 end;
 $$;
@@ -311,9 +359,10 @@ begin
   if not found then
     return jsonb_build_object('r', 'gone');
   end if;
+  perform private.squad_end_invites(p_series_id, p_user_id);
   select private.game_sport_text(s.sport) into v_sport from private.game_series s where s.id = p_series_id;
   perform private.game_notify(v_host, 'game_squad_left', 'A regular left',
-    coalesce(nullif(split_part(btrim(coalesce((select u.name::text from public.users u where u.id = p_user_id), '')), ' ', 1), ''), 'A player')
+    private.invite_first_name((select u.name::text from public.users u where u.id = p_user_id), 'A player')
       || ' left the regulars of your repeat ' || coalesce(v_sport, 'game') || '.',
     jsonb_build_object('seriesId', p_series_id));
   return jsonb_build_object('r', 'ok');
@@ -322,10 +371,10 @@ $$;
 
 revoke all on function public.game_squad_leave(text, uuid, uuid) from public, anon, authenticated;
 grant execute on function public.game_squad_leave(text, uuid, uuid) to anon;
-comment on function public.game_squad_leave(text, uuid, uuid) is 'Server key only: a regular leaves a repeat''s regulars; the host is told once and cannot add them again.';
+comment on function public.game_squad_leave(text, uuid, uuid) is 'Server key only: a regular leaves a repeat''s regulars; the invitations still waiting end, the host is told once, and that host cannot add them to any repeat again.';
 
 -- The hourly job. p_now only decides whether it is day in India (8 am to 10 pm): at night it does nothing.
--- Answers {invited, reminded, nudged}. Any error in one part is a warning and the rest goes on.
+-- Answers {invited, reminded, nudged}. An error on one game or one person is a warning and the rest goes on.
 create or replace function private.game_squads_run(p_now timestamptz default now())
 returns jsonb
 language plpgsql
@@ -355,16 +404,20 @@ begin
     return jsonb_build_object('invited', 0, 'reminded', 0, 'nudged', 0, 'quiet', true);
   end if;
 
-  -- 1. Ask the regulars about each repeat game inside 72 hours with a spot free.
-  begin
-    for g in
-      select * from public.games x
-       where x.series_id is not null and private.invite_game_open(x)
-         and private.game_start_at(x.date, x.start_time) <= now() + make_interval(hours => ask_hours)
-         and exists (select 1 from private.game_squads q where q.series_id = x.series_id and q.status = 'on')
-       order by x.date, x.start_time, x.id
-       limit 200
-    loop
+  -- 1. Ask the regulars about the next game of each repeat (the soonest one only), inside 72 hours, with a spot free.
+  --    One game or one regular that fails is a warning, and the rest goes on.
+  for g in
+    select * from public.games x
+     where x.series_id is not null and private.invite_game_open(x)
+       and private.game_start_at(x.date, x.start_time) <= now() + make_interval(hours => ask_hours)
+       and exists (select 1 from private.game_squads q where q.series_id = x.series_id and q.status = 'on')
+       and not exists (select 1 from public.games y
+                        where y.series_id = x.series_id and y.id <> x.id and private.invite_game_open(y)
+                          and (private.game_start_at(y.date, y.start_time), y.id) < (private.game_start_at(x.date, x.start_time), x.id))
+     order by x.date, x.start_time, x.id
+     limit 200
+  loop
+    begin
       v_spots := g.max_players - private.game_in(g.id);
       continue when v_spots <= 0;
       for m in
@@ -373,8 +426,10 @@ begin
          order by q.added_at, q.user_id
       loop
         v_why := private.invite_blocked(g.id, g.creator_id, m.user_id);
-        -- A regular is asked whatever the host's own limits say; never when in, waiting, tagged, invited or gone.
-        continue when v_why is not null and v_why not in ('cool', 'busy');
+        -- A regular is asked whatever the host's own limits say (cool, waiting, often, busy); never when in the
+        -- game, waiting on their own request, tagged, off the game's list by their own choice, invited or gone.
+        continue when v_why is not null and v_why not in ('cool', 'waiting', 'often', 'busy');
+        v_invite := null;
         insert into private.game_invites (game_id, user_id, host_id, source)
         values (g.id, m.user_id, g.creator_id, 'squad')
         on conflict (game_id, user_id) do nothing
@@ -387,26 +442,27 @@ begin
           jsonb_build_object('gameId', g.id, 'inviteId', v_invite, 'source', 'squad', 'seriesId', g.series_id));
         v_invited := v_invited + 1;
       end loop;
-    end loop;
-  exception when others then
-    raise warning 'game_squads_run: asking the regulars failed (%)', sqlstate;
-  end;
+    exception when others then
+      raise warning 'game_squads_run: asking the regulars of one game failed (%)', sqlstate;
+    end;
+  end loop;
 
-  -- 2. One reminder to a regular who has not answered, with the game inside 24 hours.
-  begin
-    for m in
-      select i.id, i.user_id, i.game_id
-        from private.game_invites i
-        join public.games x on x.id = i.game_id
-       where i.source = 'squad' and i.status = 'pending' and i.reminded_at is null
-         and i.created_at <= now() - make_interval(hours => remind_after_hours)
-         and private.invite_game_open(x)
-         and private.game_start_at(x.date, x.start_time) <= now() + make_interval(hours => remind_hours)
-         and exists (select 1 from public.users u where u.id = i.user_id)
-         and not exists (select 1 from public.game_participants p where p.game_id = i.game_id and p.user_id = i.user_id)
-       order by i.created_at, i.id
-       limit 500
-    loop
+  -- 2. One reminder to a regular (still one) who has not answered, with the game inside 24 hours.
+  for m in
+    select i.id, i.user_id, i.game_id
+      from private.game_invites i
+      join public.games x on x.id = i.game_id
+     where i.source = 'squad' and i.status = 'pending' and i.reminded_at is null
+       and i.created_at <= now() - make_interval(hours => remind_after_hours)
+       and private.invite_game_open(x)
+       and private.game_start_at(x.date, x.start_time) <= now() + make_interval(hours => remind_hours)
+       and exists (select 1 from public.users u where u.id = i.user_id)
+       and exists (select 1 from private.game_squads q where q.series_id = x.series_id and q.user_id = i.user_id and q.status = 'on')
+       and not exists (select 1 from public.game_participants p where p.game_id = i.game_id and p.user_id = i.user_id)
+     order by i.created_at, i.id
+     limit 500
+  loop
+    begin
       select * into g from public.games x where x.id = m.game_id;
       v_spots := g.max_players - private.game_in(g.id);
       continue when v_spots <= 0;
@@ -418,22 +474,22 @@ begin
           || private.squad_spots_words(v_spots),
         jsonb_build_object('gameId', g.id, 'inviteId', m.id, 'source', 'squad', 'seriesId', g.series_id));
       v_reminded := v_reminded + 1;
-    end loop;
-  exception when others then
-    raise warning 'game_squads_run: the reminders failed (%)', sqlstate;
-  end;
+    exception when others then
+      raise warning 'game_squads_run: one reminder failed (%)', sqlstate;
+    end;
+  end loop;
 
   -- 3. Point a host at ready players: a game 2 to 24 hours away with a spot free and someone ready to invite.
-  begin
-    for g in
-      select * from public.games x
-       where private.invite_game_open(x)
-         and private.game_start_at(x.date, x.start_time) > now() + make_interval(hours => nudge_from_hours)
-         and private.game_start_at(x.date, x.start_time) <= now() + make_interval(hours => remind_hours)
-         and not exists (select 1 from private.game_fill_nudges n where n.game_id = x.id)
-       order by x.date, x.start_time, x.id
-       limit 200
-    loop
+  for g in
+    select * from public.games x
+     where private.invite_game_open(x)
+       and private.game_start_at(x.date, x.start_time) > now() + make_interval(hours => nudge_from_hours)
+       and private.game_start_at(x.date, x.start_time) <= now() + make_interval(hours => remind_hours)
+       and not exists (select 1 from private.game_fill_nudges n where n.game_id = x.id)
+     order by x.date, x.start_time, x.id
+     limit 200
+  loop
+    begin
       v_spots := g.max_players - private.game_in(g.id);
       continue when v_spots <= 0;
       v_city := private.invite_game_city(g);
@@ -456,10 +512,10 @@ begin
           || ' ready to play in ' || initcap(replace(v_city, '-', ' ')) || ': invite them from the game''s page.',
         jsonb_build_object('gameId', g.id));
       v_nudged := v_nudged + 1;
-    end loop;
-  exception when others then
-    raise warning 'game_squads_run: pointing hosts at ready players failed (%)', sqlstate;
-  end;
+    exception when others then
+      raise warning 'game_squads_run: pointing one host at ready players failed (%)', sqlstate;
+    end;
+  end loop;
 
   return jsonb_build_object('invited', v_invited, 'reminded', v_reminded, 'nudged', v_nudged);
 end;

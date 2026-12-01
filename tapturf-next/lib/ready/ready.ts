@@ -274,7 +274,7 @@ export const READY_COPY = {
   save: "I'm ready",
   saving: "Saving…",
   saved: "You're marked ready.",
-  privacy: "Hosts of open games in your city and sport see your first name, photo, localities and timings, and can invite you. Never your number. You can turn it off any time.",
+  privacy: "Hosts of open games in your city and sport see your first name, localities and timings, and can invite you. Never your photo or number. You can turn it off any time.",
   ends: (to: string, today: string) => `It turns off by itself after ${to === today ? "today" : dayLabel(to)}.`,
   failed: "That didn't save. Check your connection and try again.",
   limit: "You've changed this a lot today. Try again tomorrow.",

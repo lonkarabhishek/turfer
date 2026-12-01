@@ -176,5 +176,5 @@ test("ready: no word a person reads says book, or hurries anyone", () => {
   }
   assert.equal(READY_COPY.ends("2026-12-03", TODAY), "It turns off by itself after Thu 3 Dec.");
   assert.equal(READY_COPY.ends(TODAY, TODAY), "It turns off by itself after today.");
-  assert.ok(/never your number/i.test(READY_COPY.privacy), "the form says the number is never shown");
+  assert.ok(/never your photo or number/i.test(READY_COPY.privacy), "the form says the photo and the number are never shown");
 });

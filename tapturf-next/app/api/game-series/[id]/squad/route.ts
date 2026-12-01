@@ -12,7 +12,7 @@ import type { SquadResult } from "@/lib/ready/squads";
 //   POST { add: ref } | { remove: ref } -> the host changes the regulars.
 //   POST { leave: true }                -> a regular leaves, for good.
 
-const STATUS: Record<SquadResult["r"], number> = { ok: 200, no: 409, many: 409, away: 409, closed: 409, gone: 404, not_host: 403, bad: 400, off: 503, unavailable: 503, login: 401, slow: 429 };
+const STATUS: Record<SquadResult["r"], number> = { ok: 200, no: 409, many: 409, limit: 429, away: 409, closed: 409, gone: 404, not_host: 403, bad: 400, off: 503, unavailable: 503, login: 401, slow: 429 };
 const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: PRIVATE_HEADERS });
 
 async function who(req: Request): Promise<{ userId: string } | { reply: NextResponse }> {
