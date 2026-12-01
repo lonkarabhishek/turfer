@@ -60,7 +60,7 @@ const loadForLive = (id: string) => {
  * browser, and sent to the match's live link when one is on (liveLinks:
  * the site has them; without, none of it shows).
  */
-export function LiveScoreboard({ cta, liveLinks = false }: { cta: { label: string; href: string }; liveLinks?: boolean }) {
+export function LiveScoreboard({ cta, liveLinks = false, sport: pageSport }: { cta: { label: string; href: string }; liveLinks?: boolean; /** A sport's own page (lib/tools/sportBoards.ts): a new match starts on that sport. */ sport?: BoardSport }) {
   const [hydrated, setHydrated] = useState(false);
   const [index, setIndex] = useState<BoardIndex>({ v: 1, current: null, list: [] });
   const [board, setBoard] = useState<Board | null>(null);
@@ -103,7 +103,7 @@ export function LiveScoreboard({ cta, liveLinks = false }: { cta: { label: strin
     // Read here, not with useSearchParams: the page is static.
     const { venue, fromGame, sport, name, rest: afterReminder } = readReminder(window.location.search);
     const { returning, rest } = liveReturn(afterReminder);
-    trackTool("tool_opened", TOOL, fromGame ? { from: "game", ...(sport ? { sport } : {}) } : {});
+    trackTool("tool_opened", TOOL, fromGame ? { from: "game", ...(sport ? { sport } : {}) } : pageSport ? { from: "sport_page", sport: pageSport } : {});
     const reminder = !!(venue || fromGame || sport);
     // Restore after mount so the server and first client render agree.
     const t = setTimeout(() => {
@@ -136,7 +136,8 @@ export function LiveScoreboard({ cta, liveLinks = false }: { cta: { label: strin
       setHydrated(true);
     }, 0);
     return () => clearTimeout(t);
-  }, []);
+    // pageSport is the page's own and never changes while it is open.
+  }, [pageSport]);
 
   // Back button closes the scorer instead of leaving the page.
   useEffect(() => {
@@ -328,7 +329,7 @@ export function LiveScoreboard({ cta, liveLinks = false }: { cta: { label: strin
   const copied = cardUrl !== null && copiedUrl === cardUrl;
   const cardPaused = cardLink?.fault === "login";
   const keepFrom = view && canKeepLink(cardLink?.link, now) ? `${view.teams.a.name} vs ${view.teams.b.name}` : null;
-  const initialSport = prefill.sport ?? index.list[0]?.sport ?? "football";
+  const initialSport = prefill.sport ?? pageSport ?? index.list[0]?.sport ?? "football";
 
   const copyLink = async (url: string) => {
     try {

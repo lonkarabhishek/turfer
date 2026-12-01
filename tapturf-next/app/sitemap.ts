@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { SPORT_BOARDS } from "@/lib/tools/sportBoards";
 import { createReadOnlyClient } from "@/lib/supabase/server";
 import { ALL_POSTS } from "@/content/blog";
 import { SPORT_PAGES, turfPlaysSport } from "@/lib/sports";
@@ -138,6 +139,13 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(t.updated),
       changeFrequency: "monthly" as const,
       priority: 0.8,
+    })),
+    // The Live Scoreboard opened on one sport, a page each (lib/tools/sportBoards.ts).
+    ...SPORT_BOARDS.map((b) => ({
+      url: `${BASE}/tools/${b.slug}`,
+      lastModified: new Date(b.updated),
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
     })),
   ];
 

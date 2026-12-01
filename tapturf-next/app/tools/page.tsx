@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SportBoardLinks } from "@/components/tools/SportBoardLinks";
 import Link from "next/link";
 import { Activity, Calculator, Coins, ImageIcon, ListOrdered, Repeat, Tally5, Users, IndianRupee } from "lucide-react";
 import { TOOLS, TOOLS_BASE, toolPath, type ToolSlug } from "@/lib/tools/registry";
@@ -73,6 +74,8 @@ export default function ToolsHub() {
           );
         })}
       </ul>
+      {/* Each sport's own scoreboard page, and cricket's scorer: one tap from the hub (lib/tools/sportBoards.ts). */}
+      <SportBoardLinks />
       {/* Live tournaments (/tournament/new); shows once the server can take them. */}
       <StartLiveCta tool="tools_hub" className="mt-3 sm:mt-4" />
       {/* One quiet line: uses made while signed in earn medals (lib/profile/medals.ts). The tools need no sign-in, and this never asks for one. */}

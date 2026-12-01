@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SportBoardLinks } from "@/components/tools/SportBoardLinks";
 import Link from "next/link";
 import { ToolPage } from "@/components/tools/ToolPage";
 import { LiveScoreboard } from "@/components/tools/LiveScoreboard";
@@ -50,6 +51,7 @@ const FAQ = [
 
 export default function Page() {
   return (
+    <>
     <ToolPage
       tool={tool}
       intro="Keep score of your football, basketball, badminton, pickleball, tennis, table tennis, padel or volleyball game on your phone. Big buttons, one tap a point or goal, and the right rules for each sport."
@@ -116,5 +118,9 @@ export default function Page() {
     >
       <LiveScoreboard cta={tool.cta} liveLinks={LIVE_LINKS} />
     </ToolPage>
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 pb-10 -mt-4">
+      <SportBoardLinks heading="A page for each sport" />
+    </div>
+    </>
   );
 }

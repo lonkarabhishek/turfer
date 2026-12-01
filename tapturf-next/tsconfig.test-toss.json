@@ -24,6 +24,7 @@
     "lib/tools/expenses.test.ts",
     "lib/qr/qr.test.ts",
     "lib/tools/tossMatch.test.ts",
-    "lib/tools/funnel.test.ts"
+    "lib/tools/funnel.test.ts",
+    "lib/tools/sportBoards.test.ts"
   ]
 }

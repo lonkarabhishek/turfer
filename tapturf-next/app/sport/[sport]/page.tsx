@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { scorerForSport } from "@/lib/tools/sportBoards";
 import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -129,6 +130,8 @@ export default async function SportPage({
   const { sport } = await params;
   const info = sportBySlug(sport);
   if (!info) notFound();
+  // This sport's own free scorer, linked once under the turfs.
+  const scorer = scorerForSport(info.slug);
 
   const [turfs, bands, live] = await Promise.all([turfsFor(info), getSportBandsForPage(), getLiveCities()]);
   const perCity = citiesFor(turfs, info);
@@ -240,6 +243,17 @@ export default async function SportPage({
             Browse all turfs
           </Link>
         </div>
+      )}
+
+      {/* Keeping score of this sport: its own free scorer (lib/tools/sportBoards.ts). One plain link, under the turfs. */}
+      {scorer && (
+        <p className="mt-10 rounded-2xl border border-primary-200 bg-white px-4 py-3.5 text-[15px] text-primary-700">
+          Playing {info.name.toLowerCase()}? Keep score on your phone with the free{" "}
+          <Link href={scorer.href} className="font-semibold text-accent-700 hover:underline">
+            {scorer.label}
+          </Link>
+          .
+        </p>
       )}
 
       {/* By city, every sport: the city pages themselves, which the pills

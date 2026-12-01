@@ -15,7 +15,7 @@ export type Explainer = { title: string; body: ReactNode };
  * `compact` tightens the top on phones, for a tool whose buttons should
  * show without scrolling.
  */
-export function ToolPage({ tool, intro, children, explainer, faq, compact = false }: { tool: ToolDef; intro: string; children: ReactNode; explainer: Explainer[]; faq: Faq[]; compact?: boolean }) {
+export function ToolPage({ tool, intro, children, explainer, faq, compact = false }: { /** A tool of the registry, or a page shaped like one (a sport's own scoreboard page, lib/tools/sportBoards.ts). */ tool: Pick<ToolDef, "name" | "h1" | "related"> & { slug: string }; intro: string; children: ReactNode; explainer: Explainer[]; faq: Faq[]; compact?: boolean }) {
   const url = `${TOOLS_BASE}/${tool.slug}`;
   const jsonLd = [
     {
