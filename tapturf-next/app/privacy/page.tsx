@@ -168,6 +168,25 @@ const SECTIONS: LegalSection[] = [
           you run a claimed turf we email you reminders to update its free slots (see &ldquo;Emails we send
           you&rdquo; below, which also says how to turn them off).
         </p>
+        <p id="ready-to-play" className="scroll-mt-24">
+          <strong>Ready to Play, and invitations to games.</strong> On the Games page you can say you are
+          ready to play: a city, up to three sports, up to three localities of that city, the days (today to
+          six days on) and the time of day. We keep that with your account. It ends by itself after the last
+          day you picked, and you can change it or turn it off at any time. Everyone sees how many players
+          are ready in a city and for which sports: a number, never who. Who is ready is shown only to the
+          host of a game that is open, has not started, has a spot free and is in your city and sport. They
+          see your first name and the first letter of your last name, your profile photo, and the
+          localities, days and times of day you picked, and can invite you. They never see your number, your
+          email or your username there. An invitation is an alert in the app, never an email or SMS. You
+          answer &ldquo;I&rsquo;m in&rdquo; or &ldquo;Can&rsquo;t make it&rdquo;, and the host is told your
+          answer. A host can invite you to a game once; after you say you can&rsquo;t make it, that host
+          cannot invite you again for 14 days; and no more than 3 invitations reach you in 24 hours. A host
+          can invite people who played in their earlier games in the last 180 days in the same way. If the
+          host of a repeat game adds you to its regulars, you are told once, asked in the app before each of
+          its games and reminded once, and you can leave the regulars at any time, after which that host
+          cannot add you again. We keep who invited whom to which game, the answer and when, and who a
+          repeat&rsquo;s regulars are, with the accounts they are about.
+        </p>
         <p id="listing-requests" className="scroll-mt-24">
           <strong>If you send us a turf to list.</strong> When you ask Ask TapTurf how to list a turf, you can
           send its details from the chat: the turf&rsquo;s name, city and area, its Google Maps link, its sports,

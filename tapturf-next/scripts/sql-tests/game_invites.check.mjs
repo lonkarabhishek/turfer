@@ -279,10 +279,10 @@ await move(ancient, -200);
 await move(theirs, -4);
 const SERIES = "cccccccc-cccc-4ccc-8ccc-000000000001";
 const next = await create(HOSTP);
-await q(`update public.games set series_id = $2 where id = any ($1)`, [[old1, next], SERIES]);
+await q(`update public.games set series_id = $2 where id = any ($1)`, [[old2, next], SERIES]);
 const p1 = await past(HOSTP, next);
 eq([p1.r, p1.open, p1.spots], ["ok", true, 9], "open");
-eq(p1.players.map((p) => [p.name, p.games, p.last, p.series]), [["Ravi K.", 2, ist(-3), true], ["Priya S.", 1, ist(-10), true]],
+eq(p1.players.map((p) => [p.name, p.games, p.last, p.series]), [["Ravi K.", 2, ist(-3), true], ["Priya S.", 1, ist(-10), false]],
   "who played in the host's earlier games, the repeat's own first then the most games: never from a called-off game, one older than 180 days, or another host's");
 eq(Object.keys(p1.players[0]).sort(), ["games", "last", "name", "photo", "ref", "series"], "a row has these keys only");
 const raviRow = (await one(`select id from public.game_participants where game_id = $1 and user_id = $2`, [old2, RAVI])).id;

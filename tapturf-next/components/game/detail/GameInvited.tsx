@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { MailOpen } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { answerInvite, myInvite } from "@/lib/ready/client";
+import { answerInvite, myInvite, squadChange } from "@/lib/ready/client";
 import { INVITE_COPY as C, answerText, type MyInvite } from "@/lib/ready/invites";
+import { SQUAD_COPY } from "@/lib/ready/squads";
 
 /**
  * "You're invited": the invited player's card on the game's page
@@ -17,11 +18,14 @@ import { INVITE_COPY as C, answerText, type MyInvite } from "@/lib/ready/invites
  */
 export function GameInvited({
   gameId,
+  seriesId,
   enabled,
   said,
   onAnswered,
 }: {
   gameId: string;
+  /** The repeat this game is one of, if any: a regular can leave its regulars from here. */
+  seriesId: string | null;
   /** Signed in, not the host, not in the game, and the game can still be joined. */
   enabled: boolean;
   /** What the page was told after an answer: kept by the page, which may draw itself again once they are in. */
@@ -37,11 +41,18 @@ export function GameInvited({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!enabled || window.location.hash !== "#invited") return;
+    if (!enabled) return;
     let alive = true;
-    void myInvite(() => token.current(), gameId).then((invite) => alive && invite && setMine({ gameId, invite }));
+    const read = () => {
+      if (window.location.hash !== "#invited") return;
+      void myInvite(() => token.current(), gameId).then((invite) => alive && invite && setMine({ gameId, invite }));
+    };
+    read();
+    // An alert tapped while this page is already open only changes the hash.
+    window.addEventListener("hashchange", read);
     return () => {
       alive = false;
+      window.removeEventListener("hashchange", read);
     };
   }, [gameId, enabled]);
 
@@ -55,6 +66,19 @@ export function GameInvited({
     setBusy(false);
     if (r.done) setMine(null);
     onAnswered(r.text, r.joined);
+  };
+
+  // A regular who no longer wants to be asked: off the repeat's regulars for good, and this invitation ends.
+  const leave = async () => {
+    if (busy || !seriesId) return;
+    setBusy(true);
+    const r = await squadChange(() => token.current(), seriesId, { leave: true });
+    if (r.r === "ok" || r.r === "gone") {
+      await answerInvite(() => token.current(), gameId, false);
+      setMine(null);
+      onAnswered(SQUAD_COPY.left, false);
+    } else onAnswered(SQUAD_COPY.failed, false);
+    setBusy(false);
   };
 
   return (
@@ -74,6 +98,11 @@ export function GameInvited({
               {C.no}
             </button>
           </div>
+          {invite.source === "squad" && seriesId && (
+            <button type="button" disabled={busy} onClick={() => void leave()} className="mt-2 inline-flex min-h-11 items-center text-[13px] font-semibold text-primary-600 underline underline-offset-2 disabled:opacity-60">
+              {SQUAD_COPY.leave}
+            </button>
+          )}
         </>
       )}
       {said && (

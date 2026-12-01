@@ -36,6 +36,7 @@ const ICON_MAP: Record<string, typeof Bell> = {
   game_squad_invite: MailOpen,
   game_squad_reminder: AlarmClock,
   game_squad_added: Users,
+  game_squad_left: UserMinus,
   game_fill_nudge: UserPlus,
   // 20261118: after a game a tagged player never answered about, a pointer to the Passport's "Did you play?"; an update from a game's host.
   [TAG_PLAYED_ASK]: Stamp,

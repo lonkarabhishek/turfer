@@ -160,7 +160,8 @@ revoke all on function private.invite_host_sent(uuid) from public, anon, authent
 
 -- Why this host cannot invite this player to this game; null when they can.
 -- own, gone (no such account), joined, asked (a request of theirs waits: answer that), tagged,
--- invited (once a game, ever), cool (they said no to this host in the last 14 days),
+-- invited (once a game, ever), cool (they said no to an invitation this host sent in the last 14 days; a regular's
+-- "not this week" to the squad's own invitation is not that),
 -- busy (3 invitations reached them in the last 24 hours).
 create or replace function private.invite_blocked(p_game_id uuid, p_host_id uuid, p_user_id uuid)
 returns text
@@ -177,7 +178,7 @@ as $$
     when exists (select 1 from private.game_tags t where t.game_id = p_game_id and t.user_id = p_user_id and t.status = 'pending') then 'tagged'
     when exists (select 1 from private.game_invites i where i.game_id = p_game_id and i.user_id = p_user_id) then 'invited'
     when exists (select 1 from private.game_invites i
-                  where i.host_id = p_host_id and i.user_id = p_user_id and i.status = 'no'
+                  where i.host_id = p_host_id and i.user_id = p_user_id and i.status = 'no' and i.source <> 'squad'
                     and i.answered_at > now() - make_interval(days => private.invite_cool_days())) then 'cool'
     when (select count(*) from private.game_invites i
            where i.user_id = p_user_id and i.source <> 'squad' and i.created_at > now() - interval '1 day') >= private.invite_player_day_max() then 'busy'
@@ -307,7 +308,7 @@ begin
         from (select (array_agg(p.id order by g.date desc, p.id))[1] as ref,
                      max(u.name::text) as name, max(u.profile_image_url) as photo,
                      count(*)::integer as games, max(g.date) as last_day,
-                     bool_or(v_game.series_id is not null and g.series_id = v_game.series_id) as series
+                     bool_or(coalesce(g.series_id = v_game.series_id, false)) as series
                 from public.games g
                 join public.game_participants p on p.game_id = g.id
                 join public.users u on u.id = p.user_id
@@ -392,7 +393,10 @@ begin
   if v_why is not null then
     return jsonb_build_object('r', 'no', 'why', v_why);
   end if;
-  if private.invite_waiting(v_game.id) >= private.invite_wait_max() then
+  -- The host's own waiting invitations: a repeat's regulars, asked by the squad job, are not theirs to count.
+  if (select count(*) from private.game_invites i
+       where i.game_id = v_game.id and i.status = 'pending' and i.source <> 'squad'
+         and not exists (select 1 from public.game_participants p where p.game_id = i.game_id and p.user_id = i.user_id)) >= private.invite_wait_max() then
     return jsonb_build_object('r', 'many');
   end if;
   if private.invite_host_sent(p_user_id) >= private.invite_host_day_max() then

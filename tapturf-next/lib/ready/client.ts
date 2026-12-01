@@ -1,5 +1,6 @@
 import { call, type GetToken } from "../games/client";
 import type { AnswerResult, FillResponse, MineResponse, MyInvite, SendResult } from "./invites";
+import type { SquadResponse, SquadResult } from "./squads";
 import type { ReadyAreasResponse, ReadyCountsResponse, ReadyDraft, ReadyMineResponse, ReadySetResponse } from "./ready";
 
 /**
@@ -61,6 +62,24 @@ export async function sendInvite(getToken: GetToken, gameId: string, kind: "read
 
 export async function answerInvite(getToken: GetToken, gameId: string, yes: boolean): Promise<AnswerResult> {
   const r = await call<AnswerResult>(getToken, invitesPath(gameId), { method: "POST", body: JSON.stringify({ answer: yes ? "yes" : "no" }) });
+  if (r.status === 401) return { r: "login" };
+  return "r" in r.body ? r.body : { r: "unavailable" };
+}
+
+/* ---------------- regulars of a repeat (lib/ready/squads.ts) ---------------- */
+
+const squadPath = (seriesId: string) => `/api/game-series/${encodeURIComponent(seriesId)}/squad`;
+
+/** A repeat's regulars as its host reads them; null when it can't be read or the caller is not the host. */
+export async function squadOf(getToken: GetToken, seriesId: string): Promise<Extract<SquadResponse, { host: true }> | { on: false } | null> {
+  const r = await call<SquadResponse>(getToken, squadPath(seriesId));
+  if (r.status !== 200 || !("host" in r.body)) return null;
+  if (!r.body.on) return { on: false };
+  return r.body.host === true ? r.body : null;
+}
+
+export async function squadChange(getToken: GetToken, seriesId: string, change: { add: string } | { remove: string } | { leave: true }): Promise<SquadResult> {
+  const r = await call<SquadResult>(getToken, squadPath(seriesId), { method: "POST", body: JSON.stringify(change) });
   if (r.status === 401) return { r: "login" };
   return "r" in r.body ? r.body : { r: "unavailable" };
 }

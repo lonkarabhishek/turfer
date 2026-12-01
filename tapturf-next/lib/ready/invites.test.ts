@@ -90,3 +90,20 @@ test("invites: where their alerts open", () => {
   assert.doesNotMatch(notificationLink("game_invite_yes", { gameId: GAME })?.href ?? "", /#/, "an accepted invitation just opens the game");
   assert.equal(notificationLink("game_invite", {}), null, "an invitation with no game goes nowhere");
 });
+
+test("squads: the lists are read strictly, and every refusal has words", async () => {
+  const { SQUAD_COPY, SQUAD_MAX, parseCandidates, parseSquad, squadProblem } = await import("./squads");
+  assert.equal(SQUAD_MAX, 30, "the migration's private.squad_max");
+  assert.deepEqual(parseSquad([{ ref: REF, name: "Ravi K.", photo: null, user_id: "x" }, { ref: "no", name: "X" }, { ref: REF, name: "" }]), [{ ref: REF, name: "Ravi K.", photo: null }]);
+  assert.deepEqual(parseCandidates([{ ref: REF, name: "Priya S.", photo: "https://img.example/1.jpg", games: 2, series: true }, { ref: REF, name: "Dev" }]),
+    [{ ref: REF, name: "Priya S.", photo: "https://img.example/1.jpg", games: 2, series: true }, { ref: REF, name: "Dev", photo: null, games: 1, series: false }]);
+  assert.deepEqual(parseSquad("x"), []);
+  for (const r of [{ r: "no", why: "left" }, { r: "no", why: "own" }, { r: "many" }, { r: "away" }, { r: "closed" }, { r: "off" }, { r: "login" }, { r: "unavailable" }, { r: "slow" }] as const) {
+    const words = squadProblem(r);
+    assert.ok(words.length > 8 && !/\bbook/i.test(words), `${JSON.stringify(r)}: ${words}`);
+  }
+  assert.equal(squadProblem({ r: "ok" }), "");
+  assert.equal(SQUAD_COPY.count(4), "4 of 30");
+  assert.equal(SQUAD_COPY.games(1), "1 game with you");
+  assert.ok(/3 days before each game/.test(SQUAD_COPY.lead) && /holds no spot/.test(SQUAD_COPY.lead), "the card says when regulars are asked, and that it holds no spot");
+});

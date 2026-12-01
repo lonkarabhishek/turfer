@@ -38,9 +38,15 @@ export function GameFill({ gameId, cityLabel, spots }: { gameId: string; cityLab
 
   // From an alert ("... can't make it", "players are ready"): the card opens by itself.
   useEffect(() => {
-    if (window.location.hash !== "#fill") return;
-    const t = setTimeout(() => void load(), 0);
-    return () => clearTimeout(t);
+    const open = () => {
+      if (window.location.hash === "#fill") void load();
+    };
+    const t = setTimeout(open, 0);
+    window.addEventListener("hashchange", open);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("hashchange", open);
+    };
   }, [load]);
 
   const view = seen && seen.gameId === gameId ? seen : null;
@@ -55,7 +61,8 @@ export function GameFill({ gameId, cityLabel, spots }: { gameId: string; cityLab
     setBusy(null);
     if (r.r === "ok") {
       setSent((s) => new Set(s).add(ref));
-      setSeen((v) => (v && v.fill ? { ...v, fill: { ...v.fill, waiting: r.waiting, left: r.left } } : v));
+      // Read again: they leave both lists and join "Invited", and the counts are the database's own.
+      await load();
     } else {
       setNote(sendProblem(r));
       // The list is stale (they joined, turned Ready off, the game filled): read it again.

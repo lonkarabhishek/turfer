@@ -67,6 +67,7 @@ import { GameTitle } from "./detail/GameTitle";
 import { GameRequests } from "./detail/GameRequests";
 import { GameFill } from "./detail/GameFill";
 import { GameInvited } from "./detail/GameInvited";
+import { GameSquad } from "./detail/GameSquad";
 import { GameStatusNote } from "./detail/GameStatusNote";
 import { GameFacts } from "./detail/GameFacts";
 import { GameHostCard } from "./detail/GameHostCard";
@@ -628,6 +629,7 @@ export function GameDetailClient({
             {/* Invited by the host (the alert's link ends in #invited): their answer, once. */}
             <GameInvited
               gameId={gameId}
+              seriesId={game.series_id ?? null}
               enabled={!!viewerId && !isHost && participantsLoaded && !isParticipant && status === "upcoming" && !cancelled}
               said={inviteSaid}
               onAnswered={(text, joined) => {
@@ -699,6 +701,9 @@ export function GameDetailClient({
             />
 
             {repeat?.info && <GameRepeat info={repeat.info} others={repeat.others} isHost={isHost} onStop={() => setStopOpen(true)} />}
+
+            {/* A repeat's regulars, for its host: asked before each game, reminded once (lib/ready/squads.ts). */}
+            {isHost && repeat?.info && seriesId && <GameSquad seriesId={seriesId} />}
 
             <GameHostCard
               hostName={game.host_name}

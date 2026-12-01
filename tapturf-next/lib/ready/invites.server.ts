@@ -13,6 +13,7 @@ import {
   type MineResponse,
   type SendResult,
 } from "./invites";
+import { SQUAD_MAX, parseCandidates, parseSquad, type SquadResponse, type SquadResult } from "./squads";
 
 /**
  * Server side of invitations to a game (lib/ready/invites.ts;
@@ -127,6 +128,61 @@ export async function answerInviteFor(userId: string, gameId: string, answer: un
     case "full":
     case "closed":
     case "gone":
+    case "bad":
+      return { r: d.r };
+    default:
+      return { r: "unavailable" };
+  }
+}
+
+/* ---------------- regulars of a repeat (lib/ready/squads.ts; 20261212_game_squads.sql) ---------------- */
+
+const squadWrites = windowCounter(60, 10 * 60_000, Date.now);
+
+/** A repeat's regulars: the host reads them and who could be added; anyone else only whether they are one. */
+export async function squadFor(userId: string, seriesId: string, now = Date.now()): Promise<SquadResponse | { error: "not_found" | "slow" | "unavailable" }> {
+  if (now < missingUntil) return { on: false, host: false, mine: false };
+  if (!reads(userId)) return { error: "slow" };
+  const res = await accountRpcIfThere("game_squad_for", { p_user_id: userId, p_series_id: seriesId });
+  if ("missing" in res) {
+    missing(now);
+    return { on: false, host: false, mine: false };
+  }
+  if ("unavailable" in res) return { error: "unavailable" };
+  const d = res.data;
+  if (d.r === "gone" || d.r === "bad") return { error: "not_found" };
+  if (d.r !== "ok") return { error: "unavailable" };
+  if (d.host !== true) return { on: true, host: false, mine: d.mine === true };
+  return { on: true, host: true, active: d.active === true, max: num(d.max) || SQUAD_MAX, squad: parseSquad(d.squad), can: parseCandidates(d.can) };
+}
+
+/** The host adds or takes off a regular, or a regular leaves. */
+export async function squadChange(userId: string, seriesId: string, body: Record<string, unknown>, now = Date.now()): Promise<SquadResult> {
+  if (now < missingUntil) return { r: "off" };
+  const keys = Object.keys(body);
+  if (keys.length !== 1) return { r: "bad" };
+  const [key] = keys;
+  if (!squadWrites(userId)) return { r: "slow" };
+  let res;
+  if (key === "leave" && body.leave === true) res = await accountRpcIfThere("game_squad_leave", { p_user_id: userId, p_series_id: seriesId });
+  else if ((key === "add" || key === "remove") && isRef(body[key])) res = await accountRpcIfThere(key === "add" ? "game_squad_add" : "game_squad_remove", { p_user_id: userId, p_series_id: seriesId, p_ref: (body[key] as string).toLowerCase() });
+  else return { r: "bad" };
+  if ("missing" in res) {
+    missing(now);
+    return { r: "off" };
+  }
+  if ("unavailable" in res) return { r: "unavailable" };
+  const d = res.data;
+  switch (d.r) {
+    case "ok":
+      return { r: "ok" };
+    case "no":
+      return d.why === "own" || d.why === "left" ? { r: "no", why: d.why } : { r: "unavailable" };
+    case "many":
+    case "away":
+    case "closed":
+    case "gone":
+    case "not_host":
     case "bad":
       return { r: d.r };
     default:

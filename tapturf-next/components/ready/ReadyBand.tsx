@@ -8,6 +8,9 @@ import { cityInfo } from "@/lib/city";
 import { readyCounts, readyMine, readyOff } from "@/lib/ready/client";
 import { READY_COPY as C, countWords, indiaDay, readyLine, sportChips, type CityCount, type Ready, type ReadyMineResponse } from "@/lib/ready/ready";
 
+/** The query key that says "open the form" after a sign-in. */
+const WANT = "ready";
+
 const ReadySheet = dynamic(() => import("./ReadySheet").then((m) => m.ReadySheet), { ssr: false });
 
 /**
@@ -29,8 +32,6 @@ export function ReadyBand({ cityId, cityLabel }: { cityId: string | null; cityLa
   const [mine, setMine] = useState<ReadyMineResponse | null>(null);
   /** The India day the form was opened on; null while it is closed. */
   const [open, setOpen] = useState<string | null>(null);
-  /** They tapped the button signed out: the form opens once they are in. */
-  const wanted = useRef(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const userId = user?.id ?? null;
@@ -53,8 +54,11 @@ export function ReadyBand({ cityId, cityLabel }: { cityId: string | null; cityLa
       void readyMine(() => token.current()).then((r) => {
         if (!alive) return;
         setMine(r);
-        if (wanted.current) {
-          wanted.current = false;
+        // They tapped the button signed out and are back from the sign-in (the address carries ?ready=1): the form opens, and the address is put back.
+        const url = new URL(window.location.href);
+        if (url.searchParams.get(WANT) === "1") {
+          url.searchParams.delete(WANT);
+          window.history.replaceState(window.history.state, "", url);
           setOpen(indiaDay(Date.now()));
         }
       });
@@ -89,7 +93,10 @@ export function ReadyBand({ cityId, cityLabel }: { cityId: string | null; cityLa
   const start = () => {
     setNote("");
     if (!user) {
-      wanted.current = true;
+      // The sign-in comes back to this address: ?ready=1 says the form was asked for (nothing is kept on the device for it).
+      const url = new URL(window.location.href);
+      url.searchParams.set(WANT, "1");
+      window.history.replaceState(window.history.state, "", url);
       login();
       return;
     }
