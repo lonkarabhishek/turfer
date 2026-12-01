@@ -1,5 +1,6 @@
 "use client";
 
+import { PotmShare } from "./PotmShare";
 import { useState, type ReactNode } from "react";
 import { Award, ImageIcon, Plus, Share2 } from "lucide-react";
 import { formatOvers } from "@/lib/cricket/overs";
@@ -404,6 +405,8 @@ function ResultPanel({ view, onPlayer, actions, readOnly }: { view: MatchView; o
               </li>
             )}
           </ul>
+          {/* The pick as a picture to share: here and on the live score page alike. */}
+          <PotmShare view={view} tool={readOnly ? "live_follow" : "live_scorer"} />
         </Card>
       )}
       {view.innings.map((i) => (
