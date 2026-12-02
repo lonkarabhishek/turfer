@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, ArrowUpRight, Calculator, Coins, ImageIcon, IndianRupee, ListOrdered, Repeat, Tally5, Users, type LucideIcon } from "lucide-react";
+import { Activity, ArrowUpRight, Calculator, Coins, Hand, ImageIcon, IndianRupee, ListOrdered, Repeat, Tally5, Users, type LucideIcon } from "lucide-react";
 import { TOOLS, toolPath, type ToolSlug } from "@/lib/tools/registry";
 
 /** At-the-pitch order: toss first, teams, then the scoring tools. A tool left out here never shows on home. */
@@ -16,6 +16,7 @@ const ICONS: Record<ToolSlug, LucideIcon> = {
   "cricket-nrr-calculator": Calculator,
   "cricket-tournament-scorer": ListOrdered,
   "match-expense-splitter": IndianRupee,
+  "umpire-counter": Hand,
 };
 
 const WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];

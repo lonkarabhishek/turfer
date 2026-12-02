@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { TagHandle } from "@/components/account/TagHandle";
 import { ChevronLeft, MoreHorizontal, Share2 } from "lucide-react";
 import type { BatterLine, BowlerLine, MatchView, Side } from "@/lib/cricket/scoring";
+import { storyOf } from "@/lib/cricket/story";
 import { rate } from "./logic";
 import { CommentaryTab, LiveTab, OversTab, ScorecardTab, type PanelActions } from "./Tabs";
 import { Manhattan, Worm } from "./Charts";
@@ -37,6 +38,8 @@ export function ScoreHeader({
   onPlayer,
   badge,
   venue,
+  notes = 3,
+  compact = false,
 }: {
   view: MatchView;
   className?: string;
@@ -49,8 +52,15 @@ export function ScoreHeader({
   badge?: ReactNode;
   /** Add the venue to the line under the names. The scorer knows where it is. */
   venue?: boolean;
+  /** How many of the story's short lines show under its big one (lib/cricket/story.ts). */
+  notes?: number;
+  /** The scorer's own header: on a short screen the story gives way to one tight line, so the keypad keeps its room. */
+  compact?: boolean;
 }) {
   const inn = view.current;
+  const story = storyOf(view);
+  const loud = story.tone === "chase" || story.tone === "break" || story.tone === "result";
+  const short = "[@media(max-height:700px)]:hidden";
   const s = view.setup;
   const teams = (
     <p className={`text-[13px] font-semibold truncate${badge ? " min-w-0" : ""}`}>
@@ -135,17 +145,29 @@ export function ScoreHeader({
           {inn.crr !== null && <p className="text-[14px] text-white/75 tabular-nums">CRR {rate(inn.crr)}</p>}
         </div>
       </div>
-      {view.status === "done" ? (
-        <p className="px-4 py-2 bg-accent-600 text-[16px] font-bold">{view.result?.text}</p>
-      ) : view.chase && !view.inningsBreak ? (
-        <p className="px-4 py-2 bg-accent-600 text-[16px] font-bold tabular-nums">
-          {view.chase.runsNeeded <= 0 ? "Target reached" : `Need ${view.chase.runsNeeded} from ${view.chase.ballsLeft}`}
-          <span className="font-semibold text-white/85"> · RRR {rate(view.chase.rrr)}</span>
+      {/* The story of the match right now: what is needed and from how many balls, or where the first innings is heading. */}
+      <div data-score-story={story.tone} className={`px-4 ${loud ? "py-2 bg-accent-600" : "py-1.5 bg-white/10"}${compact ? ` ${short}` : ""}`}>
+        <p className={`${loud ? "text-[17px] font-bold" : "text-[15px] font-semibold"} leading-snug tabular-nums`}>{story.main}</p>
+        {story.notes.slice(0, notes).map((line) => (
+          <p key={line} className="text-[13px] leading-snug text-white/85 tabular-nums">
+            {line}
+          </p>
+        ))}
+      </div>
+      {/* The scorer on a short screen: one tight line, as it always was, and none in the first innings. */}
+      {compact && loud && (
+        <p className="hidden [@media(max-height:700px)]:block px-4 py-2 bg-accent-600 text-[16px] font-bold tabular-nums">
+          {view.status === "done" ? (
+            view.result?.text
+          ) : view.chase && !view.inningsBreak ? (
+            <>
+              {view.chase.runsNeeded <= 0 ? "Target reached" : `Need ${view.chase.runsNeeded} from ${view.chase.ballsLeft}`}
+              <span className="font-semibold text-white/85"> · RRR {rate(view.chase.rrr)}</span>
+            </>
+          ) : view.chase ? (
+            `Target ${view.chase.target} from ${view.chase.ballsLeft} balls`
+          ) : null}
         </p>
-      ) : view.inningsBreak && view.chase ? (
-        <p className="px-4 py-2 bg-accent-600 text-[16px] font-bold">Target {view.chase.target} from {view.chase.ballsLeft} balls</p>
-      ) : (
-        <p className="px-4 py-1.5 bg-white/10 text-[14px] text-white/85 tabular-nums [@media(max-height:700px)]:hidden">{inn.projected !== null ? `Projected ${inn.projected} at this rate` : inn.byOver.length ? `${s.overs} overs a side. No legal ball yet.` : `${s.overs} overs a side. First ball coming up.`}</p>
       )}
 
       {/* Batters and bowler, tap a name to rename or act */}

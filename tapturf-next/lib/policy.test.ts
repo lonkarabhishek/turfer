@@ -441,6 +441,25 @@ test("policy: a turf's details sent from Ask TapTurf, what is kept and who sees 
   assert.equal(PRIVACY_UPDATED, "2026-12-02");
 });
 
+test("policy: the Umpire Counter keeps its taps on the device, and its offline copy is said (2 Dec 2026)", () => {
+  const page = fs.readFileSync(path.join(process.cwd(), "app/privacy/page.tsx"), "utf8");
+  const device = page.slice(page.indexOf('title: "Stored on your device"'));
+  assert.match(device, /what you tapped in the Umpire Counter [(]each ball, wide, no-ball, wicket and undo with the time you tapped it, and the rules you set, until you start a new match[)],/);
+  assert.match(device, /If you open the Umpire Counter, your browser also\s+keeps a copy of that one page and the files it needs/);
+  assert.match(device, /that copy holds nothing you tapped,\s+and it is used for that page only/);
+  const lib = fs.readFileSync(path.join(process.cwd(), "lib/umpire/counter.ts"), "utf8");
+  assert.match(lib, /export const UMPIRE_KEY = "tapturf_umpire_v1";/);
+  assert.match(lib, /export const PREFS_KEY = "tapturf_umpire_prefs_v1";/);
+  // Nothing tapped is sent: the screen talks to no server of its own, and its uses are not among the counted tools.
+  const ui = fs.readFileSync(path.join(process.cwd(), "components/tools/UmpireCounter.tsx"), "utf8");
+  assert.doesNotMatch(ui, /fetch[(]|sendBeacon|supabase/);
+  assert.doesNotMatch(fs.readFileSync(path.join(process.cwd(), "lib/tools/usage.ts"), "utf8"), /umpire/);
+  // The worker caches the page and build files only, and answers nothing else.
+  const worker = fs.readFileSync(path.join(process.cwd(), "public/umpire-sw.js"), "utf8");
+  assert.match(worker, /const isAsset = [(]url[)] => sameOrigin[(]url[)] && [(]url[.]pathname[.]startsWith[(]"[/]_next[/]static[/]"[)]/);
+  assert.match(worker, /if [(]req[.]mode === "navigate" && url[.]pathname === PAGE[)]/);
+});
+
 test("policy: favourites, recently viewed turfs and a split of expenses stay on the device (1 Dec 2026)", () => {
   const page = privacyPage.replace(/\s+/g, " ");
   const at = page.indexOf('id: "device"');

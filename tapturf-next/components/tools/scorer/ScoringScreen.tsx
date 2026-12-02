@@ -415,6 +415,8 @@ export function ScoringScreen({
           onShare={() => openSheet({ k: "share" })}
           onMore={() => openSheet({ k: "more" })}
           onPlayer={onPlayer}
+          notes={1}
+          compact
           badge={
             live && pillTone(live.info) ? (
               <>

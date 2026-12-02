@@ -3,7 +3,7 @@
  * the sitemap, related-tool links and each page's metadata.
  */
 
-export type ToolSlug = "cricket-nrr-calculator" | "cricket-toss" | "cricket-scorecard-maker" | "cricket-live-scorer" | "turf-session" | "live-scoreboard" | "cricket-tournament-scorer" | "cricket-team-generator" | "match-expense-splitter";
+export type ToolSlug = "cricket-nrr-calculator" | "cricket-toss" | "cricket-scorecard-maker" | "cricket-live-scorer" | "turf-session" | "live-scoreboard" | "cricket-tournament-scorer" | "cricket-team-generator" | "match-expense-splitter" | "umpire-counter";
 
 export type ToolDef = {
   slug: ToolSlug;
@@ -146,6 +146,20 @@ export const TOOLS: ToolDef[] = [
     h1: "Match Expense Splitter",
     cta: { label: "Next match? Find a turf", href: "/turfs" },
     related: ["cricket-team-generator", "cricket-toss"],
+  },
+  {
+    // 2 Dec 2026. Like the splitter, its uses are not counted for the admin or for medals, and nothing tapped in it leaves the phone.
+    slug: "umpire-counter",
+    updated: "2026-12-02",
+    key: "umpire_counter",
+    name: "Umpire Counter",
+    tagline: "Count balls, overs and wickets with one thumb.",
+    title: "Umpire Counter - Free Cricket Ball & Over Counter | TapTurf",
+    description:
+      "Free cricket umpire counter. Count balls, overs, wickets, wides and no-balls with one thumb, undo a slip and show every tap with its time. Works offline.",
+    h1: "Umpire Counter",
+    cta: { label: "Find a turf for your next match", href: "/turfs" },
+    related: ["cricket-live-scorer", "cricket-toss"],
   },
 ];
 

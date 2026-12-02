@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { SportBoardLinks } from "@/components/tools/SportBoardLinks";
 import Link from "next/link";
-import { Activity, Calculator, Coins, ImageIcon, ListOrdered, Repeat, Tally5, Users, IndianRupee } from "lucide-react";
+import { Activity, Calculator, Coins, ImageIcon, ListOrdered, Repeat, Tally5, Users, IndianRupee, Hand } from "lucide-react";
 import { TOOLS, TOOLS_BASE, toolPath, type ToolSlug } from "@/lib/tools/registry";
 import { DEFAULT_OG_IMAGE, OG_BASE, ROBOTS_INDEX, TWITTER_CARD } from "@/lib/seo/defaults";
 import { jsonLdHtml } from "@/lib/seo/jsonLd";
@@ -37,6 +37,7 @@ const ICONS: Record<ToolSlug, React.ComponentType<{ className?: string }>> = {
   "cricket-tournament-scorer": ListOrdered,
   "cricket-team-generator": Users,
   "match-expense-splitter": IndianRupee,
+  "umpire-counter": Hand,
 };
 
 export default function ToolsHub() {

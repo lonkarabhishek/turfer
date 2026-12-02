@@ -53,6 +53,12 @@ const nextConfig: NextConfig = {
           { key: "Service-Worker-Allowed", value: "/" },
         ],
       },
+      // The Umpire Counter's worker (public/umpire-sw.js), registered by that page for its own path only: checked
+      // on every visit too, so a fix reaches every phone at once.
+      {
+        source: "/umpire-sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
     ];
   },
   // The game share cards and the medals' story picture draw the app icon,
