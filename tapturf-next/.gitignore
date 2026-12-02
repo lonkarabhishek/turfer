@@ -32,6 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# Opted in: public build settings only, never a secret (lib/ads.test.ts checks what it holds).
+!.env.production
 
 # vercel
 .vercel

@@ -19,7 +19,10 @@
  * The switch is NEXT_PUBLIC_ADS, read when the site is built: "toss" turns
  * the Cricket Toss unit on, anything else (or nothing) is off, and off
  * means the page is exactly as it was: no slot, no script, no request.
- * Changing it takes a new deploy.
+ * Changing it takes a new deploy. It is set in .env.production (committed,
+ * public build settings only, never a secret; on since 2 Dec 2026, the
+ * site owner: "Turn the add on"); a variable of the same name in Vercel
+ * wins over that file.
  *
  * Pure: no imports (npm run test:consent, lib/ads.test.ts).
  */

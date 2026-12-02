@@ -17,6 +17,16 @@ test("ads: whose account, which unit, and the two things that load nothing", () 
   assert.match(read("app/layout.tsx"), new RegExp(`<meta name="${ADSENSE_META_NAME}" content="${ADSENSE_CLIENT}" />`));
 });
 
+test("ads: the committed production settings hold the switch and nothing secret", () => {
+  // .env.production is in the repository on purpose, so it may only ever hold public build settings.
+  const lines = read(".env.production").split("\n").filter((l) => l.trim() !== "" && !l.startsWith("#"));
+  assert.ok(lines.every((l) => /^NEXT_PUBLIC_[A-Z0-9_]+=[a-z0-9-]*$/.test(l)), "public settings only, plain words only");
+  assert.deepEqual(lines.map((l) => l.split("=")[0]), ["NEXT_PUBLIC_ADS"], "one setting: the ad switch");
+  const value = lines[0].split("=")[1];
+  assert.ok(value === "toss" || value === "off", "the switch says toss or off, nothing else");
+  assert.doesNotMatch(lines.join("\n"), /key|secret|token|password/i);
+});
+
 test("ads: the switch is one exact word", () => {
   assert.equal(adsMode("toss"), "toss");
   for (const v of [undefined, "", "off", "on", "1", "true", "TOSS", " toss", "toss ", "all"]) assert.equal(adsMode(v), "off", JSON.stringify(v));
