@@ -47,7 +47,7 @@ export const FUNNEL_COPY = {
   steps: {
     toss: "Tosses finished",
     share: "Result shared (WhatsApp or picture)",
-    tool: "Opened another tool, or shuffled a batting order",
+    tool: "Opened another free tool",
     scorer: "Opened the Live Cricket Scorer from the toss",
     match: "Started scoring a match",
     signup: "Made an account",

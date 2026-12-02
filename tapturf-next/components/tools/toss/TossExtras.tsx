@@ -1,20 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { Check, Copy, ImageIcon, MessageCircle, Shuffle, Smartphone, Trash2 } from "lucide-react";
+import { ImageIcon, MessageCircle, Smartphone } from "lucide-react";
 import { trackTool } from "@/lib/analytics/tools";
 import { funnelStep } from "@/lib/tools/tossFunnel";
 import { canvasPng, saveFile, sharesFile } from "@/components/ui/canvasFile";
 import {
   COINS,
   NAME_MAX,
-  ORDER_MAX,
   TOSS_COPY as C,
-  historyLines,
-  orderNames,
-  orderText,
-  shuffled,
   teamName,
   tossCardOf,
   tossShareText,
@@ -27,10 +21,9 @@ import { drawTossCard } from "./drawTossCard";
 
 /**
  * The optional parts of the Cricket Toss (lib/tools/tossMatch.ts has every
- * rule and word): Match Mode's fields, sharing the result, the last
- * tosses, a random batting order, the coin's look and the home screen
- * hint. None of them is in the way of the quick toss: each is a quiet row
- * that opens only when tapped, or shows only after the coin has landed.
+ * rule and word): Match Mode's fields, sharing the result, the coin's look
+ * and the home screen hint. None of them is in the way of the quick toss:
+ * each opens only when tapped, or shows only after the coin has landed.
  */
 
 const TOOL = "toss";
@@ -115,121 +108,6 @@ export function TossShare({ record }: { record: TossRecord }) {
   );
 }
 
-/** The last tosses on this phone. */
-export function TossHistory({ list, now, onClear }: { list: TossRecord[]; now: number; onClear: () => void }) {
-  if (!list.length) return null;
-  return (
-    <details className="group rounded-2xl border border-primary-200 bg-white">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-3.5 text-[15px] font-semibold text-primary-900 [&::-webkit-details-marker]:hidden">
-        <span>
-          {C.history} <span className="font-normal text-primary-500 tabular-nums">({list.length})</span>
-        </span>
-        <span className="text-[13px] font-normal text-primary-500 group-open:hidden">Show</span>
-      </summary>
-      <div className="px-3.5 pb-3">
-        <ul className="divide-y divide-primary-100">
-          {list.map((r) => {
-            const l = historyLines(r, now);
-            return (
-              <li key={r.at} className="py-2">
-                <p className="text-[14px] font-semibold text-primary-900 break-words">{l.main}</p>
-                <p className="text-[12px] text-primary-500 break-words">{l.sub}</p>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="mt-1 flex items-center justify-between gap-3">
-          <p className="text-[12px] text-primary-400">{C.historyNote}</p>
-          <button type="button" onClick={onClear} className="min-h-11 px-2 inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary-600 hover:text-primary-900">
-            <Trash2 className="w-3.5 h-3.5" aria-hidden /> {C.clear}
-          </button>
-        </div>
-      </div>
-    </details>
-  );
-}
-
-/** A random batting order: names in, a shuffled list out. */
-export function BattingOrder({ team }: { team?: string | null }) {
-  const [text, setText] = useState("");
-  const [order, setOrder] = useState<string[] | null>(null);
-  const [copied, setCopied] = useState(false);
-  const names = orderNames(text);
-  const shuffle = () => {
-    if (names.length < 2) return;
-    const rand = () => {
-      try {
-        return crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
-      } catch {
-        return Math.random();
-      }
-    };
-    setOrder(shuffled(names, rand));
-    setCopied(false);
-    trackTool("tool_action", TOOL, { action: "batting_order", players: names.length });
-    funnelStep("tool");
-  };
-  const copy = async () => {
-    if (!order) return;
-    const body = orderText(order, team);
-    try {
-      await navigator.clipboard.writeText(body);
-      setCopied(true);
-    } catch {
-      window.prompt(C.copyOrder, body);
-    }
-  };
-  return (
-    <details className="group rounded-2xl border border-primary-200 bg-white">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-3.5 text-[15px] font-semibold text-primary-900 [&::-webkit-details-marker]:hidden">
-        <span className="inline-flex items-center gap-2">
-          <Shuffle className="w-4 h-4 text-accent-600" aria-hidden /> {C.order}
-        </span>
-        <span className="text-[13px] font-normal text-primary-500 group-open:hidden">Open</span>
-      </summary>
-      <div className="px-3.5 pb-3.5">
-        <label htmlFor="toss-order" className="block text-[13px] font-semibold text-primary-800 mb-1.5">
-          {C.orderHint}
-        </label>
-        <textarea
-          id="toss-order"
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value.slice(0, 600));
-            setOrder(null);
-          }}
-          rows={4}
-          placeholder={"Asha\nRavi\nKiran\nMeera"}
-          className="w-full rounded-xl bg-primary-50 border border-primary-200 px-3.5 py-3 text-[16px] text-primary-900 placeholder:text-primary-300 focus:outline-none focus:ring-2 focus:ring-accent-500/40 focus:bg-white transition-colors"
-        />
-        <p className="mt-1 text-[12px] text-primary-400 tabular-nums">
-          {names.length} of {ORDER_MAX} players{names.length === 1 ? ", add one more" : ""}
-        </p>
-        <div className="mt-2 flex gap-2">
-          <button type="button" onClick={shuffle} disabled={names.length < 2} className="press-tight inline-flex items-center justify-center gap-2 h-12 px-5 rounded-full bg-primary-900 text-white text-[15px] font-bold hover:bg-accent-600 disabled:opacity-40">
-            <Shuffle className="w-4 h-4" aria-hidden /> {order ? C.reshuffle : C.shuffle}
-          </button>
-          {order && (
-            <button type="button" onClick={() => void copy()} className="press-tight inline-flex items-center justify-center gap-2 h-12 px-4 rounded-full border border-primary-200 bg-white text-[14px] font-semibold text-primary-800">
-              {copied ? <Check className="w-4 h-4 text-accent-600" aria-hidden /> : <Copy className="w-4 h-4" aria-hidden />} {copied ? C.copied : C.copyOrder}
-            </button>
-          )}
-        </div>
-        {order && (
-          <ol aria-live="polite" className="mt-3 rounded-xl bg-primary-900 text-white px-4 py-3 space-y-1 text-[15px]">
-            {order.map((n, i) => (
-              <li key={n} className="flex gap-3">
-                <span className="w-5 shrink-0 text-right tabular-nums text-primary-300">{i + 1}</span>
-                <span className="min-w-0 break-words">{n}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
-    </details>
-  );
-}
-
 /** The coin's look and the buzz when it lands. */
 export function CoinSettings({ coin, onCoin, buzz, onBuzz, canBuzz }: { coin: CoinStyle; onCoin: (c: CoinStyle) => void; buzz: boolean; onBuzz: (on: boolean) => void; canBuzz: boolean }) {
   return (
@@ -266,26 +144,5 @@ export function ShortcutHint({ onOpen }: { onOpen: () => void }) {
         {C.shortcutCta}
       </button>
     </p>
-  );
-}
-
-/** The other tools, once the toss is done. */
-export function NextTools({ items }: { items: { href: string; label: string }[] }) {
-  return (
-    <div className="flex flex-wrap justify-center gap-1.5">
-      {items.map((t) => (
-        <Link
-          key={t.href}
-          href={t.href}
-          onClick={() => {
-            trackTool("tool_cta_clicked", TOOL, { href: t.href });
-            funnelStep("tool");
-          }}
-          className="press-tight inline-flex items-center min-h-11 px-3.5 rounded-full bg-primary-100 text-[13px] font-semibold text-primary-800 hover:bg-primary-200"
-        >
-          {t.label}
-        </Link>
-      ))}
-    </div>
   );
 }

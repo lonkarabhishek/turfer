@@ -4,33 +4,24 @@ import {
   COINS,
   FUNNEL_STEPS,
   HANDOFF_MAX_MS,
-  HISTORY_MAX,
-  ORDER_MAX,
   TOSS_COPY,
-  agoWords,
   battingFirst,
   callLine,
   coinStyleOf,
   decisionLine,
   handoffNote,
   handoffOf,
-  historyLines,
-  orderNames,
-  orderText,
-  parseHistory,
   readHandoff,
-  shuffled,
   teamName,
   toRecord,
   tossCardOf,
   tossShareText,
   winnerOf,
-  withToss,
   type TossRecord,
 } from "./tossMatch";
 import { AFTER_TOSS_MS, funnelNext, readNote } from "./tossFunnel";
 
-// The Cricket Toss beyond the flip: Match Mode's words, the kept tosses, the hand-off, the batting order, the funnel.
+// The Cricket Toss beyond the flip: Match Mode's words, the hand-off, the funnel.
 
 const T0 = 1_800_000_000_000;
 const rec = (o: Partial<TossRecord> = {}): TossRecord => ({ at: T0, face: "heads", call: "heads", pick: null, teams: { a: "Titans", b: "Strikers", caller: "a" }, ...o });
@@ -72,25 +63,10 @@ test("what is shared: the WhatsApp text and the picture's words", () => {
   assert.equal(tossCardOf(rec({ teams: null, face: "tails" })).headline, "Called it wrong");
 });
 
-test("the last tosses: newest first, twenty at most, a chosen bat or bowl replaces its toss, junk is left out", () => {
-  let list: TossRecord[] = [];
-  for (let i = 0; i < 25; i++) list = withToss(list, rec({ at: T0 + i }));
-  assert.equal(list.length, HISTORY_MAX);
-  assert.equal(list[0].at, T0 + 24);
-  list = withToss(list, rec({ at: T0 + 24, pick: "bat" }));
-  assert.equal(list.length, HISTORY_MAX);
-  assert.equal(list[0].pick, "bat");
-  assert.deepEqual(parseHistory(JSON.stringify(list)), list);
-  assert.deepEqual(parseHistory(JSON.stringify([rec(), { at: "x" }, 5, rec({ at: T0 + 1, teams: null }), { ...rec(), teams: { a: 1 } }])).map((r) => r.at), [T0, T0 + 1]);
-  for (const bad of [null, "", "{", "{}", "x".repeat(30_000)]) assert.deepEqual(parseHistory(bad), []);
+test("a toss read back: a pick that is none and names too long are tidied, junk is nothing", () => {
   assert.equal(toRecord({ ...rec(), pick: "field" })?.pick, null);
   assert.equal(toRecord({ ...rec(), teams: { a: "x".repeat(60), b: "<b>", caller: "a" } })?.teams?.a.length, 24);
-  assert.deepEqual(historyLines(rec({ pick: "bat" }), T0 + 2 * 3_600_000), { main: "Titans won the toss and chose to bat.", sub: "Titans vs Strikers · heads · 2 h ago" });
-  assert.deepEqual(historyLines(rec({ teams: null, face: "tails" }), T0 + 30_000), { main: "You lost the toss.", sub: "tails · just now" });
-  assert.equal(agoWords(T0, T0 + 5 * 60_000), "5 min ago");
-  assert.equal(agoWords(T0, T0 + 26 * 3_600_000), "yesterday");
-  assert.equal(agoWords(T0, T0 + 3 * 86_400_000), "3 days ago");
-  assert.match(agoWords(T0, T0 + 30 * 86_400_000), /^\d{1,2} [A-Z][a-z]{2}$/);
+  for (const bad of [null, 5, "x", [], { at: "x" }, { ...rec(), teams: { a: 1 } }]) assert.equal(toRecord(bad), null);
 });
 
 test("the hand-off to the scorer: the teams and who bats first, for half an hour, this toss only", () => {
@@ -104,24 +80,6 @@ test("the hand-off to the scorer: the teams and who bats first, for half an hour
   assert.equal(readHandoff(JSON.stringify({ ...h, first: "c" }), T0)?.first, null);
   assert.equal(handoffNote(h!), "From your toss: Titans bat first.");
   assert.equal(handoffNote({ ...h!, first: null }), "From your toss: Titans vs Strikers.");
-});
-
-test("a random batting order: every name once, fairly", () => {
-  assert.deepEqual(orderNames("Asha\n ravi ,Kiran\n\nasha\nMeera"), ["Asha", "ravi", "Kiran", "Meera"]);
-  assert.equal(orderNames(Array.from({ length: 30 }, (_, i) => `P${i}`).join("\n")).length, ORDER_MAX);
-  const names = ["A", "B", "C", "D", "E"];
-  let seed = 11;
-  const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-  const firsts: Record<string, number> = {};
-  for (let i = 0; i < 5000; i++) {
-    const o = shuffled(names, rand);
-    assert.deepEqual([...o].sort(), names);
-    firsts[o[0]] = (firsts[o[0]] ?? 0) + 1;
-  }
-  for (const n of names) assert.ok(firsts[n] > 800 && firsts[n] < 1200, `${n} opens ${firsts[n]} of 5000`);
-  assert.deepEqual(shuffled(names, () => 0.999999), names.slice(), "the top of the range never reaches past the list");
-  assert.deepEqual(names, ["A", "B", "C", "D", "E"], "the list handed in is left as it was");
-  assert.equal(orderText(["Asha", "Ravi"], "Titans"), "Batting order: Titans\n1. Asha\n2. Ravi\nShuffled on TapTurf: https://www.tapturf.in/tools/cricket-toss");
 });
 
 test("the coin's looks, and the words", () => {

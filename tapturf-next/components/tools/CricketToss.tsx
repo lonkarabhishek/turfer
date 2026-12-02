@@ -19,18 +19,16 @@ import {
   coinStyleOf,
   decisionLine,
   handoffOf,
-  parseHistory,
   teamName,
   toTeams,
   winnerOf,
-  withToss,
   type CoinStyle,
   type TossRecord,
   type TossTeams,
 } from "@/lib/tools/tossMatch";
 import { ToolCta } from "./ToolCta";
 import { TossCoin, type TossCoinHandle } from "./TossCoin";
-import { BattingOrder, CoinSettings, MatchFields, NextTools, ShortcutHint, TossHistory, TossShare } from "./toss/TossExtras";
+import { CoinSettings, MatchFields, ShortcutHint, TossShare } from "./toss/TossExtras";
 import type { BeforeInstallPromptEvent } from "@/components/install/InstallGuide";
 
 // The install steps, fetched only if someone taps "Add to home screen".
@@ -39,14 +37,7 @@ const InstallGuide = dynamic(() => import("@/components/install/InstallGuide").t
 const TOOL = "toss";
 /** Where a toss leads: the match itself. Shown once the coin has landed. */
 const SCORER_HREF = "/tools/cricket-live-scorer";
-const BOARD_HREF = "/tools/live-scoreboard";
-/** The other tools a toss leads to, offered once the coin has landed. */
-const NEXT_TOOLS = [
-  { href: "/tools/cricket-team-generator", label: "Pick the teams" },
-  { href: "/tools/match-expense-splitter", label: "Split the costs" },
-  { href: BOARD_HREF, label: "Another sport: Live Scoreboard" },
-];
-/** Tosses on this phone before the home screen hint shows. */
+/** Tosses in this visit before the home screen hint shows. */
 const SHORTCUT_FROM = 3;
 const NO_TEAMS: TossTeams = { a: "", b: "", caller: "a" };
 
@@ -106,12 +97,10 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
   const [pick, setPick] = useState<Pick | null>(null);
   const [nudged, setNudged] = useState(false);
   const [tosses, setTosses] = useState(0);
-  // Everything below is optional and off until asked for (lib/tools/tossMatch.ts): Match Mode, the last tosses, the coin's look.
+  // Everything below is optional and off until asked for (lib/tools/tossMatch.ts): Match Mode, the coin's look.
   const [matchOn, setMatchOn] = useState(false);
   const [teams, setTeams] = useState<TossTeams>(NO_TEAMS);
   const [record, setRecord] = useState<TossRecord | null>(null);
-  const [history, setHistory] = useState<TossRecord[]>([]);
-  const [now, setNow] = useState(0);
   const [coinStyle, setCoinStyle] = useState<CoinStyle>("gold");
   const [buzz, setBuzz] = useState(false);
   const [canBuzz, setCanBuzz] = useState(false);
@@ -127,8 +116,9 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
     trackTool("tool_opened", TOOL);
     // What this phone kept, read after mount so the server and the first paint agree.
     const t = setTimeout(() => {
+      // The list of earlier tosses is no longer kept or shown (the site owner, 2 Dec 2026): what a phone still has is cleared.
+      keep(HISTORY_KEY, null);
       try {
-        setHistory(parseHistory(localStorage.getItem(HISTORY_KEY)));
         const kept = JSON.parse(localStorage.getItem(TEAMS_KEY) ?? "null") as { on?: unknown } | null;
         const keptTeams = toTeams(kept);
         if (keptTeams) {
@@ -140,7 +130,6 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
       } catch {
         // Storage blocked or not JSON: a plain quick toss.
       }
-      setNow(Date.now());
       setCanBuzz(typeof navigator.vibrate === "function");
       // The home screen hint is for a phone's browser, not for TapTurf already opened from the home screen.
       let standalone = false;
@@ -167,32 +156,24 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
     setMatchOn(on);
     keep(TEAMS_KEY, JSON.stringify({ ...next, on }));
   };
-  const saveHistory = (list: TossRecord[]) => {
-    setHistory(list);
-    keep(HISTORY_KEY, list.length ? JSON.stringify(list) : null);
-  };
 
   // Stable, so calling heads or tails doesn't re-render the coin.
   const callNow = useRef(call);
-  const latest = useRef({ matchOn, teams, buzz, history });
+  const latest = useRef({ matchOn, teams, buzz });
   useEffect(() => {
     callNow.current = call;
-    latest.current = { matchOn, teams, buzz, history };
-  }, [call, matchOn, teams, buzz, history]);
+    latest.current = { matchOn, teams, buzz };
+  }, [call, matchOn, teams, buzz]);
   const onResult = useCallback((result: Side) => {
     setFace(result);
     setPhase("landed");
     const l = latest.current;
     trackTool("tool_result_generated", TOOL, { result, won: result === callNow.current, match: l.matchOn });
     if (!callNow.current) return;
-    // The toss as it is kept on this phone and shared; the step everything after it is counted from.
+    // The toss as it is shared; the step everything after it is counted from.
     const at = Date.now();
     const rec: TossRecord = { at, face: result, call: callNow.current, pick: null, teams: l.matchOn ? l.teams : null };
     setRecord(rec);
-    setNow(at);
-    const list = withToss(l.history, rec);
-    setHistory(list);
-    keep(HISTORY_KEY, JSON.stringify(list));
     funnelStep("toss", at);
     // The page's own count: the first toss finished in this page load (lib/tools/tossPage.ts).
     if (!firstCounted.current) {
@@ -208,13 +189,10 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
     }
   }, []);
 
-  /** Bat or bowl, chosen by whoever won: the toss kept on this phone and the one shared follow. */
+  /** Bat or bowl, chosen by whoever won: the toss that is shared follows. */
   const choose = (p: Pick) => {
     setPick(p);
-    if (!record) return;
-    const rec = { ...record, pick: p };
-    setRecord(rec);
-    saveHistory(withToss(history, rec));
+    if (record) setRecord({ ...record, pick: p });
   };
 
   // `forced` is the test hook below; it may interrupt a toss, and the coin lands the first one.
@@ -439,9 +417,6 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
               </span>
               <ChevronRight className="h-5 w-5 shrink-0 text-primary-400" aria-hidden />
             </Link>
-            <div className="mt-2.5">
-              <NextTools items={NEXT_TOOLS} />
-            </div>
           </div>
         )}
       </div>
@@ -471,9 +446,7 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
             canBuzz={canBuzz}
           />
         )}
-        <BattingOrder team={winnerName ?? null} />
-        <TossHistory list={history} now={now} onClear={() => saveHistory([])} />
-        {canInstall && history.length >= SHORTCUT_FROM && <ShortcutHint onOpen={install} />}
+        {canInstall && tosses >= SHORTCUT_FROM && <ShortcutHint onOpen={install} />}
       </div>
       {guide && <InstallGuide device={guide} onClose={() => setGuide(null)} />}
 

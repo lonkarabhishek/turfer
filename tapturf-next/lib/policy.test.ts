@@ -464,13 +464,17 @@ test("policy: what the coin toss keeps on the phone, and the count of what follo
   const page = privacyPage.replace(/\s+/g, " ");
   const at = page.indexOf('id: "device"');
   const device = page.slice(at, page.indexOf("</p>", at));
-  assert.match(device, /your last 20 coin tosses with the team names you typed and the coin you picked \(until you clear them\), a note of your latest toss that lasts until you close the tab \(so what you do next can be counted, as &ldquo;When you use our free tools&rdquo; says\),/);
+  assert.match(device, /the team names you typed for a coin toss and the coin you picked, a note of your latest toss that lasts until you close the tab \(so what you do next can be counted, as &ldquo;When you use our free tools&rdquo; says\),/);
   const toolsAt = page.indexOf("<strong>When you use our free tools.</strong>");
   const tools = page.slice(toolsAt, page.indexOf("</p>", toolsAt));
   assert.match(tools, /After a finished coin toss we also count what happens next in that browser tab within the hour: the result shared, another tool opened, a match started, an account made, a game hosted\. Each is added to a daily total and nothing else is kept: no account, no tag, no IP address, so the totals say how many tosses led somewhere and never who tossed\./);
   // What the page says is what the code and the table do.
   const rules = fs.readFileSync(path.join(process.cwd(), "lib/tools/tossMatch.ts"), "utf8");
-  assert.match(rules, /export const HISTORY_MAX = 20;/);
+  // The list of earlier tosses is gone (the site owner, 2 Dec 2026): nothing writes it, and the page clears what a phone still has.
+  assert.doesNotMatch(rules, /HISTORY_MAX|parseHistory|withToss/);
+  const tossUi = fs.readFileSync(path.join(process.cwd(), "components/tools/CricketToss.tsx"), "utf8");
+  assert.match(tossUi, /keep\(HISTORY_KEY, null\);/);
+  assert.equal(tossUi.match(/HISTORY_KEY/g)?.length, 2, "imported and cleared, never written");
   const funnel = fs.readFileSync(path.join(process.cwd(), "lib/tools/tossFunnel.ts"), "utf8");
   assert.match(funnel, /window\.sessionStorage/, "the note is the tab's, gone when it closes");
   assert.doesNotMatch(funnel, /localStorage/);

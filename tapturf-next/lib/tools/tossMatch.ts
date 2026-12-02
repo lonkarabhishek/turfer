@@ -5,10 +5,12 @@
  * "Keep the existing quick toss experience completely frictionless"). All
  * of it is optional and none of it stands between a visitor and the coin:
  * Match Mode (two team names and who calls, so the result reads "Titans
- * won the toss and chose to bat"), the words that are shared, the last
- * tosses kept on this phone, the hand-off that starts the Live Cricket
- * Scorer with the same teams and who bats first, a random batting order,
- * and the coin's look. Pure: no clock, no storage, no network here.
+ * won the toss and chose to bat"), the words that are shared, the
+ * hand-off that starts the Live Cricket Scorer with the same teams and who
+ * bats first, and the coin's look. Pure: no clock, no storage, no network
+ * here. (A list of recent tosses, a random batting order and links to
+ * other tools were on the result screen for a day; the site owner, 2 Dec
+ * 2026, of a screenshot of them: "these arent needed".)
  */
 
 export type TossSide = "heads" | "tails";
@@ -81,10 +83,10 @@ export function tossCardOf(r: TossRecord): TossCard {
   };
 }
 
-// ── The last tosses, on this phone ──────────────────────────────────────
+// ── What this phone keeps ───────────────────────────────────────────────
 
+/** Where the list of earlier tosses was kept until 2 Dec 2026. Nothing is written there now: the toss page clears it. */
 export const HISTORY_KEY = "tapturf_toss_history_v1";
-export const HISTORY_MAX = 20;
 /** Match Mode's team names, so the next toss starts with them. */
 export const TEAMS_KEY = "tapturf_toss_teams_v1";
 
@@ -105,38 +107,6 @@ export function toRecord(v: unknown): TossRecord | null {
   const teams = o.teams == null ? null : toTeams(o.teams);
   if (o.teams != null && !teams) return null;
   return { at: o.at, face: o.face, call: o.call, pick: o.pick === "bat" || o.pick === "bowl" ? o.pick : null, teams };
-}
-
-/** The kept list read back, newest first; anything that is not a toss is left out, junk is an empty list. */
-export function parseHistory(raw: string | null | undefined): TossRecord[] {
-  if (!raw || raw.length > 20_000) return [];
-  try {
-    const v: unknown = JSON.parse(raw);
-    return Array.isArray(v) ? v.map(toRecord).filter((r): r is TossRecord => r !== null).slice(0, HISTORY_MAX) : [];
-  } catch {
-    return [];
-  }
-}
-
-/** The list with this toss first. The same toss again (its bat or bowl chosen since) takes the place of its earlier copy. */
-export const withToss = (list: readonly TossRecord[], r: TossRecord): TossRecord[] => [r, ...list.filter((x) => x.at !== r.at)].slice(0, HISTORY_MAX);
-
-/** "2 min ago", "3 h ago", "yesterday", "4 days ago", then the date. */
-export function agoWords(at: number, now: number): string {
-  const min = Math.max(0, Math.floor((now - at) / 60_000));
-  if (min < 1) return "just now";
-  if (min < 60) return `${min} min ago`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `${h} h ago`;
-  const d = Math.floor(h / 24);
-  if (d === 1) return "yesterday";
-  if (d < 7) return `${d} days ago`;
-  return new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" }).format(new Date(at));
-}
-
-/** A history row: "Titans won the toss and chose to bat." over "Titans vs Strikers · heads · 2 h ago". */
-export function historyLines(r: TossRecord, now: number): { main: string; sub: string } {
-  return { main: decisionLine(r), sub: [r.teams ? `${teamName(r.teams, "a")} vs ${teamName(r.teams, "b")}` : null, r.face, agoWords(r.at, now)].filter(Boolean).join(" · ") };
 }
 
 // ── Starting the Live Cricket Scorer from the toss ──────────────────────
@@ -170,38 +140,6 @@ export function readHandoff(raw: string | null | undefined, now: number): TossHa
 
 /** "From your toss: Titans bat first." */
 export const handoffNote = (h: TossHandoff): string => (h.first ? `From your toss: ${h.first === "a" ? h.teamA : h.teamB} bat first.` : `From your toss: ${h.teamA} vs ${h.teamB}.`);
-
-// ── A random batting order ──────────────────────────────────────────────
-
-export const ORDER_MAX = 15;
-
-/** The names typed, one a line or comma separated: each once, at most fifteen. */
-export function orderNames(text: string): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of text.split(/\r?\n|,/)) {
-    const n = oneLine(raw).slice(0, NAME_MAX);
-    const k = n.toLowerCase();
-    if (!n || seen.has(k)) continue;
-    seen.add(k);
-    out.push(n);
-    if (out.length >= ORDER_MAX) break;
-  }
-  return out;
-}
-
-/** A fair shuffle (Fisher-Yates). rand: a number from 0 up to but not 1, as Math.random gives. */
-export function shuffled<T>(items: readonly T[], rand: () => number): T[] {
-  const a = [...items];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.min(i, Math.floor(rand() * (i + 1)));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-/** "Batting order\n1. Asha\n2. Ravi" with the team's name when there is one. */
-export const orderText = (names: readonly string[], team?: string | null): string => [`Batting order${team ? `: ${team}` : ""}`, ...names.map((n, i) => `${i + 1}. ${n}`), `Shuffled on TapTurf: ${TOSS_URL}`].join("\n");
 
 // ── The coin's look, and a buzz when it lands ───────────────────────────
 
@@ -241,15 +179,6 @@ export const TOSS_COPY = {
   score: "Score this match live",
   scoreWith: (a: string, b: string) => `Start scoring ${a} vs ${b}`,
   scoreSub: "Ball by ball on your phone. Free, and your group can follow along.",
-  history: "Recent tosses",
-  historyNote: "Kept on this phone only.",
-  clear: "Clear",
-  order: "Random batting order",
-  orderHint: "Names, one per line",
-  shuffle: "Shuffle",
-  reshuffle: "Shuffle again",
-  copyOrder: "Copy order",
-  copied: "Copied",
   coin: "Coin",
   buzz: "Buzz when it lands",
   shortcut: "Use the toss often? Add TapTurf to your home screen.",

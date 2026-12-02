@@ -2,6 +2,7 @@ import { hasSignIn, signInKnown, signInToken, type TokenCheck } from "../account
 import { gaParams, makeDeviceTag, DEVICE_RE, toolUseOf, toolUseBody, signedInInit, type ToolUse } from "../tools/usage";
 import { analyticsAllowed } from "../consent";
 import { gaEvent } from "./ga";
+import { funnelStep } from "../tools/tossFunnel";
 
 /**
  * GA4 events for the free cricket tools. Same gtag the rest of the
@@ -18,9 +19,17 @@ import { gaEvent } from "./ga";
 /** tool_action: a milestone inside a longer tool session, like an over or a wicket in the live scorer. */
 export type ToolEvent = "tool_opened" | "tool_used" | "tool_result_generated" | "tool_cta_clicked" | "tool_action";
 
+/**
+ * Not "another tool" after a toss (lib/tools/tossFunnel.ts, the step `tool`): the toss itself, the Live Cricket
+ * Scorer (opening it from a toss is its own step, `scorer`) and the pages that follow someone else's score.
+ */
+const NOT_ANOTHER_TOOL = new Set(["toss", "live_scorer", "live_follow", "live_tournament"]);
+
 export function trackTool(event: ToolEvent, tool: string, params: Record<string, string | number | boolean> = {}) {
   if (typeof window === "undefined") return;
   gaEvent(event, { tool, ...gaParams(params) });
+  // Another free tool opened in the same tab within the hour after a toss: counted once for that toss, and only then.
+  if (event === "tool_opened" && !NOT_ANOTHER_TOOL.has(tool)) funnelStep("tool");
   const use = toolUseOf(event, tool, params);
   if (use) logUse(use);
 }
