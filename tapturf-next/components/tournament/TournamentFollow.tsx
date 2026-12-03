@@ -834,37 +834,36 @@ function Bracket({
   );
 }
 
+/**
+ * One quiet line at the foot of the page: start a tournament of your own,
+ * the venue (or a turf to play at), and the way to report this one. It
+ * was a card with two big buttons until the site owner found it
+ * distracting on a page people open to follow a tournament (3 Dec 2026:
+ * "make this smaller in one line only").
+ */
 function Ctas({ venue, code }: { venue: { id: string; slug: string | null; name: string } | null; code?: string }) {
   return (
-    <section className="mt-10 space-y-3">
-      <div className="rounded-2xl border border-primary-200 bg-white p-4">
-        <h2 className="text-[16px] font-bold text-primary-900">Running a tournament yourself?</h2>
-        <p className="mt-1 text-[14px] text-primary-600">Set it up in a minute: fixtures made for you, a points table with NRR, every match scored live. Free, one link for everyone.</p>
-        <div className="mt-3 flex flex-col sm:flex-row gap-2">
-          <CtaLink href="/tournament/new" primary>
-            Start a live tournament <ArrowRight className="w-4 h-4" aria-hidden />
-          </CtaLink>
-          <CtaLink href={venue ? turfPath(venue) : "/sport/box-cricket"}>{venue ? (venue.name.length > 22 ? "See the venue" : `About ${venue.name}`) : "Find a box cricket turf"}</CtaLink>
-        </div>
-      </div>
+    <nav aria-label="More on TapTurf" className="mt-8 flex flex-wrap items-center justify-center gap-x-1 text-[13px] text-primary-400">
+      <FootLink href="/tournament/new">Start your own tournament</FootLink>
+      <span aria-hidden>·</span>
+      <FootLink href={venue ? turfPath(venue) : "/sport/box-cricket"}>{venue ? "See the venue" : "Find a turf"}</FootLink>
       {code && (
-        <p className="text-center text-[12px] text-primary-500">
-          <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`Report tournament ${code}`)}`} className="underline underline-offset-2 hover:text-primary-800">
-            Report this tournament
+        <>
+          <span aria-hidden>·</span>
+          <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`Report tournament ${code}`)}`} aria-label="Report this tournament" className={FOOT_LINK}>
+            Report
           </a>
-        </p>
+        </>
       )}
-    </section>
+    </nav>
   );
 }
 
-function CtaLink({ href, children, primary }: { href: string; children: ReactNode; primary?: boolean }) {
+const FOOT_LINK = "inline-flex items-center min-h-11 px-1.5 text-primary-600 underline underline-offset-2 hover:text-primary-900";
+
+function FootLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link
-      href={href}
-      onClick={() => trackTool("tool_cta_clicked", TOOL, { href })}
-      className={`press-tight inline-flex items-center justify-center gap-2 h-12 px-5 rounded-full text-[15px] font-semibold transition-colors ${primary ? "bg-primary-900 text-white hover:bg-accent-600" : "border-2 border-primary-200 bg-white text-primary-800 hover:border-primary-400"}`}
-    >
+    <Link href={href} onClick={() => trackTool("tool_cta_clicked", TOOL, { href })} className={FOOT_LINK}>
       {children}
     </Link>
   );

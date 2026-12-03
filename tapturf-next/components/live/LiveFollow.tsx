@@ -4,7 +4,7 @@ import { QrToggle } from "@/components/ui/QrToggle";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, Copy, Loader2, LogIn, Share2 } from "lucide-react";
+import { Check, Copy, Loader2, LogIn, Share2 } from "lucide-react";
 import { derive, toScorecard, type MatchView } from "@/lib/cricket/scoring";
 import { clockMs, deriveBoard } from "@/lib/board";
 import type { BoardSport } from "@/lib/board/types";
@@ -401,58 +401,47 @@ function StateCard({ state }: { state: keyof typeof STATES }) {
   );
 }
 
-function CtaLink({ href, children, primary }: { href: string; children: ReactNode; primary?: boolean }) {
+const FOOT_LINK = "inline-flex items-center min-h-11 px-1.5 text-primary-600 underline underline-offset-2 hover:text-primary-900";
+
+function FootLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link
-      href={href}
-      onClick={() => trackTool("tool_cta_clicked", TOOL, { href })}
-      className={`press-tight inline-flex items-center justify-center gap-2 h-12 px-5 rounded-full text-[15px] font-semibold transition-colors ${primary ? "bg-primary-900 text-white hover:bg-accent-600" : "border-2 border-primary-200 bg-white text-primary-800 hover:border-primary-400"}`}
-    >
+    <Link href={href} onClick={() => trackTool("tool_cta_clicked", TOOL, { href })} className={FOOT_LINK}>
       {children}
     </Link>
   );
 }
 
 /** The follower's way to score their own game and find a place to play it, for the sport on screen. */
-function ctasFor(sport: BoardSport | "cricket" | undefined): { body: string; tool: { href: string; label: string }; find: { href: string; label: string } } {
-  if (sport === "cricket") {
-    return {
-      body: "Score it ball by ball on your phone and share a live link like this one.",
-      tool: { href: "/tools/cricket-live-scorer", label: "Score your own match, free" },
-      find: { href: "/sport/box-cricket", label: "Find a box cricket turf" },
-    };
-  }
-  const body = "Score it on your phone and share a live link like this one.";
+function ctasFor(sport: BoardSport | "cricket" | undefined): { tool: { href: string; label: string }; find: { href: string; label: string } } {
+  if (sport === "cricket") return { tool: { href: "/tools/cricket-live-scorer", label: "Score your own match" }, find: { href: "/sport/box-cricket", label: "Find a turf" } };
   // Not known yet (waiting, turned off): the tools page has both scorers.
-  if (!sport) return { body, tool: { href: "/tools", label: "Score your own match, free" }, find: { href: "/turfs", label: "Find a turf or court" } };
+  if (!sport) return { tool: { href: "/tools", label: "Score your own match" }, find: { href: "/turfs", label: "Find a turf or court" } };
   const page = sport === "other" ? undefined : sportBySlug(sport);
   return {
-    body,
-    tool: { href: "/tools/live-scoreboard", label: "Keep score of your own game, free" },
-    find: page ? { href: `/sport/${page.slug}`, label: `Find a ${page.name.toLowerCase()} ${venueWord(page, 1)}` } : { href: "/turfs", label: "Find a turf or court" },
+    tool: { href: "/tools/live-scoreboard", label: "Keep your own score" },
+    find: page ? { href: `/sport/${page.slug}`, label: `Find a ${venueWord(page, 1)}` } : { href: "/turfs", label: "Find a turf or court" },
   };
 }
 
+/**
+ * One quiet line at the foot of the page: score a match of your own, find
+ * a place to play, and the way to report this link. It was a card with
+ * two big buttons until the site owner found it distracting on a page
+ * people open to follow a score (3 Dec 2026: "make this smaller in one
+ * line only ... Same for live scores as well").
+ */
 function Ctas({ code, sport }: { code: string; sport: BoardSport | "cricket" | undefined }) {
   const report = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`Report live link ${code}`)}`;
   const c = ctasFor(sport);
   return (
-    <>
-      <section className="rounded-2xl border border-primary-200 bg-white p-4">
-        <h2 className="text-[16px] font-bold text-primary-900">Playing a match yourself?</h2>
-        <p className="mt-1 text-[14px] text-primary-600">{c.body}</p>
-        <div className="mt-3 flex flex-col gap-2">
-          <CtaLink href={c.tool.href} primary>
-            {c.tool.label} <ArrowRight className="w-4 h-4" aria-hidden />
-          </CtaLink>
-          <CtaLink href={c.find.href}>{c.find.label}</CtaLink>
-        </div>
-      </section>
-      <p className="text-center text-[12px] text-primary-500">
-        <a href={report} className="underline underline-offset-2 hover:text-primary-800">
-          Report this link
-        </a>
-      </p>
-    </>
+    <nav aria-label="More on TapTurf" className="flex flex-wrap items-center justify-center gap-x-1 text-[13px] text-primary-400">
+      <FootLink href={c.tool.href}>{c.tool.label}</FootLink>
+      <span aria-hidden>·</span>
+      <FootLink href={c.find.href}>{c.find.label}</FootLink>
+      <span aria-hidden>·</span>
+      <a href={report} aria-label="Report this link" className={FOOT_LINK}>
+        Report
+      </a>
+    </nav>
   );
 }
