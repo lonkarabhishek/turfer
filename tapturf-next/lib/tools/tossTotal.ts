@@ -10,10 +10,18 @@
  * totals of finished tosses the tools already keep (public.toss_total,
  * 20261214_toss_total.sql; counting began on 26 Oct 2026, so the line says
  * since when). The page asks GET /api/tools/toss-total once when it opens;
- * the server reads the database at most once a minute. Nothing is shown
- * until the number has come, or when it has not: the line's place is kept
- * either way, so nothing moves. A toss finished on this page adds one to
- * what is shown, as it does to the count. Pure: no clock, no network here.
+ * the answer is a shared copy at most about half a minute old. Nothing is
+ * shown until the number has come, or when it has not: the line's place is
+ * kept either way, so nothing moves. A toss finished on this page adds one
+ * to what is shown, as it does to the count.
+ *
+ * The number never goes back for the person looking at it (the site owner,
+ * 3 Dec 2026: "I did flip but when i reload it still shows 599"): the
+ * highest total a tab has shown is kept in that tab (SEEN_KEY, in
+ * sessionStorage, gone when the tab closes), and a reload shows that or
+ * the shared copy, whichever is higher. What was shown was real (the
+ * shared copy plus this tab's own counted tosses), so the floor is too.
+ * Pure: no clock, no network, no storage here.
  */
 
 export const TOSS_TOTAL_URL = "/api/tools/toss-total";
@@ -23,6 +31,17 @@ export const TOTAL_SHOW_FROM = 100;
 export const COUNT_UP = { from: 24, ms: 700 } as const;
 
 export type TossTotal = { n: number; since: string | null };
+
+/** The highest total this tab has shown, until the tab closes. */
+export const SEEN_KEY = "tt_toss_total_seen";
+/** A kept number further above the shared copy than this is not believed: one tab cannot have tossed that often. */
+export const SEEN_AHEAD_MAX = 500;
+
+/** The total to show: the shared copy, or what this tab already showed when that is higher (and believable). */
+export function withSeen(total: TossTotal, seenRaw: string | null | undefined): TossTotal {
+  const seen = seenRaw && /^\d{1,12}$/.test(seenRaw) ? Number(seenRaw) : 0;
+  return seen > total.n && seen <= total.n + SEEN_AHEAD_MAX ? { n: seen, since: total.since } : total;
+}
 
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

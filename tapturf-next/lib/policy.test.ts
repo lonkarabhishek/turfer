@@ -448,6 +448,12 @@ test("policy: the one public number, the toss total, is said (3 Dec 2026)", () =
   const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261214_toss_total.sql"), "utf8");
   assert.match(sql, /from private[.]tool_uses t/);
   assert.doesNotMatch(sql, /tool_use_log|user_id|device|ip_/);
+  // The one thing the counter keeps on the device: the highest number it showed, for the tab only.
+  const device = page.slice(page.indexOf('title: "Stored on your device"'));
+  assert.match(device, /the highest toss total the Cricket Toss page has shown you [(]until you close the tab, so the number never goes back after your own toss[)],/);
+  assert.match(fs.readFileSync(path.join(process.cwd(), "lib/tools/tossTotal.ts"), "utf8"), /export const SEEN_KEY = "tt_toss_total_seen";/);
+  const ui = fs.readFileSync(path.join(process.cwd(), "components/tools/toss/TossTotal.tsx"), "utf8");
+  assert.doesNotMatch(ui, /localStorage/);
 });
 
 test("policy: the Umpire Counter keeps its taps on the device, and its offline copy is said (2 Dec 2026)", () => {

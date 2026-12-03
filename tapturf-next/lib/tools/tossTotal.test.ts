@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { bannedCopy } from "../seo/defaults";
-import { COUNT_UP, TOSS_TOTAL_URL, TOTAL_SHOW_FROM, countUpAt, parseTotal, sinceWords, totalLine, totalNumber } from "./tossTotal";
+import { COUNT_UP, SEEN_AHEAD_MAX, SEEN_KEY, TOSS_TOTAL_URL, TOTAL_SHOW_FROM, countUpAt, parseTotal, sinceWords, totalLine, totalNumber, withSeen } from "./tossTotal";
 
 const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8");
 
@@ -56,10 +56,26 @@ test("the toss total: one read-only route, the page's own fetch, and nothing abo
   assert.match(route, /"X-Robots-Tag": "noindex"/);
   const server = read("lib/tools/tossTotal.server.ts");
   assert.match(server, /accountRpcIfThere\("toss_total", \{\}\)/, "the one database read, with the server key");
-  assert.match(server, /revalidate: TOSS_TOTAL_FRESH_S/);
+  assert.match(server, /export const TOSS_TOTAL_FRESH_S = 10;/, "a toss shows for everyone within about half a minute");
+  assert.match(route, /`public, max-age=0, s-maxage=[$][{]TOSS_TOTAL_FRESH_S[}], stale-while-revalidate=[$][{]TOSS_TOTAL_FRESH_S[}]`/, "the CDN keeps it a few seconds, a browser never");
   const sql = read("supabase/migrations/20261214_toss_total.sql");
   assert.match(sql, /where t\.tool = 'toss' and t\.event = 'finished'/);
   const ui = read("components/tools/toss/TossTotal.tsx");
-  assert.match(ui, /fetch\(TOSS_TOTAL_URL/);
-  assert.doesNotMatch(ui, /localStorage|sessionStorage|document\.cookie/, "nothing is kept on the device for it");
+  assert.match(ui, /fetch\(TOSS_TOTAL_URL, \{ cache: "no-store" \}\)/);
+  assert.doesNotMatch(ui, /localStorage|document\.cookie/, "nothing outlasts the tab");
+  assert.match(ui, /sessionStorage\.setItem\(SEEN_KEY, String\(shown\)\)/, "only the number shown, for this tab");
+});
+
+test("the toss total: it never goes back for the person looking, and a kept number must be believable", () => {
+  const shared = { n: 599, since: "2026-10-26" };
+  assert.equal(SEEN_KEY, "tt_toss_total_seen");
+  assert.deepEqual(withSeen(shared, "601"), { n: 601, since: "2026-10-26" }, "flipped twice, reloaded before the shared copy caught up");
+  assert.deepEqual(withSeen(shared, "599"), shared);
+  assert.deepEqual(withSeen(shared, "580"), shared, "the shared copy has moved on: it wins");
+  assert.deepEqual(withSeen(shared, null), shared);
+  for (const junk of ["", "abc", "-5", "6e9", "601.5", " 601", "9".repeat(13)]) assert.deepEqual(withSeen(shared, junk), shared, JSON.stringify(junk));
+  assert.deepEqual(withSeen(shared, String(599 + SEEN_AHEAD_MAX)), { n: 599 + SEEN_AHEAD_MAX, since: "2026-10-26" });
+  assert.deepEqual(withSeen(shared, String(599 + SEEN_AHEAD_MAX + 1)), shared, "a number typed into the tab's storage is not shown");
+  // What this tab showed counts its own tosses too: one more of its own adds one more.
+  assert.equal(totalLine(withSeen(shared, "601"), 1)?.n, "602");
 });
