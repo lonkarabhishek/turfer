@@ -1,10 +1,11 @@
 import { describeResult, type ResultChoice } from "../cricket/nrr";
 import { agoWords, instant, istDayNumber } from "../games/when";
 import { stampWords, startVerb } from "./about";
+import { playoffPart, PLAYOFF_NAMES, type PlayoffPart } from "./fixtures";
 import { dayLabel, rangeLabel, timeLabel } from "./format";
 import { cleanText, readDay, readTime } from "./payload";
 import { formatLabel, type Resolution } from "./standings";
-import type { Format, LiveNow, Playoffs, Team, Tournament, TournamentHost } from "./types";
+import type { Format, Legs, LiveNow, Playoffs, Team, Tournament, TournamentHost } from "./types";
 
 /**
  * A live tournament's activity, for the Activity tab of its page (the
@@ -46,7 +47,7 @@ export type LogEntry = { at: number } & (
   | { k: "dates"; fs?: string; fe?: string; ts?: string; te?: string }
   | { k: "overs"; from?: number; to?: number }
   | { k: "points"; p: [number, number, number, number] }
-  | { k: "format"; legs: 1 | 2; playoffs: Playoffs }
+  | { k: "format"; legs: Legs; playoffs: Playoffs }
   | { k: "team"; from: string; to: string }
   | { k: "team_add"; to: string }
   | ({ k: "fx_add"; d?: string; t?: string } & Fx)
@@ -116,8 +117,8 @@ function readEntry(raw: unknown): LogEntry | null {
       return p ? { at, k: "points", p } : null;
     }
     case "format": {
-      const playoffs = o.playoffs === "final" || o.playoffs === "semis" || o.playoffs === "none" ? o.playoffs : null;
-      return playoffs && (o.legs === 1 || o.legs === 2) ? { at, k: "format", legs: o.legs, playoffs } : null;
+      const playoffs = o.playoffs === "final" || o.playoffs === "semis" || o.playoffs === "ipl" || o.playoffs === "none" ? o.playoffs : null;
+      return playoffs && (o.legs === 1 || o.legs === 2 || o.legs === 3 || o.legs === 4) ? { at, k: "format", legs: o.legs, playoffs } : null;
     }
     case "team": {
       const from = text(o.from, 30);
@@ -240,12 +241,25 @@ function resultWords(e: Extract<LogEntry, { k: "res" | "fix" }>): string | null 
   return describeResult({ id: "", teamA: e.h, teamB: e.a, a: inn(e.s[0], e.s[1]), b: inn(e.s[2], e.s[3]), result: e.w }, e.bf ?? "a");
 }
 
-function resultText(e: Fx, words: string | null): string {
-  const said = e.h && e.a ? (words ? resultLine(e.h, e.a, words) : `${e.h} v ${e.a}: result in`) : (words ?? "Result in");
-  return `${e.p ? `${PLACE_TITLE[e.p]}: ` : ""}${said}`;
+/**
+ * What the page's fixtures are called. The log keeps a playoff's place as
+ * s1, s2 or f only, so with the IPL's playoffs the name comes from the
+ * fixture as the page has it now (partOf), which knows Qualifier 2 from
+ * Qualifier 1; a fixture no longer there goes by its place.
+ */
+type Ctx = { format: Format; matches: number; playoffs?: Playoffs; partOf?: (fixture: number) => PlayoffPart | null | undefined };
+
+function placeTitle(e: Fx, ctx: Ctx): string | null {
+  if (!e.p) return null;
+  if (ctx.playoffs !== "ipl") return PLACE_TITLE[e.p];
+  return PLAYOFF_NAMES[ctx.partOf?.(e.f) ?? (e.p === "f" ? "final" : e.p === "s2" ? "elim" : "q1")];
 }
 
-type Ctx = { format: Format; matches: number };
+function resultText(e: Fx, words: string | null, ctx: Ctx): string {
+  const said = e.h && e.a ? (words ? resultLine(e.h, e.a, words) : `${e.h} v ${e.a}: result in`) : (words ?? "Result in");
+  const place = placeTitle(e, ctx);
+  return `${place ? `${place}: ` : ""}${said}`;
+}
 
 /** One stored entry in words, or null when there is nothing to say (also for a kind this build doesn't know). */
 export function logLine(e: LogEntry, ctx: Ctx): { kind: ActivityKind; text: string } | null {
@@ -276,19 +290,19 @@ export function logLine(e: LogEntry, ctx: Ctx): { kind: ActivityKind; text: stri
       const pair = pairOf(e);
       const when = whenWords(e.d, e.t);
       const tail = `${pair ? `: ${pair}` : ""}${when ? `${pair ? ", " : ": "}${when}` : ""}`;
-      return { kind: "added", text: `${e.p ? `${PLACE_TITLE[e.p]} added` : "Match added"}${tail}` };
+      return { kind: "added", text: `${e.p ? `${placeTitle(e, ctx)} added` : "Match added"}${tail}` };
     }
     case "fx_out": {
       const pair = pairOf(e);
-      return { kind: "out", text: `${e.p ? `${PLACE_TITLE[e.p]} taken out` : "Match taken out"}${pair ? `: ${pair}` : ""}` };
+      return { kind: "out", text: `${e.p ? `${placeTitle(e, ctx)} taken out` : "Match taken out"}${pair ? `: ${pair}` : ""}` };
     }
     case "fx_teams": {
       const pair = pairOf(e);
-      if (e.p) return { kind: "changed", text: pair ? `${PLACE_TITLE[e.p]} set: ${pair}` : `${PLACE_TITLE[e.p]}: teams to be decided` };
+      if (e.p) return { kind: "changed", text: pair ? `${placeTitle(e, ctx)} set: ${pair}` : `${placeTitle(e, ctx)}: teams to be decided` };
       return pair ? { kind: "changed", text: `Match changed: now ${pair}` } : null;
     }
     case "fx_move": {
-      const subject = e.p ? PLACE_TITLE[e.p] : (pairOf(e) ?? "A match");
+      const subject = placeTitle(e, ctx) ?? pairOf(e) ?? "A match";
       const from = whenWords(e.fd, e.ft);
       const to = whenWords(e.d, e.t);
       if (from === to) return null;
@@ -297,19 +311,19 @@ export function logLine(e: LogEntry, ctx: Ctx): { kind: ActivityKind; text: stri
     }
     case "live": {
       const pair = pairOf(e);
-      return { kind: "live", text: `${e.p ? (pair ? `${PLACE_TITLE[e.p]}: ${pair}` : PLACE_TITLE[e.p]) : (pair ?? "A match")} went live` };
+      return { kind: "live", text: `${e.p ? (pair ? `${placeTitle(e, ctx)}: ${pair}` : placeTitle(e, ctx)) : (pair ?? "A match")} went live` };
     }
     case "res":
-      return { kind: "result", text: resultText(e, resultWords(e)) };
+      return { kind: "result", text: resultText(e, resultWords(e), ctx) };
     case "fix":
-      return { kind: "fixed", text: `${e.live ? "Result updated" : "Result corrected"}: ${resultText(e, resultWords(e))}` };
+      return { kind: "fixed", text: `${e.live ? "Result updated" : "Result corrected"}: ${resultText(e, resultWords(e), ctx)}` };
     case "clear": {
       const pair = pairOf(e);
-      const what = [e.p ? PLACE_TITLE[e.p] : null, pair].filter(Boolean).join(", ");
+      const what = [placeTitle(e, ctx), pair].filter(Boolean).join(", ");
       return { kind: "cleared", text: `Result cleared${what ? `: ${what}` : ""}` };
     }
     case "draw":
-      return { kind: "draw", text: e.to === "semis" ? "League stage over: the semi-finals are set" : "League stage over: the final is set" };
+      return { kind: "draw", text: e.to !== "semis" ? "League stage over: the final is set" : ctx.playoffs === "ipl" ? "League stage over: the playoffs are set" : "League stage over: the semi-finals are set" };
     case "done":
       return { kind: "finished", text: ctx.format === "bilateral" ? "Series finished" : "Tournament finished" };
     default:
@@ -344,7 +358,8 @@ export function activityLines(i: ActivityInput): ActivityLine[] {
   const log = i.log ?? [];
   const partial = (i.total ?? log.length) > log.length;
   const oldest = log[0]?.at ?? 0;
-  const ctx: Ctx = { format: t.settings.format, matches: t.settings.matches };
+  const partNow = new Map(i.res.fixtures.map((r) => [r.fixture.id, playoffPart(r.fixture, t.settings.playoffs)]));
+  const ctx: Ctx = { format: t.settings.format, matches: t.settings.matches, playoffs: t.settings.playoffs, partOf: (f) => partNow.get(f) };
   const out: (ActivityLine & { order: number })[] = [];
   let order = 0;
   const add = (line: ActivityLine) => out.push({ ...line, order: order++ });
@@ -405,7 +420,7 @@ export function activityLines(i: ActivityInput): ActivityLine[] {
     // Only the newest entries rode in: an older result may be in the part not sent, so it waits for the whole log.
     if (partial && at < oldest) continue;
     const p: Place | undefined = r.fixture.stage === "final" ? "f" : r.fixture.stage === "semi" ? (r.fixture.slot === "s2" ? "s2" : "s1") : undefined;
-    add({ key: `d${r.fixture.id}`, at, kind: "result", text: resultText({ f: r.fixture.id, h: r.homeName, a: r.awayName, p }, l.result.text || null), href: `/live/${r.fixture.live}` });
+    add({ key: `d${r.fixture.id}`, at, kind: "result", text: resultText({ f: r.fixture.id, h: r.homeName, a: r.awayName, p }, l.result.text || null, ctx), href: `/live/${r.fixture.live}` });
   }
 
   // Newest first; at the same moment, the later one noted first.

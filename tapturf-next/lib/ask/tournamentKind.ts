@@ -100,11 +100,14 @@ const KINDS: [TournamentAskKind, RegExp][] = [
 /** Squad questions: "who plays for Titans", "Titans squad". Read once a team is known to be named (tournamentAnswerKind). */
 export const SQUAD = /\b(squad|line[- ]?up|players? (of|in|for)|who plays? for|who (is|are) in|team list|playing (xi|11|eleven)|team sheet)\b/;
 
-/** A match named by its number or its stage: "match 3", "3rd match", "the final", "semi-final 2", "the last match". */
-export type MatchRef = { n: number } | { stage: "final" } | { stage: "semi"; slot: 1 | 2 | null } | { last: true };
+/** A match named by its number or its stage: "match 3", "3rd match", "the final", "semi-final 2", "the last match"; with the IPL's playoffs "qualifier 1", "the eliminator". */
+export type MatchRef = { n: number } | { stage: "final" } | { stage: "semi"; slot: 1 | 2 | null } | { title: "Qualifier 1" | "Qualifier 2" | "Eliminator" } | { last: true };
 
 export function matchRefOf(q: string): MatchRef | null {
   const t = normAsk(q);
+  if (/\beliminator\b/.test(t)) return { title: "Eliminator" };
+  const qualifier = /\bqualifier ?(1|2|one|two)\b|\b(1st|first|2nd|second) qualifier\b|\bq(1|2)\b/.exec(t);
+  if (qualifier) return { title: /^(1|one|1st|first)$/.test(qualifier[1] ?? qualifier[2] ?? qualifier[3] ?? "") ? "Qualifier 1" : "Qualifier 2" };
   const semi = /\bsemi[- ]?finals?(?: ?(1|2|one|two))?\b|\b(1st|first|2nd|second) semi[- ]?final\b|\bsf ?(1|2)\b/.exec(t);
   if (semi) {
     const which = semi[1] ?? semi[2] ?? semi[3] ?? "";

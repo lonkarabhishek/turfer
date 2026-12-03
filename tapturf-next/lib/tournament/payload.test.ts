@@ -55,6 +55,13 @@ test("settings: limits and defaults", () => {
   assert.equal(s.overs, 6, "out of range: the default");
   assert.deepEqual(s.points, { win: 2, tie: 1, nr: 1, loss: 0 });
   assert.equal(readSettings({ format: "league", overs: null }, 4)!.overs, null, "no overs a side: overs faced");
+  // The IPL's playoffs need four teams; a tri-series goes round up to four times, a league twice at most.
+  assert.equal(readSettings({ format: "league", playoffs: "ipl" }, 4)!.playoffs, "ipl");
+  assert.equal(readSettings({ format: "league", playoffs: "ipl" }, 3)!.playoffs, "none");
+  assert.equal(readSettings({ format: "tri", playoffs: "ipl" }, 3)!.playoffs, "none");
+  assert.deepEqual([1, 2, 3, 4, 5, "2"].map((legs) => readSettings({ format: "tri", legs }, 3)!.legs), [1, 2, 3, 4, 1, 1]);
+  assert.deepEqual([1, 2, 3, 4].map((legs) => readSettings({ format: "league", legs }, 4)!.legs), [1, 2, 1, 1]);
+  assert.equal(readSettings({ format: "bilateral", legs: 2 }, 2)!.legs, 1);
   assert.equal(readSettings({ format: "bilateral", matches: 5 }, 2)!.matches, 5);
   assert.equal(readSettings({ format: "bilateral", matches: 50 }, 2)!.matches, 3);
   const v = readSettings({ format: "league", venue: { id: "6F2B1C2D-0000-4000-8000-000000000001", slug: "ranangan-baner", name: " Ranangan ", area: "Baner" } }, 4)!.venue;
@@ -129,4 +136,21 @@ test("changes: each op read from its whitelist", () => {
   assert.ok("error" in readOp({ op: "remove" }), "no secret");
   const s = op({ op: "settings", name: "League", settings: { format: "league", overs: 8 } });
   assert.ok("ok" in s && s.ok.op.op === "settings" && s.ok.op.settings.overs === 8);
+});
+
+test("a create with the new choices: a tri-series three times round, and a league with the IPL's playoffs", () => {
+  const secret = "a".repeat(64);
+  const names = (n: number) => ["Titans", "Kings", "Royals", "Lions", "Hawks"].slice(0, n).map((name) => ({ name, short: null }));
+  const tri = readCreate({ secret, name: "Tri", settings: { format: "tri", legs: 3, playoffs: "final" }, teams: names(3) });
+  assert.ok("ok" in tri);
+  if ("ok" in tri) assert.deepEqual([tri.ok.settings.legs, tri.ok.fixtures.length, tri.ok.fixtures.at(-1)!.stage], [3, 10, "final"]);
+  const ipl = readCreate({ secret, name: "Cup", settings: { format: "league", playoffs: "ipl" }, teams: names(5) });
+  assert.ok("ok" in ipl);
+  if ("ok" in ipl) {
+    assert.deepEqual(ipl.ok.fixtures.slice(-4).map((f) => [f.stage, f.slot]), [["semi", "s1"], ["semi", "s2"], ["semi", null], ["final", "f"]]);
+    // The browser's own list comes back the same, Qualifier 2's empty slot kept.
+    const again = readCreate({ secret, name: "Cup", settings: ipl.ok.settings, teams: names(5), fixtures: ipl.ok.fixtures });
+    assert.ok("ok" in again);
+    if ("ok" in again) assert.deepEqual(again.ok.fixtures, ipl.ok.fixtures);
+  }
 });

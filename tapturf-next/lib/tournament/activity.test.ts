@@ -157,7 +157,7 @@ test("an unknown kind from a newer database, and rows that are not entries, draw
   const good = { at: "2026-11-21T10:00:00Z", k: "done" };
   assert.deepEqual(readLog([{ at: "2026-11-21T10:00:00Z", k: "trophy_engraved", who: "x" }, good]), [{ at: Date.parse(good.at), k: "done" }]);
   assert.deepEqual(readLog([null, 7, "x", [], {}, { k: "done" }, { at: "never", k: "done" }, { at: good.at }, { at: good.at, k: 5 }]), []);
-  assert.deepEqual(readLog([{ at: good.at, k: "res" }, { at: good.at, k: "fx_out", f: "3" }, { at: good.at, k: "team", from: "A" }, { at: good.at, k: "points", p: [2, 1] }, { at: good.at, k: "draw", to: "quarters" }, { at: good.at, k: "format", legs: 3, playoffs: "final" }]), []);
+  assert.deepEqual(readLog([{ at: good.at, k: "res" }, { at: good.at, k: "fx_out", f: "3" }, { at: good.at, k: "team", from: "A" }, { at: good.at, k: "points", p: [2, 1] }, { at: good.at, k: "draw", to: "quarters" }, { at: good.at, k: "format", legs: 5, playoffs: "final" }, { at: good.at, k: "format", legs: 1, playoffs: "quarters" }]), []);
   for (const not of [undefined, null, {}, "[]", 4, { log: [] }]) assert.deepEqual(readLog(not), []);
   // A line for a kind this build doesn't know is no line, whatever handed it over.
   assert.equal(logLine({ at: 1, k: "trophy_engraved" } as unknown as LogEntry, CTX), null);
@@ -429,4 +429,35 @@ test("nothing a person reads has a long dash, and nothing says book", () => {
     assert.doesNotMatch(line, /[—–]/);
     assert.doesNotMatch(line, /\bbook/i);
   }
+});
+
+test("the IPL's playoffs by their own names: the log keeps a place, the page's fixture says which Qualifier it is", () => {
+  const IPL: Settings = { ...SETTINGS, playoffs: "ipl" };
+  const FOUR: Team[] = ["Titans", "Kings", "Royals", "Lions"].map((name, i) => ({ id: i + 1, name, short: null }));
+  const fixtures = [fx(1, 1, 2), fx(2, 3, 4), fx(5, null, null, { stage: "semi", slot: "s1", round: 8 }), fx(6, null, null, { stage: "semi", slot: "s2", round: 8 }), fx(7, null, null, { stage: "semi", slot: null, round: 9 }), fx(8, null, null, { stage: "final", slot: "f", round: 10 })];
+  const t = CREATED + 60_000;
+  // The database notes Qualifier 2 (a playoff with no slot) with the first semi-final's place: its fixture id tells them apart.
+  const log = [
+    { at: t, k: "res", f: 5, p: "s1", h: "Titans", a: "Kings", x: "Titans won by 9 runs" },
+    { at: t + 1000, k: "res", f: 6, p: "s2", h: "Royals", a: "Lions", x: "Lions won by 2 wickets" },
+    { at: t + 2000, k: "res", f: 7, p: "s1", h: "Kings", a: "Lions", x: "Kings won by 5 runs" },
+    { at: t + 3000, k: "fx_move", f: 8, p: "f", d: "2026-11-29", t: "19:30" },
+    { at: t + 4000, k: "draw", to: "semis" },
+  ] as LogEntry[];
+  const said = texts(input(fixtures, { log }, {}, IPL, FOUR));
+  assert.ok(said.includes("Qualifier 1: Titans beat Kings by 9 runs"), said.join(" | "));
+  assert.ok(said.includes("Eliminator: Lions beat Royals by 2 wickets"));
+  assert.ok(said.includes("Qualifier 2: Kings beat Lions by 5 runs"));
+  assert.ok(said.includes("Final set for Sun 29 Nov, 7:30 pm"));
+  assert.ok(!said.some((x) => /Semi-final/.test(x)), "never called semi-finals");
+  // The same log on a tournament with semi-finals reads as it always did.
+  const plain = texts(input(fixtures, { log }, {}, { ...SETTINGS, playoffs: "semis" }, FOUR));
+  assert.ok(plain.includes("Semi-final 1: Titans beat Kings by 9 runs") && plain.includes("Semi-final 2: Lions beat Royals by 2 wickets"));
+  // A line on its own, with nothing to look the fixture up in, goes by the place.
+  assert.equal(say({ k: "live", f: 6, p: "s2" }, { ...CTX, playoffs: "ipl" } as typeof CTX), "Eliminator went live");
+  assert.equal(say({ k: "draw", to: "semis" }, { ...CTX, playoffs: "ipl" } as typeof CTX), "League stage over: the playoffs are set");
+  assert.equal(say({ k: "draw", to: "semis" }), "League stage over: the semi-finals are set");
+  // A tri-series three times round, and a league changed to the IPL's playoffs, are formats the log can say.
+  assert.equal(say({ k: "format", legs: 3, playoffs: "final" }, { format: "tri", matches: 0 }), "Format changed: Tri-series + final");
+  assert.equal(say({ k: "format", legs: 1, playoffs: "ipl" }), "Format changed: League + playoffs");
 });

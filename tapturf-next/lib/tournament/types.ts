@@ -62,11 +62,26 @@ export const TOURNAMENT_POLL_TIMEOUT_MS = 8_000;
 
 /** League (round robin, once or twice), a two-team series, or a three-team series. */
 export type Format = "league" | "bilateral" | "tri";
-/** After the league: none, a final between the top two, or semi-finals (1st v 4th, 2nd v 3rd) and a final. */
-export type Playoffs = "none" | "final" | "semis";
+/**
+ * After the league: none, a final between the top two, semi-finals (1st v
+ * 4th, 2nd v 3rd) and a final, or the top four the way the IPL plays them
+ * ("ipl": Qualifier 1, 1st v 2nd, whose winner goes straight to the final;
+ * the Eliminator, 3rd v 4th; Qualifier 2, the loser of Qualifier 1 against
+ * the Eliminator's winner; the final).
+ */
+export type Playoffs = "none" | "final" | "semis" | "ipl";
 export type Stage = "league" | "semi" | "final";
-/** A playoff fixture's place in the bracket: semi-final 1 and 2, and the final. */
+/**
+ * A playoff fixture's place in the bracket: semi-final 1 and 2, and the
+ * final. In the IPL's way s1 is Qualifier 1 and s2 the Eliminator, and
+ * Qualifier 2 is a "semi" with no slot at all: the fixtures table takes
+ * only these three slots (lib/tournament/fixtures.ts playoffPart names
+ * each one).
+ */
 export type Slot = "s1" | "s2" | "f";
+/** How many times each pair meets in the league stage: once or twice in a league, up to four times in a tri-series. */
+export type Legs = 1 | 2 | 3 | 4;
+export const MAX_LEGS = 4;
 
 export type Points = Omit<PointsConfig, "oversPerSide">;
 export const DEFAULT_TOURNAMENT_POINTS: Points = { win: 2, tie: 1, nr: 1, loss: 0 };
@@ -76,8 +91,8 @@ export type Venue = { id: string; slug: string | null; name: string; area: strin
 
 export type Settings = {
   format: Format;
-  /** Round robin once (1) or home and away (2). A series ignores it. */
-  legs: 1 | 2;
+  /** Round robin once (1) or home and away (2); a tri-series up to four times round. A two-team series ignores it. */
+  legs: Legs;
   /** A bilateral series' number of matches. */
   matches: number;
   playoffs: Playoffs;

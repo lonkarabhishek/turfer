@@ -1,7 +1,7 @@
 // Run with: npm run test:tournament
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedPlayoffs, byesIn, circleRounds, fixtureCount, makeFixtures } from "./fixtures";
+import { allowedLegs, allowedPlayoffs, byesIn, circleRounds, fixtureCount, legsOf, makeFixtures, playoffPart, PLAYOFF_NAMES } from "./fixtures";
 import type { Settings } from "./types";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
@@ -89,7 +89,7 @@ test("league + top-4 playoffs: two semis then a final, teams left for the table"
 
 test("playoffs need enough teams", () => {
   assert.deepEqual(allowedPlayoffs({ format: "league" }, 3), ["none", "final"]);
-  assert.deepEqual(allowedPlayoffs({ format: "league" }, 4), ["none", "final", "semis"]);
+  assert.deepEqual(allowedPlayoffs({ format: "league" }, 4), ["none", "final", "semis", "ipl"]);
   assert.deepEqual(allowedPlayoffs({ format: "tri" }, 3), ["none", "final"]);
   assert.deepEqual(allowedPlayoffs({ format: "bilateral" }, 2), ["none"]);
   // Semis asked for three teams: left out, the league stands.
@@ -119,4 +119,61 @@ test("fixture counts for the setup screen", () => {
   assert.deepEqual(fixtureCount(league({ playoffs: "semis" }), 5), { league: 10, playoffs: 3 });
   assert.deepEqual(fixtureCount(league({ legs: 2 }), 16), { league: 240, playoffs: 0 });
   assert.deepEqual(fixtureCount(league({ playoffs: "final" }), 8), { league: 28, playoffs: 1 });
+});
+
+test("a tri-series goes round up to four times: 3, 6, 9 or 12 league matches, then the final for the top two", () => {
+  const tri = (legs: 1 | 2 | 3 | 4, playoffs: "none" | "final" = "final") => makeFixtures({ format: "tri", legs, matches: 0, playoffs }, ids(3));
+  for (const legs of [1, 2, 3, 4] as const) {
+    const fx = tri(legs);
+    const lg = fx.filter((f) => f.stage === "league");
+    assert.equal(lg.length, 3 * legs, `${legs} times round`);
+    const met = new Map<string, number>();
+    for (const f of lg) met.set(pairKey(f.home!, f.away!), (met.get(pairKey(f.home!, f.away!)) ?? 0) + 1);
+    assert.deepEqual([...met.values()], [legs, legs, legs], "every pair meets that many times");
+    // One match a round, so nobody plays twice in a round, and the ids run in playing order.
+    assert.deepEqual(lg.map((f) => f.round), Array.from({ length: 3 * legs }, (_, i) => i + 1));
+    assert.deepEqual(fx.map((f) => f.id), Array.from({ length: fx.length }, (_, i) => i + 1));
+    const po = fx.filter((f) => f.stage !== "league");
+    assert.deepEqual(po.map((f) => [f.stage, f.slot, f.round, f.home, f.away]), [["final", "f", 3 * legs + 1, null, null]], "one final, its teams to come from the table");
+    assert.deepEqual(fixtureCount({ format: "tri", legs, matches: 0, playoffs: "final" }, 3), { league: 3 * legs, playoffs: 1 });
+  }
+  assert.equal(tri(2, "none").length, 6, "no final when it is turned off");
+  // Each time round, the pair swap who is listed first.
+  const four = tri(4, "none");
+  const first = four.slice(0, 3).map((f) => [f.home, f.away]);
+  assert.deepEqual(four.slice(3, 6).map((f) => [f.away, f.home]), first);
+  assert.deepEqual(four.slice(6, 9).map((f) => [f.home, f.away]), first);
+  assert.deepEqual(four.slice(9, 12).map((f) => [f.away, f.home]), first);
+});
+
+test("only a tri-series goes round three or four times: a league asked for more plays once", () => {
+  assert.deepEqual(allowedLegs("tri"), [1, 2, 3, 4]);
+  assert.deepEqual(allowedLegs("league"), [1, 2]);
+  assert.deepEqual(allowedLegs("bilateral"), [1]);
+  assert.equal(legsOf({ format: "league", legs: 3 }), 1);
+  assert.equal(legsOf({ format: "league", legs: 2 }), 2);
+  assert.equal(legsOf({ format: "tri", legs: 4 }), 4);
+  assert.equal(makeFixtures(league({ legs: 4 }), ids(4)).length, 6);
+  // The most a league can make stays far under the 300 a tournament holds.
+  assert.equal(makeFixtures(league({ legs: 2, playoffs: "ipl" }), ids(16)).length, 244);
+});
+
+test("the IPL's playoffs: Qualifier 1, Eliminator, Qualifier 2 and the final, after the league", () => {
+  const fx = makeFixtures(league({ playoffs: "ipl" }), ids(5));
+  assert.equal(fx.filter((f) => f.stage === "league").length, 10);
+  const po = fx.filter((f) => f.stage !== "league");
+  assert.deepEqual(po.map((f) => [f.stage, f.slot, f.round, f.home, f.away]), [
+    ["semi", "s1", 6, null, null],
+    ["semi", "s2", 6, null, null],
+    ["semi", null, 7, null, null],
+    ["final", "f", 8, null, null],
+  ]);
+  assert.deepEqual(po.map((f) => PLAYOFF_NAMES[playoffPart(f, "ipl")!]), ["Qualifier 1", "Eliminator", "Qualifier 2", "Final"]);
+  assert.deepEqual(fixtureCount(league({ playoffs: "ipl" }), 5), { league: 10, playoffs: 4 });
+  // Three teams cannot play them: left out, the league stands.
+  assert.ok(makeFixtures(league({ playoffs: "ipl" }), ids(3)).every((f) => f.stage === "league"));
+  assert.ok(!allowedPlayoffs({ format: "tri" }, 3).includes("ipl"));
+  // The same fixtures without the IPL's setting are plain semi-finals; a league match is no playoff.
+  assert.deepEqual(po.map((f) => playoffPart(f, "semis")), ["sf1", "sf2", "sf1", "final"]);
+  assert.equal(playoffPart(fx[0], "ipl"), null);
 });

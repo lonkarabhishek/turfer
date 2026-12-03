@@ -60,3 +60,15 @@ test("the share text ends with the link", () => {
   assert.match(text, /^Follow Sunday League on TapTurf/);
   assert.ok(text.endsWith("https://www.tapturf.in/tournament/abc"));
 });
+
+test("the IPL's playoffs: the fixtures' names, and one group for the three before the final", () => {
+  const si: Settings = { ...s, playoffs: "ipl" };
+  const t = { settings: si, teams, fixtures: makeFixtures(si, [1, 2, 3, 4, 5]).map((f): Fixture => ({ ...f, live: null, liveResult: null })) };
+  assert.deepEqual(t.fixtures.slice(10).map((f) => fixtureTitle(f, t.fixtures, "ipl")), ["Qualifier 1", "Eliminator", "Qualifier 2", "Final"]);
+  assert.equal(fixtureTitle(t.fixtures[2], t.fixtures, "ipl"), "Match 3");
+  // Without the tournament's setting they read as semi-finals, as a caller from before would have them.
+  assert.equal(fixtureTitle(t.fixtures[10], t.fixtures), "Semi-final 1");
+  const g = groupFixtures(resolve(t).fixtures, teams, false, "ipl");
+  assert.deepEqual(g.slice(-2).map((x) => [x.title, x.items.length]), [["Playoffs", 3], ["Final", 1]]);
+  assert.equal(groupFixtures(resolve(tour()).fixtures, teams, false, "semis").slice(-2)[0].title, "Semi-finals");
+});

@@ -51,6 +51,15 @@ test("which match: the words the tournament page uses", () => {
   assert.equal(matchName({ stage: "league", slot: null, n: 3 }), fixtureTitle({ id: 3, stage: "league", slot: null }, all));
   assert.equal(matchName({ stage: "semi", slot: "s2", n: null }), fixtureTitle({ id: 9, stage: "semi", slot: "s2" }, all));
   assert.equal(matchName({ stage: "final", slot: "f", n: null }), fixtureTitle({ id: 10, stage: "final", slot: "f" }, all));
+  // The IPL's playoffs, once the server has added the tournament's setting to the answer.
+  assert.equal(matchPlace({ ...T, stage: "semi", slot: "s1", n: null, playoffs: "ipl" }), "Qualifier 1");
+  assert.equal(matchPlace({ ...T, stage: "semi", slot: "s2", n: null, playoffs: "ipl" }), "Eliminator");
+  assert.equal(matchPlace({ ...T, stage: "semi", slot: null, n: null, playoffs: "ipl" }), "Qualifier 2");
+  assert.equal(matchPlace({ ...T, stage: "final", slot: "f", n: null, playoffs: "ipl" }), "Final");
+  assert.equal(matchPlace({ ...T, playoffs: "ipl" }), "League · Match 3 of 6");
+  for (const slot of ["s1", "s2", null] as const) assert.equal(matchName({ stage: "semi", slot, n: null }, "ipl"), fixtureTitle({ id: 9, stage: "semi", slot }, all, "ipl"));
+  assert.equal(nextLine({ stage: "semi", slot: null, n: null, home: null, away: null, day: null, time: null }, "ipl"), "Next: Qualifier 2");
+  assert.equal(bannerOf({ ...T, stage: "semi", slot: "s2", n: null, playoffs: "ipl", next: { stage: "semi", slot: null, n: null, home: "Titans", away: "Kings", day: null, time: null } }, { shown: null, over: true }).next, "Next: Qualifier 2 · Titans v Kings");
 });
 
 test("the two sides: said only when the scorecard under it names them differently", () => {

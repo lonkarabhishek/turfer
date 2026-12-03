@@ -1,6 +1,6 @@
-import type { MatchInput, PointsConfig, ResultChoice } from "../cricket/nrr";
 import { makeFixtures, type NewFixture } from "./fixtures";
-import { MAX_FIXTURES, MAX_SERIES, NAME_MAX, TEAM_MAX, type CreateBody, type ManualResult, type Settings } from "./types";
+import { formatOf, isPlanned, oversOf, plannedFixtures, resultFor, type LocalTournament } from "./planned";
+import { MAX_FIXTURES, MAX_SERIES, NAME_MAX, TEAM_MAX, type CreateBody, type Settings } from "./types";
 
 /**
  * "Go live" on the Cricket Tournament Manager: the tournament kept in this
@@ -8,32 +8,20 @@ import { MAX_FIXTURES, MAX_SERIES, NAME_MAX, TEAM_MAX, type CreateBody, type Man
  * as a live tournament's setup, teams and fixtures, its results carried
  * over. The format stays (round robin is a league), and so do the points
  * and the overs a side (none set stays none, so NRR comes out the same).
- * Every pairing of the round robin is made, and each result played goes
- * on the first open fixture between those two teams; a pairing played
- * more often than the schedule has gets a fixture of its own, as does a
- * series match past the planned number. Pure, relative imports only,
- * tested in local.test.ts (npm run test:tournament).
+ *
+ * A tournament with fixtures made for it (a plan, lib/tournament/planned.ts)
+ * goes live as it stands: the same times round, the same playoffs, every
+ * fixture in its place with the result typed for it, and a playoff already
+ * played keeps the two teams that played it.
+ *
+ * One from before plans: every pairing of the round robin is made, and
+ * each result played goes on the first open fixture between those two
+ * teams; a pairing played more often than the schedule has gets a fixture
+ * of its own, as does a series match past the planned number. Pure,
+ * relative imports only, tested in local.test.ts (npm run test:tournament).
  */
 
-/** The offline tool's tournament, as it keeps it. */
-export type LocalTournament = {
-  v: 1;
-  format: "bilateral" | "tri" | "roundrobin";
-  name: string;
-  teams: string[];
-  points: PointsConfig;
-  matches: (MatchInput & { battedFirst: "a" | "b"; at: number })[];
-  startedAt: number;
-};
-
-const swapChoice = (r: ResultChoice): ResultChoice => (r === "a" ? "b" : r === "b" ? "a" : r);
-
-/** A played match as the fixture between home and away keeps it. */
-function resultFor(m: LocalTournament["matches"][number], homeIsA: boolean): ManualResult {
-  const a = { runs: m.a.runs, wickets: m.a.wickets, balls: m.a.balls, allOut: !!m.a.allOut };
-  const b = { runs: m.b.runs, wickets: m.b.wickets, balls: m.b.balls, allOut: !!m.b.allOut };
-  return homeIsA ? { a, b, result: m.result, battedFirst: m.battedFirst } : { a: b, b: a, result: swapChoice(m.result), battedFirst: m.battedFirst === "a" ? "b" : "a" };
-}
+export type { LocalTournament } from "./planned";
 
 /** The live tournament's create body (all but the secret), or why it can't be made. */
 export function fromLocal(t: LocalTournament): { ok: Omit<CreateBody, "secret"> } | { error: "teams" | "too_many" } {
@@ -41,6 +29,14 @@ export function fromLocal(t: LocalTournament): { ok: Omit<CreateBody, "secret"> 
   const minTeams = t.format === "bilateral" ? 2 : 3;
   if (teams.length < minTeams || new Set(teams.map((s) => s.toLowerCase())).size !== teams.length) return { error: "teams" };
   const idOf = new Map(teams.map((name, i) => [name, i + 1]));
+  const name = (t.name.trim() || "Cricket tournament").slice(0, NAME_MAX);
+  if (isPlanned(t)) {
+    // The matches name their teams as the tool keeps them, so the plan is read with those names, not the trimmed ones.
+    if (teams.length !== t.teams.length || teams.some((n, i) => n !== t.teams[i])) return { error: "teams" };
+    const p = plannedFixtures(t);
+    if (p.fixtures.length > MAX_FIXTURES) return { error: "too_many" };
+    return { ok: { name, settings: p.settings, teams: teams.map((n) => ({ name: n, short: null })), fixtures: p.fixtures } };
+  }
   const played = t.matches.filter((m) => idOf.has(m.teamA) && idOf.has(m.teamB) && m.teamA !== m.teamB);
 
   // A pairing met more than once in the round robin means home and away.
@@ -50,8 +46,8 @@ export function fromLocal(t: LocalTournament): { ok: Omit<CreateBody, "secret"> 
     pairs.set(k, (pairs.get(k) ?? 0) + 1);
   }
   const twice = [...pairs.values()].some((n) => n > 1);
-  const format: Settings["format"] = t.format === "roundrobin" ? "league" : t.format === "tri" ? "tri" : "bilateral";
-  const overs = t.points.oversPerSide && t.points.oversPerSide > 0 ? Math.min(50, Math.round(t.points.oversPerSide)) : null;
+  const format: Settings["format"] = formatOf(t.format);
+  const overs = oversOf(t.points);
   const settings: Settings = {
     format,
     legs: format !== "bilateral" && twice ? 2 : 1,
@@ -78,7 +74,7 @@ export function fromLocal(t: LocalTournament): { ok: Omit<CreateBody, "secret"> 
   if (all.length > MAX_FIXTURES) return { error: "too_many" };
   return {
     ok: {
-      name: (t.name.trim() || "Cricket tournament").slice(0, NAME_MAX),
+      name,
       settings,
       teams: teams.map((name) => ({ name, short: null })),
       fixtures: all.map((f, i) => ({ ...f, id: i + 1, seq: i })),

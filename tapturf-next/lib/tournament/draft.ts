@@ -1,4 +1,4 @@
-import { MAX_SERIES, MAX_TEAMS, NAME_MAX, SHORT_MAX, TEAM_MAX, type Points, type Venue } from "./types";
+import { MAX_SERIES, MAX_TEAMS, NAME_MAX, SHORT_MAX, TEAM_MAX, type Legs, type Points, type Venue } from "./types";
 
 /**
  * Starting a live tournament takes a sign-in (the site owner, 29 Nov 2026:
@@ -23,8 +23,8 @@ const KINDS: readonly DraftKind[] = ["league", "playoffs", "bilateral", "tri"];
 export type Draft = {
   name: string;
   kind: DraftKind;
-  legs: 1 | 2;
-  playoffs: "semis" | "final";
+  legs: Legs;
+  playoffs: "semis" | "final" | "ipl";
   triFinal: boolean;
   series: number;
   teams: { name: string; short: string }[];
@@ -93,8 +93,8 @@ export function readDraft(raw: string | null, now: number): Draft | null {
   const f = o.form;
   const name = text(f.name, NAME_MAX * 2);
   const kind = KINDS.find((k) => k === f.kind);
-  const legs = f.legs === 1 || f.legs === 2 ? f.legs : null;
-  const playoffs = f.playoffs === "semis" || f.playoffs === "final" ? f.playoffs : null;
+  const legs = f.legs === 1 || f.legs === 2 || f.legs === 3 || f.legs === 4 ? f.legs : null;
+  const playoffs = f.playoffs === "semis" || f.playoffs === "final" || f.playoffs === "ipl" ? f.playoffs : null;
   const series = whole(f.series, 1, MAX_SERIES);
   const overs = whole(f.overs, 1, 50);
   const points = readPoints(f.points);

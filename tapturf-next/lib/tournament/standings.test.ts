@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeStandings, DEFAULT_POINTS } from "../cricket/nrr";
 import { makeFixtures } from "./fixtures";
-import { formatLabel, resolve } from "./standings";
+import { formatLabel, qualifyWord, resolve } from "./standings";
 import type { Fixture, LiveNow, LiveResult, ManualResult, Settings, Team, Tournament } from "./types";
 
 /** A table row without its team id, as the offline tool's table has it. */
@@ -222,4 +222,105 @@ test("format labels", () => {
   assert.equal(formatLabel(settings({ playoffs: "none" })), "League");
   assert.equal(formatLabel(settings({ format: "tri", playoffs: "none" })), "Tri-series");
   assert.equal(formatLabel(settings({ format: "bilateral", matches: 5 })), "5-match series");
+});
+
+test("the IPL's playoffs: 1st v 2nd and 3rd v 4th, the loser of Qualifier 1 gets a second go, the Qualifiers' winners meet in the final", () => {
+  const t = tour(settings({ playoffs: "ipl" }));
+  playLeague(t);
+  const last = t.fixtures.find((f) => f.stage === "league" && f.id === 10)!;
+  const kept = last.result;
+  last.result = null;
+  let r = resolve(t);
+  const semiStage = () => r.fixtures.filter((x) => x.fixture.stage === "semi");
+  const q1 = () => semiStage().find((x) => x.fixture.slot === "s1")!;
+  const elim = () => semiStage().find((x) => x.fixture.slot === "s2")!;
+  const q2 = () => semiStage().find((x) => x.fixture.slot === null)!;
+  const final = () => r.fixtures.find((x) => x.fixture.stage === "final")!;
+  // Before the league is over: every place by name, nobody filled in.
+  assert.deepEqual([q1(), elim(), q2(), final()].map((x) => [x.home, x.away, x.homeLabel, x.awayLabel]), [
+    [null, null, "1st", "2nd"],
+    [null, null, "3rd", "4th"],
+    [null, null, "Loser Qualifier 1", "Winner Eliminator"],
+    [null, null, "Winner Qualifier 1", "Winner Qualifier 2"],
+  ]);
+  assert.equal(r.qualify, 4);
+  assert.equal(r.total, 14);
+  assert.equal(r.champion, null);
+
+  last.result = kept;
+  r = resolve(t);
+  assert.deepEqual([q1(), elim()].map((x) => [x.home, x.away, x.filled, x.seeds]), [[1, 2, true, ["1st", "2nd"]], [3, 4, true, ["3rd", "4th"]]]);
+  assert.deepEqual([q2().home, q2().away, final().home, final().away], [null, null, null, null], "Qualifier 2 and the final wait");
+
+  // Qualifier 1: 2nd beats 1st, who drops into Qualifier 2. The Eliminator: 4th beats 3rd.
+  t.fixtures.find((f) => f.slot === "s1")!.result = won(80, 81);
+  r = resolve(t);
+  assert.deepEqual([final().home, final().away], [2, null], "the winner of Qualifier 1 is in the final at once");
+  assert.deepEqual([q2().home, q2().away], [1, null], "its loser waits for the Eliminator");
+  t.fixtures.find((f) => f.slot === "s2")!.result = won(60, 90);
+  r = resolve(t);
+  assert.deepEqual([q2().home, q2().away, q2().filled, q2().seeds], [1, 4, true, ["Lost Q1", "Elim"]]);
+  assert.deepEqual([q2().homeName, q2().awayName], ["Titans", "Kings"]);
+  assert.equal(final().away, null);
+
+  // Qualifier 2: Titans come back; the final is Strikers v Titans.
+  t.fixtures.find((f) => f.stage === "semi" && f.slot === null)!.result = won(120, 100);
+  r = resolve(t);
+  assert.deepEqual([final().home, final().away, final().seeds], [2, 1, ["Q1", "Q2"]]);
+  assert.equal(r.champion, null);
+  t.fixtures.find((f) => f.slot === "f")!.result = won(90, 95);
+  r = resolve(t);
+  assert.deepEqual(r.champion, { id: 1 });
+  assert.equal(r.played, 14);
+  // The playoffs never count in the table.
+  assert.deepEqual(r.table.map((x) => x.points), [8, 6, 4, 2, 0]);
+});
+
+test("the IPL's playoffs: a tie sends the team listed first through and the other is the loser; the order they are listed in does not matter", () => {
+  const t = tour(settings({ playoffs: "ipl" }), 4);
+  playLeague(t);
+  // Qualifier 2 moved to the top of the organiser's list: still worked out after the two that feed it.
+  const q2f = t.fixtures.find((f) => f.stage === "semi" && f.slot === null)!;
+  q2f.seq = -1;
+  t.fixtures.find((f) => f.slot === "s1")!.result = won(70, 70);
+  t.fixtures.find((f) => f.slot === "s2")!.result = won(70, 70, "nr");
+  const r = resolve(t);
+  const q2 = r.fixtures.find((x) => x.fixture.id === q2f.id)!;
+  const final = r.fixtures.find((x) => x.fixture.stage === "final")!;
+  assert.deepEqual([final.home, q2.home, q2.away], [1, 2, 3], "1st through from the tie, 2nd to Qualifier 2, 3rd through from the no result");
+  assert.equal(r.fixtures[0].fixture.id, q2f.id, "shown in the organiser's order");
+});
+
+test("the IPL's playoffs with Qualifier 2 taken out: the final takes the winners of the two that are left", () => {
+  const t = tour(settings({ playoffs: "ipl" }), 4);
+  playLeague(t);
+  t.fixtures = t.fixtures.filter((f) => !(f.stage === "semi" && f.slot === null));
+  t.fixtures.find((f) => f.slot === "s1")!.result = won(90, 70);
+  t.fixtures.find((f) => f.slot === "s2")!.result = won(90, 70);
+  const final = resolve(t).fixtures.find((x) => x.fixture.stage === "final")!;
+  assert.deepEqual([final.home, final.away, final.homeLabel, final.awayLabel], [1, 3, "Titans", "Royals"]);
+});
+
+test("the words for the IPL's playoffs", () => {
+  assert.equal(formatLabel(settings({ playoffs: "ipl" })), "League + playoffs");
+  assert.equal(formatLabel(settings({ playoffs: "ipl", legs: 2 })), "Double round robin + playoffs");
+  assert.equal(formatLabel(settings({ format: "tri", legs: 4, playoffs: "final" })), "Tri-series + final");
+  assert.equal(qualifyWord("ipl", 4), "playoffs");
+  assert.equal(qualifyWord("semis", 4), "semi-finals");
+  assert.equal(qualifyWord("final", 2), "final");
+});
+
+test("a tri-series three times round: nine league matches, then the final between the top two", () => {
+  const t = tour(settings({ format: "tri", legs: 3, playoffs: "final" }), 3);
+  assert.equal(t.fixtures.length, 10);
+  playLeague(t);
+  let r = resolve(t);
+  assert.equal(r.leagueDone, true);
+  assert.deepEqual(r.table.map((x) => [x.team, x.played, x.points]), [["Titans", 6, 12], ["Strikers", 6, 6], ["Royals", 6, 0]]);
+  const final = () => r.fixtures.find((x) => x.fixture.stage === "final")!;
+  assert.deepEqual([final().home, final().away, final().seeds], [1, 2, ["1st", "2nd"]]);
+  assert.equal(r.qualify, 2);
+  t.fixtures.find((f) => f.slot === "f")!.result = won(50, 60);
+  r = resolve(t);
+  assert.deepEqual(r.champion, { id: 2 });
 });

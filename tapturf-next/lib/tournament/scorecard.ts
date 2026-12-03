@@ -1,6 +1,7 @@
+import { playoffPart, PLAYOFF_NAMES } from "./fixtures";
 import { dayLabel, timeLabel } from "./format";
 import { readDay, readTime } from "./payload";
-import { TOURNAMENT_CODE_RE, type Format, type Slot, type Stage } from "./types";
+import { TOURNAMENT_CODE_RE, type Format, type Playoffs, type Slot, type Stage } from "./types";
 
 /**
  * A live scorecard that is a tournament's match (the site owner, 23 Nov
@@ -34,6 +35,8 @@ export type LiveTournament = {
   away: string | null;
   /** The first match with no result and no scorecard yet, other than this one. */
   next: NextMatch | null;
+  /** The tournament's playoffs, when the server could add them (public.live_tournament does not answer them): they name a playoff match. */
+  playoffs?: Playoffs;
 };
 
 const STAGES: readonly Stage[] = ["league", "semi", "final"];
@@ -79,16 +82,16 @@ export function toLiveTournament(data: unknown): LiveTournament | null {
 /** The league stage in a word, by the tournament's format, as its page has it. */
 const STAGE_WORD: Record<Format, string> = { league: "League", bilateral: "Series", tri: "Tri-series" };
 
-/** A match's own name, as the tournament page's cards have it (lib/tournament/format.ts fixtureTitle): "Match 3", "Semi-final 1", "Final". */
-export function matchName(m: Pick<LiveTournament, "stage" | "slot" | "n">): string {
-  if (m.stage === "final") return "Final";
-  if (m.stage === "semi") return m.slot === "s2" ? "Semi-final 2" : "Semi-final 1";
+/** A match's own name, as the tournament page's cards have it (lib/tournament/format.ts fixtureTitle): "Match 3", "Semi-final 1", "Final"; "Qualifier 1", "Eliminator", "Qualifier 2" with the IPL's playoffs. */
+export function matchName(m: Pick<LiveTournament, "stage" | "slot" | "n">, playoffs: Playoffs = "none"): string {
+  const part = playoffPart(m, playoffs);
+  if (part) return PLAYOFF_NAMES[part];
   return m.n ? `Match ${m.n}` : "Match";
 }
 
 /** Which match this is in the tournament: "League · Match 3 of 6", "Series · Match 2 of 3", "Semi-final 1", "Final". */
-export function matchPlace(t: Pick<LiveTournament, "format" | "stage" | "slot" | "n" | "of">): string {
-  if (t.stage !== "league") return matchName(t);
+export function matchPlace(t: Pick<LiveTournament, "format" | "stage" | "slot" | "n" | "of" | "playoffs">): string {
+  if (t.stage !== "league") return matchName(t, t.playoffs);
   const word = STAGE_WORD[t.format];
   if (!t.n) return `${word} match`;
   return `${word} · Match ${t.n}${t.of >= t.n && t.of > 1 ? ` of ${t.of}` : ""}`;
@@ -109,9 +112,9 @@ export function sidesLine(t: Pick<LiveTournament, "home" | "away">, shown: { a: 
 }
 
 /** "Next: Match 4 · Strikers v Kings · Sat 28 Nov, 7:30 pm"; a playoff place not filled yet is just "Next: Final". */
-export function nextLine(n: NextMatch): string {
+export function nextLine(n: NextMatch, playoffs: Playoffs = "none"): string {
   const when = [n.day ? dayLabel(n.day) : null, n.time ? timeLabel(n.time) : null].filter(Boolean).join(", ");
-  return `Next: ${[matchName(n), n.home && n.away ? `${n.home} v ${n.away}` : null, when || null].filter(Boolean).join(" · ")}`;
+  return `Next: ${[matchName(n, playoffs), n.home && n.away ? `${n.home} v ${n.away}` : null, when || null].filter(Boolean).join(" · ")}`;
 }
 
 export type Banner = {
@@ -140,7 +143,7 @@ export function bannerOf(t: LiveTournament, o: { shown: { a: string; b: string }
     name: t.name,
     place: matchPlace(t),
     sides: named ? null : sidesLine(t, o.shown),
-    next: o.over && t.next ? nextLine(t.next) : null,
+    next: o.over && t.next ? nextLine(t.next, t.playoffs) : null,
     href: `/tournament/${t.code}`,
     link: t.format === "bilateral" ? "Series score and fixtures" : "Points table and fixtures",
   };

@@ -690,7 +690,7 @@ export function tournamentFacts(
   if (t.status === "removed") return empty("removed", t.name);
   const res = resolve(t, input.view.live);
   const unread = new Set(input.unread ?? []);
-  const matches = res.fixtures.map((r) => matchFact(r, fixtureTitle(r.fixture, t.fixtures), input.cards?.[String(r.fixture.id)] ?? null, unread.has(r.fixture.id)));
+  const matches = res.fixtures.map((r) => matchFact(r, fixtureTitle(r.fixture, t.fixtures, t.settings.playoffs), input.cards?.[String(r.fixture.id)] ?? null, unread.has(r.fixture.id)));
   const { stats, squads } = statsOf(matches);
   const s = t.settings;
   const table: TableFact[] = res.table.map((row, i) => ({
@@ -925,12 +925,13 @@ const nextSentence = (f: TournamentFacts, team?: string): string => {
 function matchFor(f: TournamentFacts, ref: MatchRef): MatchFact | null {
   if ("last" in ref) return lastDone(f);
   if ("n" in ref) return f.matches.find((m) => m.title === `Match ${ref.n}`) ?? null;
+  if ("title" in ref) return f.matches.find((m) => m.title === ref.title) ?? null;
   if (ref.stage === "final") return f.matches.find((m) => m.stage === "final") ?? null;
   const semis = f.matches.filter((m) => m.stage === "semi");
   return ref.slot ? (semis.find((m) => m.title === `Semi-final ${ref.slot}`) ?? null) : (semis[0] ?? null);
 }
 
-const refWords = (ref: MatchRef) => ("last" in ref ? "finished match" : "n" in ref ? `Match ${ref.n}` : ref.stage === "final" ? "final" : "semi-final");
+const refWords = (ref: MatchRef) => ("last" in ref ? "finished match" : "n" in ref ? `Match ${ref.n}` : "title" in ref ? ref.title : ref.stage === "final" ? "final" : "semi-final");
 
 /** A match in a sentence: its line when finished or on, where it stands when not played. */
 function matchSentence(m: MatchFact): string {

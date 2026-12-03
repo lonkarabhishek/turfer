@@ -61,7 +61,8 @@ test("a draft that does not read whole is no draft", () => {
   const bad = (change: Record<string, unknown>) => readDraft(JSON.stringify({ v: 1, at: NOW, form: { ...FORM, ...change } }), NOW);
   assert.equal(bad({ kind: "knockout" }), null);
   assert.equal(bad({ listed: "private" }), null);
-  assert.equal(bad({ legs: 3 }), null);
+  assert.equal(bad({ legs: 5 }), null);
+  assert.equal(bad({ playoffs: "quarters" }), null);
   assert.equal(bad({ playoffs: "none" }), null);
   assert.equal(bad({ triFinal: "yes" }), null);
   assert.equal(bad({ series: 10 }), null);

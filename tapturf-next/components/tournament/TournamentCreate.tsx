@@ -6,15 +6,17 @@ import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronDown, Loader2, Plus, Radio, Trash2, Trophy } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
-import { fixtureCount, makeFixtures } from "@/lib/tournament/fixtures";
+import { fixtureCount, legsOf, makeFixtures } from "@/lib/tournament/fixtures";
 import { DRAFT_KEY, SIGN_IN_COPY, readDraft, writeDraft, type Draft } from "@/lib/tournament/draft";
 import { rangeLabel } from "@/lib/tournament/format";
 import { readCreate, readShort, teamRange } from "@/lib/tournament/payload";
 import { newSecret, saveEntry } from "@/lib/tournament/store";
-import { DEFAULT_TOURNAMENT_POINTS, MAX_TEAMS, type Playoffs, type Points, type Settings, type Venue } from "@/lib/tournament/types";
-import { Field, NumberInput, PrimaryButton, Segmented, TextInput } from "@/components/tools/inputs";
+import { DEFAULT_TOURNAMENT_POINTS, MAX_TEAMS, type Legs, type Playoffs, type Points, type Settings, type Venue } from "@/lib/tournament/types";
+import { Field, NumberInput, PrimaryButton, TextInput } from "@/components/tools/inputs";
 import { VisibilityChoice } from "@/components/live/VisibilityChoice";
 import { LISTED_BY_DEFAULT } from "@/lib/live/visibility";
+import { planSummary } from "@/lib/tournament/plan";
+import { FixtureChoices } from "./FixtureChoices";
 import { VenuePicker } from "./VenuePicker";
 import { createTournament, errorText, signedInNow, tournamentsReady } from "./api";
 
@@ -24,12 +26,11 @@ const TOOL = "live_tournament";
 type Kind = "league" | "playoffs" | "bilateral" | "tri";
 const KINDS: { value: Kind; label: string; blurb: string }[] = [
   { value: "league", label: "League", blurb: "Everyone plays everyone; top of the table wins." },
-  { value: "playoffs", label: "League + playoffs", blurb: "Then semi-finals or a final." },
+  { value: "playoffs", label: "League + playoffs", blurb: "Then semi-finals, IPL-style playoffs or a final." },
   { value: "bilateral", label: "Bilateral series", blurb: "Two teams, a few matches." },
-  { value: "tri", label: "Tri-series", blurb: "Three teams, a table, maybe a final." },
+  { value: "tri", label: "Tri-series", blurb: "Three teams, a table, then a final for the top two." },
 ];
 const OVERS = [5, 6, 8, 10, 20];
-const SERIES = [1, 3, 5, 7];
 const PLACEHOLDERS = ["Titans", "Strikers", "Royals", "Kings", "Blasters", "Warriors", "Chargers", "Mavericks"];
 
 type TeamRow = { name: string; short: string };
@@ -62,7 +63,7 @@ export function TournamentCreate() {
   const [restored, setRestored] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<Kind>("playoffs");
-  const [legs, setLegs] = useState<1 | 2>(1);
+  const [legs, setLegs] = useState<Legs>(1);
   const [playoffs, setPlayoffs] = useState<Exclude<Playoffs, "none">>("semis");
   const [triFinal, setTriFinal] = useState(true);
   const [series, setSeries] = useState(3);
@@ -133,12 +134,14 @@ export function TournamentCreate() {
     setKind(k);
     setTeams((prev) => teamsFor(k, prev));
     if (k === "playoffs" && teams.length < 4) setPlayoffs("semis");
+    // Only a tri-series goes round three or four times.
+    if (k !== "tri" && legs > 2) setLegs(1);
   };
 
   const settings: Settings = useMemo(
     () => ({
       format: kind === "playoffs" ? "league" : kind,
-      legs: kind === "bilateral" ? 1 : legs,
+      legs: legsOf({ format: kind === "playoffs" ? "league" : kind, legs }),
       matches: kind === "bilateral" ? series : 0,
       playoffs: kind === "playoffs" ? (teams.length < 4 ? "final" : playoffs) : kind === "tri" && triFinal ? "final" : "none",
       overs,
@@ -236,49 +239,20 @@ export function TournamentCreate() {
             </button>
           ))}
         </div>
-        <div className="mt-3 space-y-3">
-          {kind !== "bilateral" && (
-            <Segmented
-              value={String(legs) as "1" | "2"}
-              onChange={(v) => setLegs(v === "2" ? 2 : 1)}
-              ariaLabel="How many times teams meet"
-              options={[
-                { value: "1", label: "Play once" },
-                { value: "2", label: "Home and away" },
-              ]}
-            />
-          )}
-          {kind === "playoffs" && (
-            <Segmented
-              value={teams.length < 4 ? "final" : playoffs}
-              onChange={(v) => setPlayoffs(v)}
-              ariaLabel="Playoffs"
-              options={teams.length < 4 ? [{ value: "final", label: "Top 2 final" }] : [
-                { value: "semis", label: "Top 4 semis" },
-                { value: "final", label: "Top 2 final" },
-              ]}
-            />
-          )}
-          {kind === "tri" && (
-            <label className="flex items-center gap-3 min-h-[44px] text-[14px] text-primary-800">
-              <input type="checkbox" checked={triFinal} onChange={(e) => setTriFinal(e.target.checked)} className="w-5 h-5 accent-accent-500" />
-              A final between the top two
-            </label>
-          )}
-          {kind === "bilateral" && (
-            <div>
-              <p id="tc-series" className="text-[13px] font-semibold text-primary-800 mb-1.5">
-                Matches in the series
-              </p>
-              <div role="radiogroup" aria-labelledby="tc-series" className="grid grid-cols-4 gap-2">
-                {SERIES.map((n) => (
-                  <button key={n} type="button" role="radio" aria-checked={series === n} onClick={() => setSeries(n)} className={`press-tight h-12 rounded-xl border-2 text-[17px] font-bold tabular-nums ${series === n ? "border-primary-900 bg-primary-900 text-white" : "border-primary-200 bg-white text-primary-800"}`}>
-                    {n}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+        <div className="mt-3">
+          <FixtureChoices
+            id="tc"
+            format={settings.format}
+            teams={teams.length}
+            legs={legs}
+            onLegs={setLegs}
+            series={series}
+            onSeries={setSeries}
+            playoffs={kind === "playoffs" ? (teams.length < 4 ? "final" : playoffs) : null}
+            onPlayoffs={(v) => v !== "none" && setPlayoffs(v)}
+            triFinal={triFinal}
+            onTriFinal={setTriFinal}
+          />
         </div>
       </div>
 
@@ -375,12 +349,7 @@ export function TournamentCreate() {
       <div className="rounded-2xl border border-primary-200 p-3.5 flex items-start gap-3">
         <CalendarDays className="w-5 h-5 text-accent-600 shrink-0 mt-0.5" aria-hidden />
         <p className="text-[14px] text-primary-700">
-          <span className="font-semibold text-primary-900">
-            {counts.league} {kind === "bilateral" ? "match" : "league match"}
-            {counts.league === 1 ? "" : "es"}
-            {counts.playoffs ? ` + ${counts.playoffs} playoff${counts.playoffs === 1 ? "" : "s"}` : ""}
-          </span>{" "}
-          made for you. Change, move or add any of them later.
+          <span className="font-semibold text-primary-900">{planSummary(settings, teams.length)}</span> Made for you. Change, move or add any of them later.
         </p>
       </div>
 

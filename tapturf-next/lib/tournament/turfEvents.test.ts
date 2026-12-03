@@ -183,11 +183,16 @@ test("the format, in the tournament page's own words (formatLabel)", () => {
   assert.equal(formatWords(league({ legs: 2, playoffs: "semis" })), "Double round robin + semi-finals");
   assert.equal(formatWords(league({ format: "tri" })), "Tri-series");
   assert.equal(formatWords(league({ format: "tri", playoffs: "final" })), "Tri-series + final");
+  assert.equal(formatWords(league({ playoffs: "ipl" })), "League + playoffs");
+  assert.equal(nextWords({ stage: "semi", slot: "s1", n: null, home: null, away: null, day: null, time: null }, "ipl"), "Next: Qualifier 1");
+  assert.equal(nextWords({ stage: "semi", slot: "s2", n: null, home: null, away: null, day: null, time: null }, "ipl"), "Next: Eliminator");
+  assert.equal(nextWords({ stage: "semi", slot: null, n: null, home: "Titans", away: "Kings", day: null, time: null }, "ipl"), "Next: Qualifier 2 · Titans v Kings");
+  assert.equal(nextWords({ stage: "semi", slot: "s1", n: null, home: null, away: null, day: null, time: null }), "Next: Semi-final 1");
   assert.equal(formatWords(series()), "3-match series");
   assert.equal(formatWords(series({ matches: 1 })), "1-match series");
   for (const format of ["league", "bilateral", "tri"] as Format[])
-    for (const legs of [1, 2] as const)
-      for (const playoffs of ["none", "final", "semis"] as Playoffs[])
+    for (const legs of [1, 2, 3, 4] as const)
+      for (const playoffs of ["none", "final", "semis", "ipl"] as Playoffs[])
         for (const matches of [0, 1, 3, 5, 9]) assert.equal(formatWords({ format, legs, matches, playoffs }), formatLabel({ format, legs, matches, playoffs }), `${format} ${legs} ${playoffs} ${matches}`);
 });
 

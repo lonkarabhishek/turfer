@@ -68,7 +68,7 @@ export type TurfTournament = {
   code: string;
   name: string;
   format: Format;
-  legs: 1 | 2;
+  legs: 1 | 2 | 3 | 4;
   matches: number;
   playoffs: Playoffs;
   /** India's calendar date it was put on TapTurf, YYYY-MM-DD. */
@@ -91,7 +91,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const FORMATS: readonly Format[] = ["league", "bilateral", "tri"];
-const PLAYOFFS: readonly Playoffs[] = ["none", "final", "semis"];
+const PLAYOFFS: readonly Playoffs[] = ["none", "final", "semis", "ipl"];
 const STAGES: readonly Stage[] = ["league", "semi", "final"];
 const SLOTS: readonly Slot[] = ["s1", "s2", "f"];
 
@@ -134,7 +134,7 @@ export function toTournament(x: unknown): TurfTournament | null {
     code: o.code,
     name,
     format,
-    legs: o.legs === 2 ? 2 : 1,
+    legs: o.legs === 2 || o.legs === 3 || o.legs === 4 ? o.legs : 1,
     matches: count(o.matches, 0, 99) ?? 0,
     playoffs: PLAYOFFS.find((p) => p === o.playoffs) ?? "none",
     started,
@@ -255,7 +255,7 @@ export function indiaDay(ms: number): string {
 export function formatWords(t: Pick<TurfTournament, "format" | "legs" | "matches" | "playoffs">): string {
   if (t.format === "bilateral") return `${t.matches}-match series`;
   const base = t.format === "tri" ? "Tri-series" : t.legs === 2 ? "Double round robin" : "League";
-  return t.playoffs === "semis" ? `${base} + semi-finals` : t.playoffs === "final" ? `${base} + final` : base;
+  return t.playoffs === "semis" ? `${base} + semi-finals` : t.playoffs === "ipl" ? `${base} + playoffs` : t.playoffs === "final" ? `${base} + final` : base;
 }
 
 /**
@@ -313,8 +313,9 @@ function timeWords(time: string): string {
 }
 
 /** "Next: Match 4 · Strikers v Kings · Sat 28 Nov, 7:30 pm"; a playoff place not filled yet is just "Next: Final" (lib/tournament/scorecard.ts nextLine). */
-export function nextWords(n: TurfNext): string {
-  const name = n.stage === "final" ? "Final" : n.stage === "semi" ? (n.slot === "s2" ? "Semi-final 2" : "Semi-final 1") : n.n ? `Match ${n.n}` : "Match";
+export function nextWords(n: TurfNext, playoffs: Playoffs = "none"): string {
+  const semi = playoffs === "ipl" ? (n.slot === "s1" ? "Qualifier 1" : n.slot === "s2" ? "Eliminator" : "Qualifier 2") : n.slot === "s2" ? "Semi-final 2" : "Semi-final 1";
+  const name = n.stage === "final" ? "Final" : n.stage === "semi" ? semi : n.n ? `Match ${n.n}` : "Match";
   const d = n.day ? new Date(`${n.day}T00:00:00Z`) : null;
   const when = [d ? `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}` : null, n.time ? timeWords(n.time) : null].filter(Boolean).join(", ");
   return `Next: ${[name, n.home && n.away ? `${n.home} v ${n.away}` : null, when || null].filter(Boolean).join(" · ")}`;
@@ -367,7 +368,7 @@ export function eventItem(t: TurfTournament, now: number): EventItem {
       return { href: `/live/${l.code}`, sides, says: `${LIVE_LABEL}: ${sides}, ${t.name}. Open the live scorecard` };
     }),
     facts: t.starts && comingUp(t, now) ? [formatWords(t), startsWords(t.starts, now), matchesWords(t.total)] : [formatWords(t), startedWords(t, now), playedWords(t.played, t.total)],
-    next: t.next && !t.live.length ? nextWords(t.next) : null,
+    next: t.next && !t.live.length ? nextWords(t.next, t.playoffs) : null,
     href: `/tournament/${t.code}`,
     link,
     linkSays: `${link}: ${t.name}`,

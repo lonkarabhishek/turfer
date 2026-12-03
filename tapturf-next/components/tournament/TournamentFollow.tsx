@@ -16,9 +16,9 @@ import { aboutOf, scoredLiveCount } from "@/lib/tournament/about";
 import { activityWhen, sameActivity, takenDownLine } from "@/lib/tournament/activity";
 import { dayLabel, fixtureTitle, groupFixtures, rangeLabel, timeLabel } from "@/lib/tournament/format";
 import { hostNote, sameHost } from "@/lib/tournament/host";
-import { formatLabel, resolve, type Resolution, type Resolved } from "@/lib/tournament/standings";
+import { formatLabel, qualifyWord, resolve, type Resolution, type Resolved } from "@/lib/tournament/standings";
 import { loadStore, newSecret, saveEntry, saveHandoff } from "@/lib/tournament/store";
-import { TOURNAMENT_LIVE_POLL_MS, TOURNAMENT_POLL_MS, TOURNAMENT_POLL_TIMEOUT_MS, tournamentUrl, type Op, type Team, type TournamentGetResponse } from "@/lib/tournament/types";
+import { TOURNAMENT_LIVE_POLL_MS, TOURNAMENT_POLL_MS, TOURNAMENT_POLL_TIMEOUT_MS, tournamentUrl, type Op, type Playoffs, type Team, type TournamentGetResponse } from "@/lib/tournament/types";
 import { changeTournament, claimTournament, errorText, readTournament } from "./api";
 import { FixtureSheet, HostLine, ManageRow, ResultSheet, SettingsSheet, TeamSheet } from "./OrganiserSheets";
 import { ShareSheet } from "./ShareSheet";
@@ -281,10 +281,10 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
   }
 
   const teamOf = (id: number | null) => t.teams.find((x) => x.id === id) ?? null;
-  const titleOf = (r: Resolved) => fixtureTitle(r.fixture, t.fixtures);
+  const titleOf = (r: Resolved) => fixtureTitle(r.fixture, t.fixtures, t.settings.playoffs);
   const liveNow = res.fixtures.filter((r) => r.state === "live" && r.live && !r.live.closed);
   const hasPlayoffs = res.fixtures.some((r) => r.fixture.stage !== "league");
-  const groups = groupFixtures(res.fixtures, t.teams, t.settings.format === "bilateral");
+  const groups = groupFixtures(res.fixtures, t.teams, t.settings.format === "bilateral", t.settings.playoffs);
   const order = res.fixtures.map((r) => r.fixture.id);
   const when = rangeLabel(t.settings.starts, t.settings.ends);
   const champion = res.champion && "id" in res.champion ? teamOf(res.champion.id) : null;
@@ -461,7 +461,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
             <h2 id="t-table" className="hidden lg:block text-[20px] font-bold text-primary-900 mb-3">
               {t.settings.format === "bilateral" ? "Series" : "Points table"}
             </h2>
-            {res.series ? <SeriesCard res={res} teams={t.teams} /> : <PointsTable res={res} teams={t.teams} />}
+            {res.series ? <SeriesCard res={res} teams={t.teams} /> : <PointsTable res={res} teams={t.teams} playoffs={t.settings.playoffs} />}
             <p className="mt-2 text-[12px] text-primary-500">
               Win {t.settings.points.win}, tie {t.settings.points.tie}, no result {t.settings.points.nr}
               {t.settings.points.loss ? `, loss ${t.settings.points.loss}` : ""}. Level on points: net run rate, then wins.
@@ -474,7 +474,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
               <h2 id="t-playoffs" className="hidden lg:block text-[20px] font-bold text-primary-900 mb-3">
                 Playoffs
               </h2>
-              <Bracket res={res} teamOf={teamOf} titleOf={titleOf} leagueDone={res.leagueDone} organiser={organiser} onResult={(r) => setOpen({ kind: "result", r })} onScore={scoreLive} onEdit={(r) => setOpen({ kind: "fixture", r })} />
+              <Bracket res={res} playoffs={t.settings.playoffs} teamOf={teamOf} titleOf={titleOf} leagueDone={res.leagueDone} organiser={organiser} onResult={(r) => setOpen({ kind: "result", r })} onScore={scoreLive} onEdit={(r) => setOpen({ kind: "fixture", r })} />
             </section>
           )}
 
@@ -579,7 +579,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
 }
 
 /** The points table: P W L T NR Pts NRR, the places that go through marked. T and NR fold away on the narrowest phones. */
-function PointsTable({ res, teams }: { res: Resolution; teams: Team[] }) {
+function PointsTable({ res, teams, playoffs }: { res: Resolution; teams: Team[]; playoffs: Playoffs }) {
   const byId = new Map(teams.map((x) => [x.id, x]));
   const thin = "hidden min-[360px]:table-cell";
   // Before the first result every team is level: listed as entered, and nobody is marked as going through yet.
@@ -627,7 +627,7 @@ function PointsTable({ res, teams }: { res: Resolution; teams: Team[] }) {
       </div>
       {res.qualify > 0 && (
         <p className="px-3 py-2 border-t border-primary-100 text-[12px] text-primary-500 flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-sm bg-accent-500" aria-hidden /> Top {res.qualify} go to the {res.qualify === 4 ? "semi-finals" : "final"}
+          <span className="w-2.5 h-2.5 rounded-sm bg-accent-500" aria-hidden /> Top {res.qualify} go to the {qualifyWord(playoffs, res.qualify)}
         </p>
       )}
     </div>
@@ -753,9 +753,14 @@ function FixtureCard({ r, title, teamOf, organiser, onResult, onEdit, onScore }:
   );
 }
 
-/** The playoffs: semi-finals then the final, each place named until the table or the semis fill it. */
+/**
+ * The playoffs: semi-finals then the final, each place named until the
+ * table or the semis fill it. The IPL's way reads top to bottom:
+ * Qualifier 1 and the Eliminator, then Qualifier 2 and the final.
+ */
 function Bracket({
   res,
+  playoffs,
   teamOf,
   titleOf,
   leagueDone,
@@ -765,6 +770,7 @@ function Bracket({
   onEdit,
 }: {
   res: Resolution;
+  playoffs: Playoffs;
   teamOf: (id: number | null) => Team | null;
   titleOf: (r: Resolved) => string;
   leagueDone: boolean;
@@ -773,13 +779,17 @@ function Bracket({
   onScore: (r: Resolved, title: string) => void;
   onEdit: (r: Resolved) => void;
 }) {
-  const semis = res.fixtures.filter((r) => r.fixture.stage === "semi");
-  const finals = res.fixtures.filter((r) => r.fixture.stage === "final");
+  const ipl = playoffs === "ipl";
+  const semiStage = res.fixtures.filter((r) => r.fixture.stage === "semi");
+  // The IPL's Qualifier 2 (a playoff with no slot) is played after the other two, and sits with the final it feeds.
+  const semis = ipl ? semiStage.filter((r) => r.fixture.slot) : semiStage;
+  const finals = [...(ipl ? semiStage.filter((r) => !r.fixture.slot) : []), ...res.fixtures.filter((r) => r.fixture.stage === "final")];
   const champion = res.champion && "id" in res.champion ? teamOf(res.champion.id) : null;
   const card = (r: Resolved) => <FixtureCard key={r.fixture.id} r={r} title={titleOf(r)} teamOf={teamOf} organiser={organiser} onResult={() => onResult(r)} onEdit={() => onEdit(r)} onScore={() => onScore(r, titleOf(r))} />;
   return (
     <div className="space-y-3">
       {!leagueDone && <p className="text-[13px] text-primary-500">The places fill in from the table once every league match has a result.</p>}
+      {ipl && <p className="text-[13px] text-primary-500">Qualifier 1&apos;s winner goes straight to the final. Its loser plays the Eliminator&apos;s winner in Qualifier 2 for the other place.</p>}
       <div className={semis.length ? "sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-3 space-y-3 sm:space-y-0" : ""}>
         {semis.length > 0 && <div className="space-y-2">{semis.map(card)}</div>}
         {semis.length > 0 && (

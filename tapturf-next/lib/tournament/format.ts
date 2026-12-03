@@ -1,6 +1,6 @@
-import { byesIn } from "./fixtures";
+import { byesIn, playoffPart, PLAYOFF_NAMES } from "./fixtures";
 import type { Resolved } from "./standings";
-import type { Fixture, Team } from "./types";
+import type { Fixture, Playoffs, Team } from "./types";
 
 /**
  * Words for the tournament page: days and times as India writes them, a
@@ -43,10 +43,14 @@ export function rangeLabel(starts: string | null, ends: string | null): string |
   return ends ? `Until ${parts(ends).d} ${parts(ends).m}` : null;
 }
 
-/** A fixture's name: "Match 3" (its place among the league matches), "Semi-final 1", "Final". */
-export function fixtureTitle(f: Pick<Fixture, "id" | "stage" | "slot">, all: Pick<Fixture, "id" | "stage" | "seq">[]): string {
-  if (f.stage === "final") return "Final";
-  if (f.stage === "semi") return f.slot === "s2" ? "Semi-final 2" : "Semi-final 1";
+/**
+ * A fixture's name: "Match 3" (its place among the league matches),
+ * "Semi-final 1", "Final"; with the IPL's playoffs "Qualifier 1",
+ * "Eliminator", "Qualifier 2". playoffs: the tournament's own setting.
+ */
+export function fixtureTitle(f: Pick<Fixture, "id" | "stage" | "slot">, all: Pick<Fixture, "id" | "stage" | "seq">[], playoffs: Playoffs = "none"): string {
+  const part = playoffPart(f, playoffs);
+  if (part) return PLAYOFF_NAMES[part];
   const league = all.filter((x) => x.stage === "league").sort((a, b) => a.seq - b.seq || a.id - b.id);
   return `Match ${league.findIndex((x) => x.id === f.id) + 1}`;
 }
@@ -59,7 +63,7 @@ export type Group = { key: string; title: string; items: Resolved[]; byes: numbe
  * one list), the playoffs after the league. Each group keeps the
  * organiser's order. byes: teams with no league match in that round.
  */
-export function groupFixtures(list: Resolved[], teams: Team[], series: boolean): Group[] {
+export function groupFixtures(list: Resolved[], teams: Team[], series: boolean, playoffs: Playoffs = "none"): Group[] {
   const ids = teams.map((t) => t.id);
   const fixtures = list.map((r) => r.fixture);
   const groups = new Map<string, Group>();
@@ -72,7 +76,7 @@ export function groupFixtures(list: Resolved[], teams: Team[], series: boolean):
   for (const r of list) {
     const f = r.fixture;
     if (dated) add(f.day ? `d:${f.day}` : "d:~", f.day ? dayLabel(f.day) : "Date to be set", r);
-    else if (f.stage === "semi") add("p:semi", "Semi-finals", r);
+    else if (f.stage === "semi") add("p:semi", playoffs === "ipl" ? "Playoffs" : "Semi-finals", r);
     else if (f.stage === "final") add("p:final", "Final", r);
     else if (series) add("r:all", "Matches", r);
     else add(`r:${String(f.round).padStart(3, "0")}`, `Round ${f.round}`, r, byesIn(fixtures, f.round, ids));

@@ -35,7 +35,7 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null
 /** The format and playoffs in the admin's words. */
 export function adminFormat(format: unknown, playoffs: unknown): string {
   const base = format === "bilateral" ? "Bilateral series" : format === "tri" ? "Tri-series" : "League";
-  return playoffs === "semis" ? `${base} + semi-finals` : playoffs === "final" ? `${base} + final` : base;
+  return playoffs === "semis" ? `${base} + semi-finals` : playoffs === "ipl" ? `${base} + playoffs` : playoffs === "final" ? `${base} + final` : base;
 }
 
 export function toAdminTournament(r: Record<string, unknown>): AdminTournament {

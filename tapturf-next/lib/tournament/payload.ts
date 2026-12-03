@@ -1,5 +1,5 @@
 import type { Innings, ResultChoice } from "../cricket/nrr";
-import { allowedPlayoffs, makeFixtures, type NewFixture } from "./fixtures";
+import { allowedLegs, allowedPlayoffs, makeFixtures, type NewFixture } from "./fixtures";
 import {
   DEFAULT_TOURNAMENT_POINTS,
   LIVE_LINK_CODE_RE,
@@ -82,12 +82,12 @@ export function readSettings(x: unknown, teams: number): Settings | null {
   if (!format) return null;
   const p = (s.points && typeof s.points === "object" ? s.points : {}) as Record<string, unknown>;
   const pts = (k: keyof typeof DEFAULT_TOURNAMENT_POINTS) => int(p[k], 0, 99) ?? DEFAULT_TOURNAMENT_POINTS[k];
-  const playoffs = s.playoffs === "final" || s.playoffs === "semis" ? s.playoffs : "none";
+  const playoffs = s.playoffs === "final" || s.playoffs === "semis" || s.playoffs === "ipl" ? s.playoffs : "none";
   const starts = readDay(s.starts);
   const ends = readDay(s.ends);
   return {
     format,
-    legs: s.legs === 2 ? 2 : 1,
+    legs: allowedLegs(format).find((n) => n === s.legs) ?? 1,
     matches: format === "bilateral" ? (int(s.matches, 1, MAX_SERIES) ?? 3) : 0,
     playoffs: allowedPlayoffs({ format }, teams).includes(playoffs) ? playoffs : "none",
     overs: s.overs === null ? null : (int(s.overs, 1, MAX_OVERS) ?? 6),
