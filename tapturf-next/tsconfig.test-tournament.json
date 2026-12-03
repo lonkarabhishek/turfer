@@ -35,6 +35,7 @@
     "lib/tournament/turfEvents.test.ts",
     "lib/tournament/activity.test.ts",
     "lib/tournament/plan.test.ts",
-    "lib/tournament/planned.test.ts"
+    "lib/tournament/planned.test.ts",
+    "lib/tournament/awards.test.ts"
   ]
 }

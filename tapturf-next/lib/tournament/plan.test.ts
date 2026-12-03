@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureCount, makeFixtures } from "./fixtures";
-import { LEAGUE_LEGS, PLAYOFF_COPY, playoffChoices, planSummary, SERIES_MATCHES, TRI_FINAL_DEFAULT, TRI_FINAL_LABEL, TRI_MATCHES } from "./plan";
+import { LEAGUE_LEGS, PLAYOFF_COPY, playoffChoices, planSummary, SERIES_MATCHES, TRI_FINAL_DEFAULT, TRI_FINAL_LABEL, TRI_FINAL_SAYS, TRI_MATCHES } from "./plan";
 import { MAX_SERIES } from "./types";
 
 test("a tri-series is offered by its league matches, and each offer makes exactly that many", () => {
@@ -14,7 +14,8 @@ test("a tri-series is offered by its league matches, and each offer makes exactl
     assert.equal(makeFixtures({ format: "tri", legs: x.legs, matches: 0, playoffs: "final" }, [1, 2, 3]).length, x.matches + 1);
   }
   assert.equal(TRI_FINAL_DEFAULT, true, "the final for the top two is on unless it is taken off");
-  assert.equal(TRI_FINAL_LABEL, "A final between the top two");
+  assert.equal(TRI_FINAL_LABEL, "A final for the top two?", "asked, not assumed");
+  assert.doesNotMatch(TRI_FINAL_SAYS.no, /final for/);
   assert.ok(SERIES_MATCHES.every((n) => n >= 1 && n <= MAX_SERIES));
   assert.deepEqual(LEAGUE_LEGS.map((x) => x.legs), [1, 2]);
 });
@@ -44,7 +45,7 @@ test("what the choices come to, in a sentence", () => {
 });
 
 test("nothing a player reads here says book, and both setup screens draw the one list of choices", () => {
-  const words = [...TRI_MATCHES.map((x) => x.says), TRI_FINAL_LABEL, ...LEAGUE_LEGS.map((x) => x.label), ...Object.values(PLAYOFF_COPY).flatMap((x) => [x.label, x.says])].join(" ");
+  const words = [...TRI_MATCHES.map((x) => x.says), TRI_FINAL_LABEL, TRI_FINAL_SAYS.yes, TRI_FINAL_SAYS.no, ...LEAGUE_LEGS.map((x) => x.label), ...Object.values(PLAYOFF_COPY).flatMap((x) => [x.label, x.says])].join(" ");
   assert.doesNotMatch(words, /\bbook/i);
   const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
   for (const screen of ["components/tournament/TournamentCreate.tsx", "components/tools/TournamentScorer.tsx"]) assert.match(read(screen), /<FixtureChoices\b/, screen);

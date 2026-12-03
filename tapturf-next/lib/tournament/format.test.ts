@@ -1,7 +1,7 @@
 // Run with: npm run test:tournament
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayLabel, fixtureTitle, groupFixtures, rangeLabel, shareText, timeLabel } from "./format";
+import { dayLabel, fixtureTitle, groupFixtures, rangeLabel, shareText, timeLabel, whenLabel } from "./format";
 import { makeFixtures } from "./fixtures";
 import { resolve } from "./standings";
 import type { Fixture, Settings } from "./types";
@@ -71,4 +71,11 @@ test("the IPL's playoffs: the fixtures' names, and one group for the three befor
   const g = groupFixtures(resolve(t).fixtures, teams, false, "ipl");
   assert.deepEqual(g.slice(-2).map((x) => [x.title, x.items.length]), [["Playoffs", 3], ["Final", 1]]);
   assert.equal(groupFixtures(resolve(tour()).fixtures, teams, false, "semis").slice(-2)[0].title, "Semi-finals");
+});
+
+test("a tri-series has a date: one day is said as that day, never as a start", () => {
+  assert.equal(whenLabel({ format: "tri", starts: "2026-12-06", ends: null }), "6 Dec");
+  assert.equal(whenLabel({ format: "tri", starts: "2026-12-06", ends: "2026-12-13" }), "6 to 13 Dec", "one given an end keeps it");
+  assert.equal(whenLabel({ format: "league", starts: "2026-12-06", ends: null }), "From 6 Dec");
+  assert.equal(whenLabel({ format: "tri", starts: null, ends: null }), null);
 });

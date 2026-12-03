@@ -1,4 +1,5 @@
 import type { MatchInput, PointsConfig, ResultChoice } from "../cricket/nrr";
+import { readAwardName, readAwards, type Awards } from "./awards";
 import { allowedPlayoffs, legsOf, makeFixtures, type NewFixture } from "./fixtures";
 import { resolve, type Resolution } from "./standings";
 import { MAX_SERIES, type Fixture, type Legs, type ManualResult, type Playoffs, type Settings, type Team, type Tournament } from "./types";
@@ -34,7 +35,7 @@ export type Plan = {
   playoffs: Playoffs;
 };
 
-export type LocalMatch = MatchInput & { battedFirst: "a" | "b"; at: number; /** The planned fixture this is the result of. */ fx?: number };
+export type LocalMatch = MatchInput & { battedFirst: "a" | "b"; at: number; /** The planned fixture this is the result of. */ fx?: number; /** The player of the match, as typed (lib/tournament/awards.ts). */ potm?: string };
 
 /** The offline tool's tournament, as it keeps it. */
 export type LocalTournament = {
@@ -46,6 +47,8 @@ export type LocalTournament = {
   matches: LocalMatch[];
   startedAt: number;
   plan?: Plan;
+  /** The awards it gives and the winners typed so far (lib/tournament/awards.ts); a winner's team is the team's place in `teams`, from 1. */
+  awards?: Awards;
 };
 
 const swapChoice = (r: ResultChoice): ResultChoice => (r === "a" ? "b" : r === "b" ? "a" : r);
@@ -54,7 +57,9 @@ const swapChoice = (r: ResultChoice): ResultChoice => (r === "a" ? "b" : r === "
 export function resultFor(m: LocalMatch, homeIsA: boolean): ManualResult {
   const a = { runs: m.a.runs, wickets: m.a.wickets, balls: m.a.balls, allOut: !!m.a.allOut };
   const b = { runs: m.b.runs, wickets: m.b.wickets, balls: m.b.balls, allOut: !!m.b.allOut };
-  return homeIsA ? { a, b, result: m.result, battedFirst: m.battedFirst } : { a: b, b: a, result: swapChoice(m.result), battedFirst: m.battedFirst === "a" ? "b" : "a" };
+  const potm = readAwardName(m.potm);
+  const named = potm ? { potm } : {};
+  return homeIsA ? { a, b, result: m.result, battedFirst: m.battedFirst, ...named } : { a: b, b: a, result: swapChoice(m.result), battedFirst: m.battedFirst === "a" ? "b" : "a", ...named };
 }
 
 const whole = (x: unknown, lo: number, hi: number, or: number) => (typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi ? x : or);
@@ -80,9 +85,10 @@ export function oversOf(points: PointsConfig): number | null {
 }
 
 /** A planned tournament's settings, as a live tournament would have them. */
-export function planSettings(t: Pick<LocalTournament, "format" | "points" | "teams"> & { plan: Plan }): Settings {
+export function planSettings(t: Pick<LocalTournament, "format" | "points" | "teams" | "awards"> & { plan: Plan }): Settings {
   const format = formatOf(t.format);
   const plan = readPlan(t.plan, t.format, t.teams.length)!;
+  const awards = readAwards(t.awards, t.teams.length);
   return {
     format,
     legs: plan.legs,
@@ -93,6 +99,7 @@ export function planSettings(t: Pick<LocalTournament, "format" | "points" | "tea
     venue: null,
     starts: null,
     ends: null,
+    ...(awards ? { awards } : {}),
   };
 }
 
@@ -113,12 +120,17 @@ export function plannedFixtures(t: LocalTournament & { plan: Plan }): Planned {
   const idOf = new Map(teams.map((x) => [x.name, x.id]));
   const settings = planSettings(t);
   const made = makeFixtures(settings, teams.map((x) => x.id));
-  const madeIds = new Set(made.map((f) => f.id));
+  const madeById = new Map(made.map((f) => [f.id, f]));
   const byFx = new Map<number, LocalMatch>();
   const extra: LocalMatch[] = [];
   for (const m of t.matches) {
     if (!idOf.has(m.teamA) || !idOf.has(m.teamB) || m.teamA === m.teamB) continue;
-    if (typeof m.fx === "number" && madeIds.has(m.fx) && !byFx.has(m.fx)) byFx.set(m.fx, m);
+    const f = typeof m.fx === "number" ? madeById.get(m.fx) : undefined;
+    const h = idOf.get(m.teamA)!;
+    const w = idOf.get(m.teamB)!;
+    // A league fixture's result is between its own two teams (either way round); anything else is a match of its own, and leaves the fixture open.
+    const fits = !!f && (f.stage !== "league" || (f.home === h && f.away === w) || (f.home === w && f.away === h));
+    if (f && fits && !byFx.has(f.id)) byFx.set(f.id, m);
     else extra.push(m);
   }
   const matchOf = new Map<number, LocalMatch>();
@@ -131,14 +143,8 @@ export function plannedFixtures(t: LocalTournament & { plan: Plan }): Planned {
       matchOf.set(f.id, m);
       return { ...f, home: h, away: w, result: resultFor(m, true) };
     }
-    const straight = f.home === h && f.away === w;
-    if (!straight && !(f.home === w && f.away === h)) {
-      // Not this fixture's two teams (the plan changed under it): a match of its own.
-      extra.push(m);
-      return f;
-    }
     matchOf.set(f.id, m);
-    return { ...f, result: resultFor(m, straight) };
+    return { ...f, result: resultFor(m, f.home === h && f.away === w) };
   });
   const league = planned.filter((f) => f.stage === "league");
   const playoffs = planned.filter((f) => f.stage !== "league");
@@ -160,7 +166,9 @@ export type PlannedView = Planned & { tournament: Pick<Tournament, "settings" | 
 export function plannedView(t: LocalTournament & { plan: Plan }): PlannedView {
   const p = plannedFixtures(t);
   const fixtures: Fixture[] = p.fixtures.map((f) => ({ ...f, live: null, liveResult: null }));
-  const tournament = { settings: p.settings, teams: p.teams, fixtures };
+  // On the phone the table goes by the overs a side as the tool has them (a live tournament holds 50 at most, which only Go live needs).
+  const overs = t.points.oversPerSide && t.points.oversPerSide > 0 ? t.points.oversPerSide : null;
+  const tournament = { settings: { ...p.settings, overs }, teams: p.teams, fixtures };
   return { ...p, tournament, res: resolve(tournament) };
 }
 

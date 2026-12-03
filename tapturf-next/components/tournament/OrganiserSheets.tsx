@@ -7,11 +7,13 @@ import { Sheet } from "@/components/tools/scorer/ui";
 import { Field, NumberInput, OversInput, PrimaryButton, Segmented, SecondaryButton, TextInput } from "@/components/tools/inputs";
 import { emptyScoreDraft, readScoreDraft, scoreDraftOf, type ScoreDraft } from "@/lib/cricket/resultForm";
 import type { ResultChoice } from "@/lib/cricket/nrr";
+import { AWARD_NAME_MAX, AWARDS_COPY, AWARDS_DEFAULT, END_AWARDS, awardTitle, readAwardName, readAwards, type AwardKey, type AwardLeaders, type EndAward } from "@/lib/tournament/awards";
 import { readShort } from "@/lib/tournament/payload";
 import type { HostNote } from "@/lib/tournament/host";
 import type { Resolved } from "@/lib/tournament/standings";
 import { DEFAULT_TOURNAMENT_POINTS, MAX_WICKETS, type Op, type Points, type Settings, type Team, type Tournament, type Venue } from "@/lib/tournament/types";
 import { VisibilityChoice } from "@/components/live/VisibilityChoice";
+import { AwardChoices } from "./AwardChoices";
 import { VenuePicker } from "./VenuePicker";
 
 /** A change sent; resolves to an error to show, or null when it went through. */
@@ -55,10 +57,15 @@ export function ResultSheet({ t, r, title, send, onClose }: { t: Tournament; r: 
   const { busy, error, setError, run } = useSend(send, onClose);
   const quota = t.settings.overs;
   const pin = r.filled ? { home: r.home, away: r.away } : {};
+  // The player of the match, typed, for a tournament that names one (a match scored live has its scorecard's own unless one is typed here).
+  const namesPotm = !!t.settings.awards?.has.includes("match");
+  const [potm, setPotm] = useState(r.fixture.result?.potm ?? "");
   const save = () => {
     const read = readScoreDraft(d, { a: home, b: away });
     if ("error" in read) return setError(read.error);
-    void run({ op: "result", id: r.fixture.id, result: read.ok, ...pin });
+    const named = namesPotm ? readAwardName(potm) : "";
+    if (namesPotm && potm.trim() && !named) return setError("Type the player's name only: no phone number, email or link.");
+    void run({ op: "result", id: r.fixture.id, result: { ...read.ok, ...(named ? { potm: named } : {}) }, ...pin });
   };
   return (
     <Sheet title={r.fixture.result ? "Edit the result" : "Enter the result"} subtitle={`${title}: ${home} v ${away}`} onClose={onClose}>
@@ -102,6 +109,11 @@ export function ResultSheet({ t, r, title, send, onClose }: { t: Tournament; r: 
             <option value="nr">No result</option>
           </select>
         </Field>
+        {namesPotm && (
+          <Field label={AWARDS_COPY.potmLabel} htmlFor="rs-potm">
+            <TextInput id="rs-potm" value={potm} onChange={setPotm} placeholder="Player's name" maxLength={AWARD_NAME_MAX} />
+          </Field>
+        )}
         <ErrorLine error={error} />
         <PrimaryButton onClick={save} disabled={busy} className="w-full">
           {busy && <Spinner />} Save result
@@ -227,6 +239,68 @@ export function FixtureSheet({ t, r, order, title, send, onClose }: { t: Tournam
   );
 }
 
+/**
+ * The tournament's awards: which ones it gives, and the winner of each
+ * once the organiser names them (a name and, if they like, the team). For
+ * matches scored live the scorecards' leader is offered with one tap; the
+ * name saved is always the organiser's own choice. Kept in the
+ * tournament's settings (lib/tournament/awards.ts), so it is one settings
+ * change like any other.
+ */
+export function AwardsSheet({ t, leaders, send, onClose }: { t: Tournament; leaders: AwardLeaders; send: Send; onClose: () => void }) {
+  const [has, setHas] = useState<AwardKey[]>(t.settings.awards ? t.settings.awards.has : [...AWARDS_DEFAULT]);
+  const [won, setWon] = useState<Record<EndAward, { name: string; team: string }>>(() => {
+    const of = (k: EndAward) => ({ name: t.settings.awards?.won?.[k]?.name ?? "", team: String(t.settings.awards?.won?.[k]?.team ?? "") });
+    return { player: of("player"), batter: of("batter"), bowler: of("bowler"), fielder: of("fielder") };
+  });
+  const { busy, error, setError, run } = useSend(send, onClose);
+  const save = () => {
+    for (const k of END_AWARDS) if (has.includes(k) && won[k].name.trim() && !readAwardName(won[k].name)) return setError(`${awardTitle(k, t.settings.format)}: type the player's name only, no phone number, email or link.`);
+    const awards = readAwards({ has, won: Object.fromEntries(END_AWARDS.map((k) => [k, { name: won[k].name, team: won[k].team ? Number(won[k].team) : null }])) }, t.teams.length);
+    const { awards: _was, ...rest } = t.settings;
+    void _was;
+    void run({ op: "settings", name: t.name, settings: awards ? { ...rest, awards } : rest });
+  };
+  return (
+    <Sheet title="Awards" subtitle="Shown on the tournament's page" onClose={onClose}>
+      <div className="px-4 pt-3 space-y-4">
+        <AwardChoices format={t.settings.format} value={has} onChange={setHas} disabled={busy} />
+        {END_AWARDS.filter((k) => has.includes(k)).map((k) => {
+          const lead = leaders[k];
+          const leadTeam = lead ? t.teams.find((x) => x.name === lead.team) : undefined;
+          return (
+            <div key={k} className="rounded-xl bg-primary-50 p-3 space-y-2">
+              <p className="text-[13px] font-semibold text-primary-800">{awardTitle(k, t.settings.format)}</p>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] gap-2">
+                <TextInput value={won[k].name} onChange={(v) => setWon({ ...won, [k]: { ...won[k], name: v } })} placeholder={AWARDS_COPY.nameLabel} maxLength={AWARD_NAME_MAX} ariaLabel={`${awardTitle(k, t.settings.format)}: ${AWARDS_COPY.nameLabel.toLowerCase()}`} />
+                <select value={won[k].team} onChange={(e) => setWon({ ...won, [k]: { ...won[k], team: e.target.value } })} aria-label={`${awardTitle(k, t.settings.format)}: team`} className={SELECT}>
+                  <option value="">Team</option>
+                  {t.teams.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {lead && lead.name !== won[k].name && (
+                <button type="button" onClick={() => setWon({ ...won, [k]: { name: lead.name.slice(0, AWARD_NAME_MAX), team: leadTeam ? String(leadTeam.id) : "" } })} className="press-tight min-h-10 text-left text-[13px] font-semibold text-accent-700 hover:underline">
+                  {AWARDS_COPY.useLeader} {lead.name}
+                  {lead.team ? ` (${lead.team})` : ""}: {lead.text}
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {has.includes("match") && <p className="text-[12px] text-primary-500">Player of the match: a match scored live shows its scorecard&apos;s own. For any match, you can type one when you enter its result.</p>}
+        <ErrorLine error={error} />
+        <PrimaryButton onClick={save} disabled={busy} className="w-full">
+          {busy && <Spinner />} Save awards
+        </PrimaryButton>
+      </div>
+    </Sheet>
+  );
+}
+
 /** The tournament's name, overs, points, venue and dates. The format and teams stay as made (teams can be renamed). */
 export function SettingsSheet({ t, send, onClose }: { t: Tournament; send: Send; onClose: () => void }) {
   const [name, setName] = useState(t.name);
@@ -237,11 +311,13 @@ export function SettingsSheet({ t, send, onClose }: { t: Tournament; send: Send;
   const [ends, setEnds] = useState(t.settings.ends ?? "");
   // Public or Private. Undefined: started before the Live page and never chosen (public), which a save leaves as it is.
   const [listed, setListed] = useState<boolean | undefined>(t.settings.listed);
+  // A tri-series has a date, not a start and an end (unless it was already given an end on another day).
+  const oneDate = t.settings.format === "tri" && (!t.settings.ends || t.settings.ends === t.settings.starts);
   const { busy, error, setError, run } = useSend(send, onClose);
   const save = () => {
     if (!name.trim()) return setError("Give the tournament a name.");
     const o = overs === "" ? null : Math.max(1, Math.min(50, Number(overs)));
-    const settings: Settings = { ...t.settings, overs: o, points, venue, starts: starts || null, ends: ends && (!starts || ends >= starts) ? ends : null, ...(listed === undefined ? {} : { listed }) };
+    const settings: Settings = { ...t.settings, overs: o, points, venue, starts: starts || null, ends: !oneDate && ends && (!starts || ends >= starts) ? ends : null, ...(listed === undefined ? {} : { listed }) };
     void run({ op: "settings", name: name.trim(), settings });
   };
   const num = (k: keyof Points) => (v: string) => setPoints({ ...points, [k]: v === "" ? 0 : Math.max(0, Math.min(99, Number(v))) });
@@ -265,13 +341,15 @@ export function SettingsSheet({ t, send, onClose }: { t: Tournament; send: Send;
           <p className="text-[13px] font-semibold text-primary-800 mb-1.5">Venue</p>
           <VenuePicker value={venue} onChange={setVenue} />
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Starts" htmlFor="ss-starts">
+        <div className={oneDate ? "" : "grid grid-cols-2 gap-2"}>
+          <Field label={oneDate ? "Date" : "Starts"} htmlFor="ss-starts">
             <input id="ss-starts" type="date" value={starts} onChange={(e) => setStarts(e.target.value)} className={SELECT} />
           </Field>
-          <Field label="Ends" htmlFor="ss-ends">
-            <input id="ss-ends" type="date" value={ends} min={starts || undefined} onChange={(e) => setEnds(e.target.value)} className={SELECT} />
-          </Field>
+          {!oneDate && (
+            <Field label="Ends" htmlFor="ss-ends">
+              <input id="ss-ends" type="date" value={ends} min={starts || undefined} onChange={(e) => setEnds(e.target.value)} className={SELECT} />
+            </Field>
+          )}
         </div>
         <VisibilityChoice kind="tournament" value={listed} onChange={setListed} disabled={busy} />
         <ErrorLine error={error} />

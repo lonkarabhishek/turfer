@@ -238,8 +238,8 @@ export async function getLiveTournament(liveCode: string): Promise<LiveTournamen
     const first = await unstable_cache(read, ["live-tournament", liveCode], { revalidate: 300, tags: [`live-tournament:${liveCode}`] })();
     if (!first) return null;
     const found = await unstable_cache(read, ["live-tournament", liveCode, first.code], { revalidate: 30, tags: [`tournament:${first.code}`] })();
-    if (!found || found.stage === "league") return found;
-    // A playoff match is named by the tournament's playoffs, which the banner's read does not answer: taken from the tournament's own shared copy.
+    if (!found || (found.stage === "league" && (!found.next || found.next.stage === "league"))) return found;
+    // A playoff match (this one, or the next one the banner names) is named by the tournament's playoffs, which the banner's read does not answer: taken from the tournament's own shared copy.
     const playoffs = (await getTournament(found.code).catch(() => null))?.settings.playoffs;
     return playoffs ? { ...found, playoffs } : found;
   } catch (e) {

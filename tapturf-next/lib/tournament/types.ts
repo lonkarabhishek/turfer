@@ -1,4 +1,5 @@
 import type { Innings, PointsConfig, ResultChoice } from "../cricket/nrr";
+import type { Awards } from "./awards";
 import type { ActivityWire } from "./activity";
 
 /**
@@ -110,6 +111,11 @@ export type Settings = {
    * public too (lib/live/visibility.ts isListed).
    */
   listed?: boolean;
+  /**
+   * The awards the tournament gives and the winners the organiser has named
+   * (lib/tournament/awards.ts). Absent: set up before awards, or it gives none.
+   */
+  awards?: Awards;
 };
 
 export type Team = { id: number; name: string; short: string | null };
@@ -121,7 +127,7 @@ export type Team = { id: number; name: string; short: string | null };
  * by 3 wickets" for 6 a side (lib/turfSession/sync.ts). A hand result
  * typed on the Manage tab has none.
  */
-export type ManualResult = { a: Innings; b: Innings; result: ResultChoice; battedFirst: "a" | "b"; text?: string };
+export type ManualResult = { a: Innings; b: Innings; result: ResultChoice; battedFirst: "a" | "b"; text?: string; /** The player of the match as the organiser typed them (lib/tournament/awards.ts readAwardName). */ potm?: string };
 
 /**
  * A live scorecard's result as it finished, as its match had it (team a

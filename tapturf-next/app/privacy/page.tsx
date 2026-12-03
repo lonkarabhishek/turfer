@@ -281,7 +281,11 @@ const SECTIONS: LegalSection[] = [
           Manager into a live one, what you type is sent to our server so others can follow it: the
           tournament&rsquo;s and teams&rsquo; names and short codes, the venue you picked from TapTurf&rsquo;s
           turfs, the dates, the points and overs, the fixtures and their results, and for a match you score
-          live, its live link&rsquo;s code and its result when it ends. A tournament kept with your account
+          live, its live link&rsquo;s code and its result when it ends. If the tournament gives awards (player
+          of the match, player of the series or tournament, best batter, bowler and fielder), which ones it
+          gives and any winner&rsquo;s name you type are sent too and shown on its page; type a
+          player&rsquo;s name only. For matches scored live its page also shows who leads each award, worked
+          out from those matches&rsquo; scorecards. A tournament kept with your account
           (you were signed in when you made it, or signed in on its page since) with a TapTurf turf picked as
           its venue is listed on that turf&rsquo;s page while it is on, with its name, format, progress and
           links to its page and to any of its matches being scored live, never who organises it; one run

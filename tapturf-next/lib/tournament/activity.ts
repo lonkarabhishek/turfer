@@ -245,14 +245,18 @@ function resultWords(e: Extract<LogEntry, { k: "res" | "fix" }>): string | null 
  * What the page's fixtures are called. The log keeps a playoff's place as
  * s1, s2 or f only, so with the IPL's playoffs the name comes from the
  * fixture as the page has it now (partOf), which knows Qualifier 2 from
- * Qualifier 1; a fixture no longer there goes by its place.
+ * Qualifier 1; a fixture no longer there goes by its place ("Qualifier"
+ * for the place the two Qualifiers share).
  */
 type Ctx = { format: Format; matches: number; playoffs?: Playoffs; partOf?: (fixture: number) => PlayoffPart | null | undefined };
 
 function placeTitle(e: Fx, ctx: Ctx): string | null {
   if (!e.p) return null;
   if (ctx.playoffs !== "ipl") return PLACE_TITLE[e.p];
-  return PLAYOFF_NAMES[ctx.partOf?.(e.f) ?? (e.p === "f" ? "final" : e.p === "s2" ? "elim" : "q1")];
+  const part = ctx.partOf?.(e.f);
+  if (part) return PLAYOFF_NAMES[part];
+  // Not on the page any more: the final and the Eliminator have places of their own; the other place is either Qualifier.
+  return e.p === "f" ? PLAYOFF_NAMES.final : e.p === "s2" ? PLAYOFF_NAMES.elim : "Qualifier";
 }
 
 function resultText(e: Fx, words: string | null, ctx: Ctx): string {

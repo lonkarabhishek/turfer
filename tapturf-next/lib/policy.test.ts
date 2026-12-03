@@ -344,6 +344,9 @@ test("policy: a tournament with a TapTurf turf as its venue is listed on that tu
   assert.doesNotMatch(page, /Links are not listed anywhere on TapTurf and are hidden/);
   assert.doesNotMatch(page, /not listed anywhere on TapTurf/);
   assert.match(page, /Unless its organiser chose Private, a tournament kept with an account is listed on TapTurf&rsquo;s Live page, and on its turf&rsquo;s page when a TapTurf turf is its venue, while it is on; a private one is listed nowhere on TapTurf\. A tournament&rsquo;s own page is hidden from search engines; the Live page itself is not\./);
+  // A tournament's awards: which ones it gives and the winners' names typed are sent and shown; leaders come from the scorecards.
+  assert.match(page, /If the tournament gives awards[\s\S]{0,160}which ones it\s+gives and any winner&rsquo;s name you type are sent too and shown on its page/);
+  assert.match(page, /who leads each award, worked\s+out from those matches&rsquo; scorecards/);
   assert.match(page, /Unless you chose Private, the match is listed on TapTurf&rsquo;s Live page \(see &ldquo;Live score links&rdquo;\), and a match of a tournament listed on its venue&rsquo;s page \(see &ldquo;Live tournaments&rdquo;\) is linked from that page while it is being scored; a private one is listed nowhere on TapTurf\. A score&rsquo;s own page is hidden from search engines; the Live page itself is not, so the two sides and the score of a public match can be found through it\. Anyone who has a link can forward it/);
   assert.match(page, /A session started from a game is also shown on that game&rsquo;s page to anyone who can see the game, and, when the game is at a turf listed on TapTurf, on that turf&rsquo;s page while it is on, as any live tournament with that venue is\./);
   // What the sentence says is what the read gives the page (20261128_turf_events.sql): nothing about the organiser.

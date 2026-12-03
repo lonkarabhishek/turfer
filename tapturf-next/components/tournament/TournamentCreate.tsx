@@ -8,14 +8,16 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
 import { fixtureCount, legsOf, makeFixtures } from "@/lib/tournament/fixtures";
 import { DRAFT_KEY, SIGN_IN_COPY, readDraft, writeDraft, type Draft } from "@/lib/tournament/draft";
-import { rangeLabel } from "@/lib/tournament/format";
+import { whenLabel } from "@/lib/tournament/format";
 import { readCreate, readShort, teamRange } from "@/lib/tournament/payload";
 import { newSecret, saveEntry } from "@/lib/tournament/store";
 import { DEFAULT_TOURNAMENT_POINTS, MAX_TEAMS, type Legs, type Playoffs, type Points, type Settings, type Venue } from "@/lib/tournament/types";
 import { Field, NumberInput, PrimaryButton, TextInput } from "@/components/tools/inputs";
 import { VisibilityChoice } from "@/components/live/VisibilityChoice";
 import { LISTED_BY_DEFAULT } from "@/lib/live/visibility";
-import { planSummary } from "@/lib/tournament/plan";
+import { AWARDS_COPY, AWARDS_DEFAULT, type AwardKey } from "@/lib/tournament/awards";
+import { planSummary, TRI_FINAL_DEFAULT } from "@/lib/tournament/plan";
+import { AwardChoices } from "./AwardChoices";
 import { FixtureChoices } from "./FixtureChoices";
 import { VenuePicker } from "./VenuePicker";
 import { createTournament, errorText, signedInNow, tournamentsReady } from "./api";
@@ -65,7 +67,9 @@ export function TournamentCreate() {
   const [kind, setKind] = useState<Kind>("playoffs");
   const [legs, setLegs] = useState<Legs>(1);
   const [playoffs, setPlayoffs] = useState<Exclude<Playoffs, "none">>("semis");
-  const [triFinal, setTriFinal] = useState(true);
+  const [triFinal, setTriFinal] = useState<boolean>(TRI_FINAL_DEFAULT);
+  // The awards it gives: all of them unless the organiser takes one off (lib/tournament/awards.ts).
+  const [awards, setAwards] = useState<AwardKey[]>([...AWARDS_DEFAULT]);
   const [series, setSeries] = useState(3);
   const [teams, setTeams] = useState<TeamRow[]>(() => teamsFor("playoffs", Array.from({ length: 5 }, () => ({ name: "", short: "" }))));
   const [overs, setOvers] = useState(6);
@@ -105,6 +109,7 @@ export function TournamentCreate() {
       setLegs(draft.legs);
       setPlayoffs(draft.playoffs);
       setTriFinal(draft.triFinal);
+      if (draft.awards) setAwards(draft.awards);
       setSeries(draft.series);
       setTeams(teamsFor(draft.kind, draft.teams));
       setOvers(draft.overs);
@@ -122,7 +127,7 @@ export function TournamentCreate() {
   /** Off to sign in, with the form kept for the way back. */
   const signInFirst = () => {
     try {
-      sessionStorage.setItem(DRAFT_KEY, writeDraft({ name, kind, legs, playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed }, Date.now()));
+      sessionStorage.setItem(DRAFT_KEY, writeDraft({ name, kind, legs, playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed, awards }, Date.now()));
     } catch {
       /* storage blocked: they fill it in again */
     }
@@ -148,10 +153,12 @@ export function TournamentCreate() {
       points,
       venue,
       starts: starts || null,
-      ends: ends && (!starts || ends >= starts) ? ends : null,
+      // A tri-series has a date, not a start and an end.
+      ends: kind !== "tri" && ends && (!starts || ends >= starts) ? ends : null,
       listed,
+      ...(awards.length ? { awards: { has: awards } } : {}),
     }),
-    [kind, legs, series, playoffs, triFinal, overs, points, venue, starts, ends, listed, teams.length],
+    [kind, legs, series, playoffs, triFinal, overs, points, venue, starts, ends, listed, awards, teams.length],
   );
   const counts = fixtureCount(settings, teams.length);
   const [, maxTeams] = teamRange(settings.format);
@@ -308,12 +315,14 @@ export function TournamentCreate() {
         <p className="mt-1.5 text-[12px] text-primary-400">The live scorer starts with these; a side bowled out counts the full overs for NRR.</p>
       </div>
 
+      <AwardChoices format={settings.format} value={awards} onChange={setAwards} note={AWARDS_COPY.setup} disabled={busy} />
+
       <div className="rounded-2xl bg-primary-50">
         <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="w-full flex items-center justify-between gap-3 px-4 min-h-[52px] text-left">
           <span className="min-w-0">
             <span className="block text-[14px] font-semibold text-primary-900">Venue, dates and points</span>
             <span className="block text-[12px] text-primary-500 truncate">
-              {[venue?.name, rangeLabel(starts || null, ends && (!starts || ends >= starts) ? ends : null), `win ${points.win}, tie ${points.tie}, no result ${points.nr}`].filter(Boolean).join(" · ")}
+              {[venue?.name, whenLabel({ format: settings.format, starts: starts || null, ends: settings.ends }), `win ${points.win}, tie ${points.tie}, no result ${points.nr}`].filter(Boolean).join(" · ")}
             </span>
           </span>
           <ChevronDown className={`w-5 h-5 text-primary-500 shrink-0 transition-transform ${more ? "rotate-180" : ""}`} aria-hidden />
@@ -324,13 +333,15 @@ export function TournamentCreate() {
               <p className="text-[13px] font-semibold text-primary-800 mb-1.5">Venue</p>
               <VenuePicker value={venue} onChange={setVenue} />
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="Starts" htmlFor="tc-starts">
+            <div className={kind === "tri" ? "" : "grid grid-cols-2 gap-2"}>
+              <Field label={kind === "tri" ? "Date" : "Starts"} htmlFor="tc-starts">
                 <input id="tc-starts" type="date" value={starts} onChange={(e) => setStarts(e.target.value)} className="w-full h-12 px-3 rounded-xl bg-white border border-primary-200 text-[16px] text-primary-900" />
               </Field>
-              <Field label="Ends" htmlFor="tc-ends">
-                <input id="tc-ends" type="date" value={ends} min={starts || undefined} onChange={(e) => setEnds(e.target.value)} className="w-full h-12 px-3 rounded-xl bg-white border border-primary-200 text-[16px] text-primary-900" />
-              </Field>
+              {kind !== "tri" && (
+                <Field label="Ends" htmlFor="tc-ends">
+                  <input id="tc-ends" type="date" value={ends} min={starts || undefined} onChange={(e) => setEnds(e.target.value)} className="w-full h-12 px-3 rounded-xl bg-white border border-primary-200 text-[16px] text-primary-900" />
+                </Field>
+              )}
             </div>
             <div className="grid grid-cols-4 gap-2">
               {(["win", "tie", "nr", "loss"] as const).map((k) => (

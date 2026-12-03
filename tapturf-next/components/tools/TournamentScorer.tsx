@@ -6,6 +6,7 @@ import { formatOvers, formatNrr } from "@/lib/cricket/overs";
 import { computeStandings, decideResult, describeResult, seriesStatus, DEFAULT_POINTS, type PointsConfig, type ResultChoice } from "@/lib/cricket/nrr";
 import { emptyScoreDraft, readScoreDraft, scoreDraftOf, type ScoreDraft } from "@/lib/cricket/resultForm";
 import { trackTool } from "@/lib/analytics/tools";
+import { AWARD_KEYS, AWARD_NAME_MAX, AWARDS_COPY, AWARDS_DEFAULT, awardTitle, readAwardName, readAwards, type AwardKey, type Awards, type EndAward } from "@/lib/tournament/awards";
 import { byesIn, legsOf } from "@/lib/tournament/fixtures";
 import { fixtureTitle } from "@/lib/tournament/format";
 import { planSummary, TRI_FINAL_DEFAULT } from "@/lib/tournament/plan";
@@ -13,6 +14,7 @@ import { formatOf, isPlanned, plannedView, readPlan, type LocalMatch, type Local
 import { formatLabel, qualifyWord, type Resolved } from "@/lib/tournament/standings";
 import type { Legs, Playoffs } from "@/lib/tournament/types";
 import { ToolCta } from "./ToolCta";
+import { AwardChoices } from "@/components/tournament/AwardChoices";
 import { FixtureChoices } from "@/components/tournament/FixtureChoices";
 import { GoLive, StartLiveCta } from "@/components/tournament/GoLive";
 import { Field, NumberInput, OversInput, PrimaryButton, SecondaryButton, Segmented, TextInput } from "./inputs";
@@ -31,8 +33,8 @@ const FORMATS: { value: Format; label: string; teams: number; blurb: string }[] 
 ];
 
 // Scores, overs, result and who batted first are read and checked in lib/cricket/resultForm.ts, as the live tournament's result sheet does.
-type Draft = ScoreDraft & { teamA: string; teamB: string };
-const emptyDraft = (teams: string[]): Draft => ({ teamA: teams[0] ?? "", teamB: teams[1] ?? "", ...emptyScoreDraft() });
+type Draft = ScoreDraft & { teamA: string; teamB: string; /** The player of the match, for a tournament that names one. */ potm: string };
+const emptyDraft = (teams: string[]): Draft => ({ teamA: teams[0] ?? "", teamB: teams[1] ?? "", potm: "", ...emptyScoreDraft() });
 
 function load(): Tournament | null {
   try {
@@ -42,9 +44,11 @@ function load(): Tournament | null {
     if (!t || t.v !== 1 || !Array.isArray(t.teams) || !Array.isArray(t.matches)) return null;
     // A plan is read again as stored: one that does not read whole is no plan, and the tournament works as it did before plans.
     const plan = readPlan(t.plan, t.format, t.teams.length);
-    const { plan: _stored, ...rest } = t;
+    const awards = readAwards(t.awards, t.teams.length);
+    const { plan: _stored, awards: _awards, ...rest } = t;
     void _stored;
-    return plan ? { ...rest, plan } : rest;
+    void _awards;
+    return { ...rest, ...(plan ? { plan } : {}), ...(awards ? { awards } : {}) };
   } catch {
     return null;
   }
@@ -108,6 +112,8 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
 
   if (!t) return <Setup onStart={(nt) => update(nt)} />;
 
+  /** The tournament names a player of the match: the result form asks for one. */
+  const namesPotm = !!t.awards?.has.includes("match");
   const toForm = () => setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   const closeForm = () => {
     setDraft(null);
@@ -126,13 +132,13 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
   const openEdit = (m: LocalMatch, at: Entry | null = null) => {
     setEditing(m.id);
     setEntry(at);
-    setDraft({ teamA: m.teamA, teamB: m.teamB, ...scoreDraftOf(m) });
+    setDraft({ teamA: m.teamA, teamB: m.teamB, potm: m.potm ?? "", ...scoreDraftOf(m) });
     setFormError(null);
     toForm();
   };
   /** A planned fixture: its result as typed, or a blank one for its two teams. */
   const openFixture = (r: Resolved, title: string) => {
-    if (!view || !r.homeName || !r.awayName) return;
+    if (!view || !r.homeName || !r.awayName || r.home === r.away) return;
     const f = r.fixture;
     const note =
       f.stage === "final"
@@ -145,7 +151,7 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
     if (m) return openEdit(m, at);
     setEditing(null);
     setEntry(at);
-    setDraft({ teamA: r.homeName, teamB: r.awayName, ...emptyScoreDraft() });
+    setDraft({ teamA: r.homeName, teamB: r.awayName, potm: "", ...emptyScoreDraft() });
     setFormError(null);
     toForm();
   };
@@ -166,6 +172,8 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
     if (draft.teamA === draft.teamB) return setFormError("Pick two different teams.");
     const read = readScoreDraft(draft, { a: draft.teamA, b: draft.teamB });
     if ("error" in read) return setFormError(read.error);
+    const potm = namesPotm ? readAwardName(draft.potm) : "";
+    if (namesPotm && draft.potm.trim() && !potm) return setFormError("Type the player's name only: no phone number, email or link.");
     const m: LocalMatch = {
       id: editing ?? `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       teamA: draft.teamA,
@@ -173,6 +181,7 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
       ...read.ok,
       at: Date.now(),
       ...(entry?.fx != null ? { fx: entry.fx } : {}),
+      ...(potm ? { potm } : {}),
     };
     const matches = editing ? t.matches.map((x) => (x.id === editing ? { ...m, at: x.at, ...(x.fx != null ? { fx: x.fx } : {}) } : x)) : [...t.matches, m];
     update({ ...t, matches });
@@ -181,12 +190,13 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
   };
 
   const quota = t.points.oversPerSide;
+  const format = formatOf(t.format);
   const label = view ? formatLabel(view.settings) : FORMATS.find((f) => f.value === t.format)?.label;
   const progress = view ? `${view.res.played} of ${view.res.total} match${view.res.total === 1 ? "" : "es"} played` : `${t.matches.length} match${t.matches.length === 1 ? "" : "es"}`;
   const champion = view?.res.champion ?? null;
   const championName = champion && "id" in champion ? (view!.teams.find((x) => x.id === champion.id)?.name ?? null) : null;
   // The first planned match that can be played now: its result is the one to type in next.
-  const next = view && !draft ? (view.res.fixtures.find((r) => r.state !== "done" && r.homeName && r.awayName) ?? null) : null;
+  const next = view && !draft ? (view.res.fixtures.find((r) => r.state !== "done" && r.homeName && r.awayName && r.home !== r.away) ?? null) : null;
   const titleOf = (r: Resolved) => (view ? fixtureTitle(r.fixture, view.tournament.fixtures, view.settings.playoffs) : "");
 
   return (
@@ -277,6 +287,7 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
             draft={draft}
             setDraft={setDraft}
             quota={quota}
+            potm={namesPotm}
             error={formError}
             submitLabel={editing ? "Save changes" : entry ? "Save result" : "Add match"}
             onSubmit={submit}
@@ -299,7 +310,7 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
       </div>
 
       {view ? (
-        <Fixtures view={view} titleOf={titleOf} onOpen={openFixture} onClear={(m) => remove(m.id, true)} onExtra={openAdd} busy={!!draft} />
+        <Fixtures view={view} titleOf={titleOf} onOpen={openFixture} onClear={(m, planned) => remove(m.id, planned)} onExtra={openAdd} busy={!!draft} />
       ) : (
         t.matches.length > 0 && (
           <ul className="mt-5 divide-y divide-primary-100 rounded-2xl border border-primary-200 overflow-hidden">
@@ -329,6 +340,8 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
         )
       )}
 
+      {t.awards && <LocalAwards awards={t.awards} format={format} teams={t.teams} onChange={(awards) => update({ ...t, awards })} />}
+
       {/* Live tournaments: this one as a page anyone can follow (only once the server can take them). */}
       <GoLive local={t} tool={TOOL} />
 
@@ -344,7 +357,7 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
  * played one shows its result with edit and clear; a playoff still
  * waiting names its places ("1st v 2nd").
  */
-function Fixtures({ view, titleOf, onOpen, onClear, onExtra, busy }: { view: PlannedView; titleOf: (r: Resolved) => string; onOpen: (r: Resolved, title: string) => void; onClear: (m: LocalMatch) => void; onExtra: () => void; busy: boolean }) {
+function Fixtures({ view, titleOf, onOpen, onClear, onExtra, busy }: { view: PlannedView; titleOf: (r: Resolved) => string; onOpen: (r: Resolved, title: string) => void; onClear: (m: LocalMatch, planned: boolean) => void; onExtra: () => void; busy: boolean }) {
   const { res, settings, teams, lastPlanned } = view;
   const ids = teams.map((x) => x.id);
   const league = res.fixtures.filter((r) => r.fixture.stage === "league" && r.fixture.id <= lastPlanned);
@@ -380,7 +393,10 @@ function Fixtures({ view, titleOf, onOpen, onClear, onExtra, busy }: { view: Pla
             {g.items.map((r) => {
               const title = titleOf(r);
               const m = view.matchOf.get(r.fixture.id) ?? null;
-              const ready = !!r.homeName && !!r.awayName;
+              // Results changed after a playoff was played can leave the same team on both sides of a later one: not playable until they are put right.
+              const clash = r.home !== null && r.home === r.away;
+              const ready = !!r.homeName && !!r.awayName && !clash;
+              const planned = r.fixture.id <= lastPlanned;
               const won = (side: "a" | "b") => r.state === "done" && r.outcome === side;
               // Both scores, unless there was no result to score.
               const scored = r.match && r.match.result !== "nr" ? r.match : null;
@@ -406,13 +422,15 @@ function Fixtures({ view, titleOf, onOpen, onClear, onExtra, busy }: { view: Pla
                       </p>
                     )}
                     {r.state === "done" && r.text && <p className="text-[12px] text-accent-700 truncate">{r.text}</p>}
+                    {m?.potm && <p className="text-[12px] text-primary-500 truncate">Player of the match: {m.potm}</p>}
+                    {clash && <p className="text-[12px] text-amber-800">The same team is on both sides. Check the results of the playoffs before this one.</p>}
                   </div>
                   {m ? (
                     <>
                       <button type="button" onClick={() => onOpen(r, title)} disabled={busy} aria-label={`Edit the result of ${title}`} className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-full text-primary-500 hover:text-primary-900 hover:bg-primary-100 disabled:opacity-40">
                         <Pencil className="w-4 h-4" />
                       </button>
-                      <button type="button" onClick={() => onClear(m)} disabled={busy} aria-label={`Clear the result of ${title}`} className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-full text-primary-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
+                      <button type="button" onClick={() => onClear(m, planned)} disabled={busy} aria-label={planned ? `Clear the result of ${title}` : `Delete ${title}`} className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-full text-primary-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </>
@@ -434,6 +452,59 @@ function Fixtures({ view, titleOf, onOpen, onClear, onExtra, busy }: { view: Pla
   );
 }
 
+/**
+ * The tournament's awards on the phone: each one it gives, and for the
+ * ones given at the end a name to type and the team to pick. Kept with
+ * the tournament in this browser as it is typed; "Go live" carries them
+ * to the live page. The player of the match is typed with each result.
+ */
+function LocalAwards({ awards, format, teams, onChange }: { awards: Awards; format: "league" | "bilateral" | "tri"; teams: string[]; onChange: (a: Awards) => void }) {
+  const set = (k: EndAward, name: string, team: number | null) => {
+    const won = { ...awards.won };
+    // Kept as typed while typing; a name that is not one (a phone number, an email) is not kept.
+    if (name.trim()) won[k] = { name: name.slice(0, AWARD_NAME_MAX), team };
+    else delete won[k];
+    onChange(Object.keys(won).length ? { has: awards.has, won } : { has: awards.has });
+  };
+  return (
+    <section aria-labelledby="ts-awards" className="mt-6">
+      <h3 id="ts-awards" className="text-[15px] font-bold text-primary-900">
+        {AWARDS_COPY.heading}
+      </h3>
+      <ul className="mt-2 divide-y divide-primary-100 rounded-2xl border border-primary-200 overflow-hidden">
+        {AWARD_KEYS.filter((k) => awards.has.includes(k)).map((k) => {
+          const title = awardTitle(k, format);
+          if (k === "match") {
+            return (
+              <li key={k} className="px-3 py-2.5 bg-white">
+                <p className="text-[13px] font-semibold text-primary-800">{title}</p>
+                <p className="text-[12px] text-primary-500">Type the name when you enter each result.</p>
+              </li>
+            );
+          }
+          const w = awards.won?.[k];
+          return (
+            <li key={k} className="px-3 py-2.5 bg-white">
+              <p className="text-[13px] font-semibold text-primary-800 mb-1.5">{title}</p>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] gap-2">
+                <TextInput value={w?.name ?? ""} onChange={(v) => set(k, v, w?.team ?? null)} placeholder={AWARDS_COPY.nameLabel} maxLength={AWARD_NAME_MAX} ariaLabel={`${title}: ${AWARDS_COPY.nameLabel.toLowerCase()}`} />
+                <select value={w?.team ?? ""} disabled={!w} onChange={(e) => w && set(k, w.name, e.target.value ? Number(e.target.value) : null)} aria-label={`${title}: team`} className="w-full h-12 px-3 rounded-xl bg-white border border-primary-200 text-[16px] text-primary-900 disabled:text-primary-300 focus:outline-none focus:ring-2 focus:ring-accent-500/40">
+                  <option value="">Team</option>
+                  {teams.map((name, i) => (
+                    <option key={name} value={i + 1}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /** One match's result: both scores, who batted first and how it ended. teams: the names to pick the two sides from, or null when the fixture sets them. */
 function MatchForm({
   heading,
@@ -442,6 +513,7 @@ function MatchForm({
   draft,
   setDraft,
   quota,
+  potm = false,
   error,
   submitLabel,
   onSubmit,
@@ -453,6 +525,8 @@ function MatchForm({
   draft: Draft;
   setDraft: (d: Draft) => void;
   quota: number | null | undefined;
+  /** Ask for the player of the match. */
+  potm?: boolean;
   error: string | null;
   submitLabel: string;
   onSubmit: () => void;
@@ -523,6 +597,11 @@ function MatchForm({
           </select>
         </div>
       </div>
+      {potm && (
+        <Field label={AWARDS_COPY.potmLabel} htmlFor="ts-potm">
+          <TextInput id="ts-potm" value={draft.potm} onChange={(v) => setDraft({ ...draft, potm: v })} placeholder="Player's name" maxLength={AWARD_NAME_MAX} />
+        </Field>
+      )}
       {note && <p className="text-[12px] text-primary-500">{note}</p>}
       {error && <p className="text-[13px] text-red-600">{error}</p>}
       <div className="flex gap-2">
@@ -543,7 +622,8 @@ function Setup({ onStart }: { onStart: (t: Tournament) => void }) {
   const [legs, setLegs] = useState<Legs>(1);
   const [seriesLength, setSeriesLength] = useState(3);
   const [playoffs, setPlayoffs] = useState<Playoffs>("semis");
-  const [triFinal, setTriFinal] = useState(TRI_FINAL_DEFAULT);
+  const [triFinal, setTriFinal] = useState<boolean>(TRI_FINAL_DEFAULT);
+  const [awards, setAwards] = useState<AwardKey[]>([...AWARDS_DEFAULT]);
   const [points, setPoints] = useState<PointsConfig>(DEFAULT_POINTS);
   const [showPoints, setShowPoints] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -567,7 +647,9 @@ function Setup({ onStart }: { onStart: (t: Tournament) => void }) {
     const first = readPlan({ ...want, playoffs: asked }, format, count)!;
     return first.playoffs === asked || asked === "none" ? first : readPlan({ ...want, playoffs: "final" }, format, count)!;
   };
-  const rows = teams.length;
+  // What Start would make: by the teams named so far once there are enough of them, else by the rows on screen.
+  const named = teams.filter((s) => s.trim()).length;
+  const rows = named >= (format === "bilateral" ? 2 : 3) ? Math.min(named, 10) : teams.length;
   const plan = planFor(rows);
   const summary = planSummary({ format: formatOf(format), legs: plan.legs, matches: plan.matches, playoffs: plan.playoffs }, rows);
 
@@ -577,7 +659,7 @@ function Setup({ onStart }: { onStart: (t: Tournament) => void }) {
     if (clean.length < (format === "roundrobin" ? 3 : min)) return setError(`Enter at least ${format === "roundrobin" ? 3 : min} team names.`);
     if (new Set(clean.map((s) => s.toLowerCase())).size !== clean.length) return setError("Team names must be different.");
     const kept = clean.slice(0, 10);
-    onStart({ v: 1, format, name: name.trim(), teams: kept, points, matches: [], startedAt: Date.now(), plan: planFor(kept.length) });
+    onStart({ v: 1, format, name: name.trim(), teams: kept, points, matches: [], startedAt: Date.now(), plan: planFor(kept.length), ...(awards.length ? { awards: { has: awards } } : {}) });
   };
 
   const num = (k: keyof PointsConfig) => (v: string) => setPoints({ ...points, [k]: v === "" ? (k === "oversPerSide" ? null : 0) : Math.max(0, Math.min(99, Number(v))) });
@@ -641,6 +723,10 @@ function Setup({ onStart }: { onStart: (t: Tournament) => void }) {
         <p className="mt-2 rounded-xl bg-primary-50 px-3 py-2 text-[13px] text-primary-700" aria-live="polite">
           <span className="font-semibold text-primary-900">{summary}</span> The fixtures are made for you.
         </p>
+      </div>
+
+      <div className="mt-4">
+        <AwardChoices format={formatOf(format)} value={awards} onChange={setAwards} note={AWARDS_COPY.setupLocal} />
       </div>
 
       <button type="button" onClick={() => setShowPoints((v) => !v)} className="mt-4 text-[14px] font-semibold text-accent-700 hover:underline">

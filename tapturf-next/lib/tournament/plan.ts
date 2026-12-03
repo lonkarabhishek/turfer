@@ -23,9 +23,14 @@ export const TRI_MATCHES: readonly { legs: Legs; matches: number; says: string }
   { legs: 4, matches: 12, says: "Each team plays the other two four times." },
 ];
 
-/** A tri-series final is on unless the organiser takes it off. */
+/**
+ * A tri-series is asked whether it has a final (the site owner, 3 Dec
+ * 2026: a tri-series often has none, "ask if the user wants a final").
+ * Yes to start with: the top two of the table play it.
+ */
 export const TRI_FINAL_DEFAULT = true;
-export const TRI_FINAL_LABEL = "A final between the top two";
+export const TRI_FINAL_LABEL = "A final for the top two?";
+export const TRI_FINAL_SAYS = { yes: "After the league, 1st plays 2nd for the title.", no: "No final: the team on top of the table wins." } as const;
 
 /** A league's times round. */
 export const LEAGUE_LEGS: readonly { legs: Legs; label: string }[] = [

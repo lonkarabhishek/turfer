@@ -455,6 +455,9 @@ test("the IPL's playoffs by their own names: the log keeps a place, the page's f
   assert.ok(plain.includes("Semi-final 1: Titans beat Kings by 9 runs") && plain.includes("Semi-final 2: Lions beat Royals by 2 wickets"));
   // A line on its own, with nothing to look the fixture up in, goes by the place.
   assert.equal(say({ k: "live", f: 6, p: "s2" }, { ...CTX, playoffs: "ipl" } as typeof CTX), "Eliminator went live");
+  // The two Qualifiers share a place in the log: one the page no longer has is just a Qualifier, never the wrong one.
+  assert.equal(say({ k: "fx_out", f: 7, p: "s1" }, { ...CTX, playoffs: "ipl" } as typeof CTX), "Qualifier taken out");
+  assert.ok(texts(input(fixtures.filter((f) => f.id !== 7), { log }, {}, IPL, FOUR)).includes("Qualifier: Kings beat Lions by 5 runs"));
   assert.equal(say({ k: "draw", to: "semis" }, { ...CTX, playoffs: "ipl" } as typeof CTX), "League stage over: the playoffs are set");
   assert.equal(say({ k: "draw", to: "semis" }), "League stage over: the semi-finals are set");
   // A tri-series three times round, and a league changed to the IPL's playoffs, are formats the log can say.

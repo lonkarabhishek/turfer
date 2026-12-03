@@ -1,3 +1,4 @@
+import { AWARD_KEYS, type AwardKey } from "./awards";
 import { MAX_SERIES, MAX_TEAMS, NAME_MAX, SHORT_MAX, TEAM_MAX, type Legs, type Points, type Venue } from "./types";
 
 /**
@@ -35,6 +36,8 @@ export type Draft = {
   ends: string;
   /** Public or Private (lib/live/visibility.ts). Kept only when Private was picked: left out, it is the default, Public. */
   listed?: boolean;
+  /** The awards picked (lib/tournament/awards.ts); absent in a draft from before awards. */
+  awards?: AwardKey[];
 };
 
 /** The words on the create screen about signing in (never "book", no hurry). */
@@ -112,7 +115,10 @@ export function readDraft(raw: string | null, now: number): Draft | null {
     teams.push({ name: n, short: s });
   }
   if (f.listed !== undefined && typeof f.listed !== "boolean") return null;
-  return { name, kind, legs, playoffs, triFinal: f.triFinal, series, teams, overs, points, venue, starts, ends, ...(typeof f.listed === "boolean" ? { listed: f.listed } : {}) };
+  // The awards picked, when the form had them (a draft from before awards has none, and the form keeps its own).
+  if (f.awards !== undefined && !Array.isArray(f.awards)) return null;
+  const awards = Array.isArray(f.awards) ? AWARD_KEYS.filter((k) => (f.awards as unknown[]).includes(k)) : null;
+  return { name, kind, legs, playoffs, triFinal: f.triFinal, series, teams, overs, points, venue, starts, ends, ...(typeof f.listed === "boolean" ? { listed: f.listed } : {}), ...(awards ? { awards } : {}) };
 }
 
 /** What is kept in the tab for a draft made at `now`. */

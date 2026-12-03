@@ -1,4 +1,5 @@
 import type { Innings, ResultChoice } from "../cricket/nrr";
+import { readAwardName, readAwards } from "./awards";
 import { allowedLegs, allowedPlayoffs, makeFixtures, type NewFixture } from "./fixtures";
 import {
   DEFAULT_TOURNAMENT_POINTS,
@@ -85,6 +86,7 @@ export function readSettings(x: unknown, teams: number): Settings | null {
   const playoffs = s.playoffs === "final" || s.playoffs === "semis" || s.playoffs === "ipl" ? s.playoffs : "none";
   const starts = readDay(s.starts);
   const ends = readDay(s.ends);
+  const awards = readAwards(s.awards, teams);
   return {
     format,
     legs: allowedLegs(format).find((n) => n === s.legs) ?? 1,
@@ -97,6 +99,8 @@ export function readSettings(x: unknown, teams: number): Settings | null {
     ends: ends && (!starts || ends >= starts) ? ends : null,
     // Public or Private, only when it was really chosen: a tournament from before the Live page keeps no key.
     ...(typeof s.listed === "boolean" ? { listed: s.listed } : {}),
+    // The awards it gives and the winners named, only when there are any (lib/tournament/awards.ts).
+    ...(awards ? { awards } : {}),
   };
 }
 
@@ -140,7 +144,8 @@ export function readResult(x: unknown): ManualResult | null {
   if (!a || !b || !result) return null;
   // The sender's words for the margin, when there are any (lib/tournament/types.ts ManualResult).
   const text = cleanText(o.text, 120);
-  return { a, b, result, battedFirst: o.battedFirst === "b" ? "b" : "a", ...(text ? { text } : {}) };
+  const potm = readAwardName(o.potm);
+  return { a, b, result, battedFirst: o.battedFirst === "b" ? "b" : "a", ...(text ? { text } : {}), ...(potm ? { potm } : {}) };
 }
 
 const STAGES: readonly Stage[] = ["league", "semi", "final"];

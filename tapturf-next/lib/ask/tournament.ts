@@ -2,7 +2,8 @@ import { derive, type InningsView, type MatchView, type OverView } from "../cric
 import { formatNrr, formatOvers, formatRate, runRate } from "../cricket/overs";
 import { deriveBoard } from "../board/index";
 import { isLiveBoard, sanitizeLive } from "../live/match";
-import { dayLabel, fixtureTitle, rangeLabel, timeLabel } from "../tournament/format";
+import { END_AWARDS, awardTitle, awardsList, type Awards } from "../tournament/awards";
+import { dayLabel, fixtureTitle, timeLabel, whenLabel } from "../tournament/format";
 import { flipped } from "../tournament/live";
 import { formatLabel, placeLabel, resolve, type Resolved } from "../tournament/standings";
 import type { Format, Points, Stage, Tournament, TournamentGetResponse } from "../tournament/types";
@@ -370,6 +371,8 @@ export type TournamentFacts = {
   total: number;
   /** null with no cricket scorecard read. */
   stats: TournamentStats | null;
+  /** The awards it gives and the winners its organiser has named, in a sentence or two (lib/tournament/awards.ts); null when it gives none. */
+  awards: string | null;
   /** From every finished match with scores, typed or scored live: highest first. */
   totals: TeamTotal[];
   byRuns: Margin | null;
@@ -412,6 +415,7 @@ function empty(state: TournamentAskState, name: string | null = null): Tournamen
     played: 0,
     total: 0,
     stats: null,
+    awards: null,
     totals: [],
     byRuns: null,
     byWickets: null,
@@ -502,6 +506,17 @@ function matchFact(r: Resolved, title: string, card: MatchCard | null, unread: b
 }
 
 /** Which of the fixture's teams a scorecard side is. */
+/** "Awards: Player of the match and Best batter. Named by the organiser so far: Best batter, Ravi (Kings)." */
+function awardsFact(a: Awards | undefined, format: Format, teamName: (id: number | null) => string | null): string | null {
+  if (!a) return null;
+  const named = END_AWARDS.filter((k) => a.won?.[k]).map((k) => {
+    const w = a.won![k]!;
+    const team = teamName(w.team);
+    return `${awardTitle(k, format)}, ${w.name}${team ? ` (${team})` : ""}`;
+  });
+  return `Awards this tournament gives: ${awardsList(a, format)}. ${named.length ? `Named by the organiser so far: ${named.join("; ")}.` : "The organiser has not named a winner yet."}`;
+}
+
 const teamOfSide = (m: MatchFact, side: "a" | "b"): { team: string; against: string } => {
   const home = m.home ?? "";
   const away = m.away ?? "";
@@ -722,7 +737,7 @@ export function tournamentFacts(
     format: formatLabel(s),
     kind: s.format,
     venue,
-    dates: rangeLabel(s.starts, s.ends),
+    dates: whenLabel(s),
     overs: s.overs,
     points: s.points,
     teams: t.teams.map((x) => x.name),
@@ -735,6 +750,7 @@ export function tournamentFacts(
     played: res.played,
     total: res.total,
     stats,
+    awards: awardsFact(s.awards, s.format, (id) => t.teams.find((x) => x.id === id)?.name ?? null),
     totals,
     byRuns: biggest(done.map((m) => marginOf(m, "run"))),
     byWickets: biggest(done.map((m) => marginOf(m, "wicket"))),
@@ -769,6 +785,7 @@ function headLines(f: TournamentFacts): string[] {
   else for (const r of f.table) out.push(tableLine(r));
   out.push(f.champion === "shared" ? "Champion: the title is shared." : f.champion ? `Champion: ${f.champion}.` : "Champion: not decided yet.");
   if (f.qualify) out.push(`Playoffs: the top ${f.qualify} of the table go through${f.leagueDone ? "; the league stage is over" : " once every league match has a result"}.`);
+  if (f.awards) out.push(f.awards);
   const next = nextOf(f);
   out.push(next ? `Next match: ${next.title}, ${next.sides}${next.when ? `, ${next.when}` : ", no day set"}.` : "Next match: none, every match is played or on now.");
   return out;
@@ -927,7 +944,8 @@ function matchFor(f: TournamentFacts, ref: MatchRef): MatchFact | null {
   if ("n" in ref) return f.matches.find((m) => m.title === `Match ${ref.n}`) ?? null;
   if ("title" in ref) return f.matches.find((m) => m.title === ref.title) ?? null;
   if (ref.stage === "final") return f.matches.find((m) => m.stage === "final") ?? null;
-  const semis = f.matches.filter((m) => m.stage === "semi");
+  // The IPL's playoffs are "semi" fixtures too, by other names: a semi-final is one the page calls that.
+  const semis = f.matches.filter((m) => m.stage === "semi" && m.title.startsWith("Semi-final"));
   return ref.slot ? (semis.find((m) => m.title === `Semi-final ${ref.slot}`) ?? null) : (semis[0] ?? null);
 }
 

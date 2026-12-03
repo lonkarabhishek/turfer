@@ -1,7 +1,7 @@
 "use client";
 
 import { Segmented } from "@/components/tools/inputs";
-import { LEAGUE_LEGS, PLAYOFF_COPY, playoffChoices, SERIES_MATCHES, TRI_FINAL_LABEL, TRI_MATCHES } from "@/lib/tournament/plan";
+import { LEAGUE_LEGS, PLAYOFF_COPY, playoffChoices, SERIES_MATCHES, TRI_FINAL_LABEL, TRI_FINAL_SAYS, TRI_MATCHES } from "@/lib/tournament/plan";
 import type { Legs, Playoffs, Settings } from "@/lib/tournament/types";
 
 const numberButton = (on: boolean) => `press-tight h-12 rounded-xl border-2 text-[17px] font-bold tabular-nums ${on ? "border-primary-900 bg-primary-900 text-white" : "border-primary-200 bg-white text-primary-800"}`;
@@ -64,7 +64,7 @@ export function FixtureChoices({
   if (format === "tri") {
     const picked = TRI_MATCHES.find((x) => x.legs === legs) ?? TRI_MATCHES[0];
     return (
-      <div className="space-y-2">
+      <div className="space-y-3">
         <div>
           <p id={`${id}-tri`} className="text-[13px] font-semibold text-primary-800 mb-1.5">
             League matches
@@ -78,10 +78,19 @@ export function FixtureChoices({
           </div>
           <p className="mt-1.5 text-[12px] text-primary-500">{picked.says}</p>
         </div>
-        <label className="flex items-center gap-3 min-h-[44px] text-[14px] text-primary-800">
-          <input type="checkbox" checked={triFinal} onChange={(e) => onTriFinal(e.target.checked)} className="w-5 h-5 accent-accent-500" />
-          {TRI_FINAL_LABEL}
-        </label>
+        <div>
+          <p className="text-[13px] font-semibold text-primary-800 mb-1.5">{TRI_FINAL_LABEL}</p>
+          <Segmented
+            value={triFinal ? "yes" : "no"}
+            onChange={(v) => onTriFinal(v === "yes")}
+            ariaLabel={TRI_FINAL_LABEL}
+            options={[
+              { value: "yes", label: "Yes" },
+              { value: "no", label: "No" },
+            ]}
+          />
+          <p className="mt-1.5 text-[12px] text-primary-500">{triFinal ? TRI_FINAL_SAYS.yes : TRI_FINAL_SAYS.no}</p>
+        </div>
       </div>
     );
   }

@@ -63,6 +63,11 @@ test("a draft that does not read whole is no draft", () => {
   assert.equal(bad({ listed: "private" }), null);
   assert.equal(bad({ legs: 5 }), null);
   assert.equal(bad({ playoffs: "quarters" }), null);
+  assert.equal(bad({ awards: "all" }), null);
+  // The awards picked are kept across the trip; ones it does not know are left out.
+  assert.deepEqual(readDraft(writeDraft({ ...FORM, awards: ["fielder", "match"] }, NOW), NOW)!.awards, ["match", "fielder"]);
+  assert.deepEqual(readDraft(JSON.stringify({ v: 1, at: NOW, form: { ...FORM, awards: ["match", "trophy"] } }), NOW)!.awards, ["match"]);
+  assert.equal(Object.hasOwn(readDraft(writeDraft(FORM, NOW), NOW)!, "awards"), false);
   assert.equal(bad({ playoffs: "none" }), null);
   assert.equal(bad({ triFinal: "yes" }), null);
   assert.equal(bad({ series: 10 }), null);

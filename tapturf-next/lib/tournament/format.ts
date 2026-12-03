@@ -44,6 +44,15 @@ export function rangeLabel(starts: string | null, ends: string | null): string |
 }
 
 /**
+ * A tournament's dates in words. A tri-series has a date, not a start and
+ * an end (the site owner, 3 Dec 2026): with one day set it says that day,
+ * "6 Dec", never "From 6 Dec". Everything else is rangeLabel.
+ */
+export function whenLabel(s: { format: string; starts: string | null; ends: string | null }): string | null {
+  return rangeLabel(s.starts, s.format === "tri" && s.starts && !s.ends ? s.starts : s.ends);
+}
+
+/**
  * A fixture's name: "Match 3" (its place among the league matches),
  * "Semi-final 1", "Final"; with the IPL's playoffs "Qualifier 1",
  * "Eliminator", "Qualifier 2". playoffs: the tournament's own setting.

@@ -5,6 +5,8 @@ import { verifyTournamentCode } from "../tournament/codes";
 import { getTournament, liveOf, tournamentKey } from "../tournament/server";
 import type { LiveNow, Tournament } from "../tournament/types";
 import { CARD_VERSION, MAX_CARDS, MAX_IN_PLAY, matchCard, scorecardsOf, tournamentFacts, type MatchCard, type TournamentFacts } from "./tournament";
+import type { AwardLeaders } from "../tournament/awards";
+import { leadersOf } from "./tournamentAwards";
 
 /**
  * Server side of Ask on a tournament's page: the facts for one question,
@@ -140,4 +142,18 @@ export async function tournamentFactsFor(code: string, now = Date.now()): Promis
     remembered.set(memoKey, facts);
   }
   return facts;
+}
+
+/**
+ * Who leads a tournament's awards, for GET /api/tournament/<code>/awards
+ * (lib/tournament/awards.ts): the same facts a question reads, so the same
+ * reads and the same kept copies, and nothing of its own. "missing": no
+ * such tournament, or one taken down. "unknown": it could not be read just
+ * now (never a guess).
+ */
+export async function tournamentAwardLeaders(code: string): Promise<AwardLeaders | "missing" | "unknown"> {
+  const f = await tournamentFactsFor(code);
+  if (f.state === "missing" || f.state === "removed") return "missing";
+  if (f.state === "unknown") return "unknown";
+  return leadersOf(f);
 }

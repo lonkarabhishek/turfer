@@ -5,7 +5,7 @@ import { CERT_COPY, certWhen, certificatesReady } from "@/lib/tournament/certifi
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, Crown, MapPin, Pencil, Plus, Radio, ScrollText, Settings2, Share2, ShieldCheck, Trash2, Trophy, Users } from "lucide-react";
+import { ArrowRight, Award, CalendarDays, Crown, MapPin, Pencil, Plus, Radio, ScrollText, Settings2, Share2, ShieldCheck, Trash2, Trophy, Users } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
 import { CONTACT_EMAIL } from "@/lib/contact";
@@ -14,13 +14,14 @@ import { viewsLabel } from "@/lib/live/views";
 import { turfPath } from "@/lib/utils/turfPath";
 import { aboutOf, scoredLiveCount } from "@/lib/tournament/about";
 import { activityWhen, sameActivity, takenDownLine } from "@/lib/tournament/activity";
-import { dayLabel, fixtureTitle, groupFixtures, rangeLabel, timeLabel } from "@/lib/tournament/format";
+import { dayLabel, fixtureTitle, groupFixtures, timeLabel, whenLabel } from "@/lib/tournament/format";
 import { hostNote, sameHost } from "@/lib/tournament/host";
 import { formatLabel, qualifyWord, resolve, type Resolution, type Resolved } from "@/lib/tournament/standings";
 import { loadStore, newSecret, saveEntry, saveHandoff } from "@/lib/tournament/store";
 import { TOURNAMENT_LIVE_POLL_MS, TOURNAMENT_POLL_MS, TOURNAMENT_POLL_TIMEOUT_MS, tournamentUrl, type Op, type Playoffs, type Team, type TournamentGetResponse } from "@/lib/tournament/types";
 import { changeTournament, claimTournament, errorText, readTournament } from "./api";
-import { FixtureSheet, HostLine, ManageRow, ResultSheet, SettingsSheet, TeamSheet } from "./OrganiserSheets";
+import { TournamentAwards, useAwardLeaders } from "./TournamentAwards";
+import { AwardsSheet, FixtureSheet, HostLine, ManageRow, ResultSheet, SettingsSheet, TeamSheet } from "./OrganiserSheets";
 import { ShareSheet } from "./ShareSheet";
 import { TournamentActivity } from "./TournamentActivity";
 import { TournamentAbout } from "./TournamentAbout";
@@ -29,7 +30,7 @@ import { useTournamentViews } from "./useTournamentViews";
 
 const TOOL = "live_tournament";
 type Tab = "table" | "matches" | "playoffs" | "manage" | "activity";
-type Open = { kind: "share" } | { kind: "certificate" } | { kind: "result"; r: Resolved } | { kind: "fixture"; r: Resolved | null } | { kind: "settings" } | { kind: "team"; team: Team } | null;
+type Open = { kind: "share" } | { kind: "certificate" } | { kind: "result"; r: Resolved } | { kind: "fixture"; r: Resolved | null } | { kind: "settings" } | { kind: "awards" } | { kind: "team"; team: Team } | null;
 
 // A colour per team, so a team is found at a glance in the table and the fixtures.
 const MARKS = ["bg-accent-500 text-white", "bg-primary-900 text-white", "bg-amber-400 text-amber-950", "bg-sky-500 text-white", "bg-rose-500 text-white", "bg-violet-500 text-white", "bg-teal-600 text-white", "bg-orange-500 text-white"];
@@ -103,6 +104,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
 
   const t = data.tournament;
   const res: Resolution = useMemo(() => resolve(t, data.live), [t, data.live]);
+  // Who leads the awards, from the scorecards: asked only when the tournament gives awards and a match was scored live.
+  const leaders = useAwardLeaders(code, t.settings.awards, t.fixtures, res.played);
   const anyLive = res.fixtures.some((r) => r.state === "live" && !r.live?.closed);
   const live = useRef(anyLive);
   live.current = anyLive;
@@ -282,11 +285,13 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
 
   const teamOf = (id: number | null) => t.teams.find((x) => x.id === id) ?? null;
   const titleOf = (r: Resolved) => fixtureTitle(r.fixture, t.fixtures, t.settings.playoffs);
+  /** A finished match's player of the match, for a tournament that names one: the organiser's typed name, else its scorecard's own. */
+  const potmOf = (r: Resolved): string | null => (t.settings.awards?.has.includes("match") && r.state === "done" ? (r.fixture.result?.potm ?? leaders.match[String(r.fixture.id)] ?? null) : null);
   const liveNow = res.fixtures.filter((r) => r.state === "live" && r.live && !r.live.closed);
   const hasPlayoffs = res.fixtures.some((r) => r.fixture.stage !== "league");
   const groups = groupFixtures(res.fixtures, t.teams, t.settings.format === "bilateral", t.settings.playoffs);
   const order = res.fixtures.map((r) => r.fixture.id);
-  const when = rangeLabel(t.settings.starts, t.settings.ends);
+  const when = whenLabel(t.settings);
   const champion = res.champion && "id" in res.champion ? teamOf(res.champion.id) : null;
   const tabs: { key: Tab; label: string }[] = [
     { key: "table", label: t.settings.format === "bilateral" ? "Series" : "Table" },
@@ -467,6 +472,14 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
               {t.settings.points.loss ? `, loss ${t.settings.points.loss}` : ""}. Level on points: net run rate, then wins.
               {t.settings.overs ? ` A side bowled out counts the full ${t.settings.overs} overs.` : ""}
             </p>
+            {t.settings.awards && (
+              <div className="mt-5">
+                <h2 id="t-awards" className="text-[16px] lg:text-[20px] font-bold text-primary-900 mb-2 lg:mb-3">
+                  Awards
+                </h2>
+                <TournamentAwards awards={t.settings.awards} format={t.settings.format} leaders={leaders} over={res.total > 0 && res.played >= res.total} teamName={(id) => teamOf(id)?.name ?? null} onManage={organiser ? () => setOpen({ kind: "awards" }) : undefined} />
+              </div>
+            )}
           </section>
 
           {hasPlayoffs && (
@@ -474,7 +487,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
               <h2 id="t-playoffs" className="hidden lg:block text-[20px] font-bold text-primary-900 mb-3">
                 Playoffs
               </h2>
-              <Bracket res={res} playoffs={t.settings.playoffs} teamOf={teamOf} titleOf={titleOf} leagueDone={res.leagueDone} organiser={organiser} onResult={(r) => setOpen({ kind: "result", r })} onScore={scoreLive} onEdit={(r) => setOpen({ kind: "fixture", r })} />
+              <Bracket res={res} playoffs={t.settings.playoffs} potmOf={potmOf} teamOf={teamOf} titleOf={titleOf} leagueDone={res.leagueDone} organiser={organiser} onResult={(r) => setOpen({ kind: "result", r })} onScore={scoreLive} onEdit={(r) => setOpen({ kind: "fixture", r })} />
             </section>
           )}
 
@@ -487,6 +500,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 <ManageRow icon={<Share2 className="w-5 h-5" />} title="Share the link" sub={url.replace(/^https?:\/\/(www\.)?/, "")} onClick={() => setOpen({ kind: "share" })} />
                 <ManageRow icon={<Plus className="w-5 h-5" />} title="Add a match" sub="Any two teams, any round" onClick={() => setOpen({ kind: "fixture", r: null })} />
                 <ManageRow icon={<Settings2 className="w-5 h-5" />} title="Settings" sub="Name, overs, points, venue and dates" onClick={() => setOpen({ kind: "settings" })} />
+                <ManageRow icon={<Award className="w-5 h-5" />} title="Awards" sub={t.settings.awards ? "Which ones, and the winners' names" : "Player of the match, best batter and more"} onClick={() => setOpen({ kind: "awards" })} />
                 {t.teams.map((team) => (
                   <ManageRow key={team.id} icon={<TeamMark team={team} size="sm" />} title={team.name} sub="Rename, or set its short code" onClick={() => setOpen({ kind: "team", team })} />
                 ))}
@@ -538,7 +552,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 <h3 className="text-[13px] font-bold uppercase tracking-wide text-primary-500 mb-2">{g.title}</h3>
                 <div className="space-y-2">
                   {g.items.map((r) => (
-                    <FixtureCard key={r.fixture.id} r={r} title={titleOf(r)} teamOf={teamOf} organiser={organiser} onResult={() => setOpen({ kind: "result", r })} onEdit={() => setOpen({ kind: "fixture", r })} onScore={() => scoreLive(r, titleOf(r))} />
+                    <FixtureCard key={r.fixture.id} r={r} title={titleOf(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} onResult={() => setOpen({ kind: "result", r })} onEdit={() => setOpen({ kind: "fixture", r })} onScore={() => scoreLive(r, titleOf(r))} />
                   ))}
                 </div>
                 {g.byes.length > 0 && <p className="mt-2 text-[12px] text-primary-500">Bye: {g.byes.map((id) => teamOf(id)?.name).join(", ")}</p>}
@@ -573,6 +587,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       {open?.kind === "result" && <ResultSheet t={t} r={open.r} title={titleOf(open.r)} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "fixture" && <FixtureSheet t={t} r={open.r} order={order} title={open.r ? titleOf(open.r) : "match"} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "settings" && <SettingsSheet t={t} send={send} onClose={() => setOpen(null)} />}
+      {open?.kind === "awards" && <AwardsSheet t={t} leaders={leaders} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "team" && <TeamSheet team={open.team} send={send} onClose={() => setOpen(null)} />}
     </div>
   );
@@ -671,7 +686,7 @@ function SeriesCard({ res, teams }: { res: Resolution; teams: Team[] }) {
   );
 }
 
-function FixtureCard({ r, title, teamOf, organiser, onResult, onEdit, onScore }: { r: Resolved; title: string; teamOf: (id: number | null) => Team | null; organiser: boolean; onResult: () => void; onEdit: () => void; onScore: () => void }) {
+function FixtureCard({ r, title, potm = null, teamOf, organiser, onResult, onEdit, onScore }: { r: Resolved; title: string; potm?: string | null; teamOf: (id: number | null) => Team | null; organiser: boolean; onResult: () => void; onEdit: () => void; onScore: () => void }) {
   const f = r.fixture;
   const when = [f.day ? dayLabel(f.day) : null, f.time ? timeLabel(f.time) : null].filter(Boolean).join(", ");
   const live = r.state === "live" && r.live && !r.live.closed;
@@ -712,6 +727,11 @@ function FixtureCard({ r, title, teamOf, organiser, onResult, onEdit, onScore }:
         })}
       </div>
       {r.state === "done" && r.text && <p className="mt-2 text-[13px] font-semibold text-accent-700">{r.text}</p>}
+      {potm && (
+        <p className="mt-1 text-[13px] text-primary-600" data-nosnippet>
+          <span className="font-semibold text-primary-800">Player of the match:</span> {potm}
+        </p>
+      )}
       {live && r.live?.headline && r.live.a && r.live.b && <p className="mt-2 text-[13px] text-primary-600 line-clamp-2">{r.live.headline}</p>}
       {stalled && <p className="mt-2 text-[13px] text-amber-800">The live scorecard stopped updating.</p>}
       {hasCard || (organiser && playable) ? (
@@ -761,6 +781,7 @@ function FixtureCard({ r, title, teamOf, organiser, onResult, onEdit, onScore }:
 function Bracket({
   res,
   playoffs,
+  potmOf,
   teamOf,
   titleOf,
   leagueDone,
@@ -771,6 +792,7 @@ function Bracket({
 }: {
   res: Resolution;
   playoffs: Playoffs;
+  potmOf: (r: Resolved) => string | null;
   teamOf: (id: number | null) => Team | null;
   titleOf: (r: Resolved) => string;
   leagueDone: boolean;
@@ -785,7 +807,7 @@ function Bracket({
   const semis = ipl ? semiStage.filter((r) => r.fixture.slot) : semiStage;
   const finals = [...(ipl ? semiStage.filter((r) => !r.fixture.slot) : []), ...res.fixtures.filter((r) => r.fixture.stage === "final")];
   const champion = res.champion && "id" in res.champion ? teamOf(res.champion.id) : null;
-  const card = (r: Resolved) => <FixtureCard key={r.fixture.id} r={r} title={titleOf(r)} teamOf={teamOf} organiser={organiser} onResult={() => onResult(r)} onEdit={() => onEdit(r)} onScore={() => onScore(r, titleOf(r))} />;
+  const card = (r: Resolved) => <FixtureCard key={r.fixture.id} r={r} title={titleOf(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} onResult={() => onResult(r)} onEdit={() => onEdit(r)} onScore={() => onScore(r, titleOf(r))} />;
   return (
     <div className="space-y-3">
       {!leagueDone && <p className="text-[13px] text-primary-500">The places fill in from the table once every league match has a result.</p>}

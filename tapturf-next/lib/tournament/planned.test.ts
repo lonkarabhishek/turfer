@@ -163,3 +163,45 @@ test("Go live carries a planned tournament as it stands: same fixtures, results,
   assert.ok("ok" in o);
   if ("ok" in o) assert.equal(o.ok.settings.playoffs, "none");
 });
+
+test("a result kept for a league fixture with other teams is a match of its own, and the fixture stays open for the right one", () => {
+  const t = local({ plan: { legs: 1, matches: 0, playoffs: "none" } });
+  // Fixture 1 is Royals v Strikers. A stored result says it is Titans v Strikers.
+  t.matches = [m("Titans", "Strikers", 60, 50, 1)];
+  let v = plannedView(t);
+  assert.equal(v.res.fixtures.find((r) => r.fixture.id === 1)!.state, "scheduled");
+  assert.equal(v.fixtures.length, 4, "the three planned and the odd one as an extra");
+  t.matches.push(m("Royals", "Strikers", 70, 60, 1));
+  v = plannedView(t);
+  assert.equal(v.res.fixtures.find((r) => r.fixture.id === 1)!.text, "Royals won by 10 runs");
+  assert.equal(v.matchOf.get(1)!.id, t.matches[1].id);
+});
+
+test("on the phone the table goes by the overs the tool has, even above the 50 a live tournament holds", () => {
+  const t = local({ points: { ...DEFAULT_POINTS, oversPerSide: 60 }, plan: { legs: 1, matches: 0, playoffs: "none" } });
+  t.matches = [m("Royals", "Strikers", 100, 90, 1, { a: inn(100, 200, 10, true) })];
+  const v = plannedView(t);
+  assert.equal(v.tournament.settings.overs, 60);
+  assert.equal(v.settings.overs, 50, "what Go live sends");
+  assert.deepEqual(v.res.table.map(noId), computeStandings(t.teams, t.matches, t.points), "all out counts the full 60 overs, as it did before plans");
+});
+
+test("awards and a typed player of the match ride with the tournament, and go live with it", () => {
+  const t = local({ plan: { legs: 1, matches: 0, playoffs: "final" }, awards: { has: ["match", "player", "fielder"], won: { player: { name: "Asha Rao", team: 2 }, fielder: { name: "98765 43210", team: 1 } } } });
+  t.matches = [m("Strikers", "Royals", 70, 60, 1, { potm: "Ravi" })];
+  const v = plannedView(t);
+  assert.deepEqual(v.settings.awards, { has: ["match", "player", "fielder"], won: { player: { name: "Asha Rao", team: 2 } } }, "a number typed as a name is not carried");
+  assert.equal(v.fixtures[0].result!.potm, "Ravi");
+  const r = fromLocal(t);
+  assert.ok("ok" in r);
+  if (!("ok" in r)) return;
+  const read = readCreate({ secret: "b".repeat(64), ...r.ok });
+  assert.ok("ok" in read);
+  if ("ok" in read) {
+    assert.deepEqual(read.ok.settings.awards, v.settings.awards);
+    assert.equal(read.ok.fixtures[0].result!.potm, "Ravi");
+  }
+  // A tournament with no awards sends no key.
+  const plain = fromLocal(local({ plan: { legs: 1, matches: 0, playoffs: "none" } }));
+  assert.ok("ok" in plain && !Object.hasOwn(plain.ok.settings, "awards"));
+});
