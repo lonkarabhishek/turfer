@@ -27,6 +27,7 @@
     "lib/tools/funnel.test.ts",
     "lib/tools/sportBoards.test.ts",
     "lib/tools/tossPageStats.test.ts",
-    "lib/umpire/counter.test.ts"
+    "lib/umpire/counter.test.ts",
+    "lib/tools/tossTotal.test.ts"
   ]
 }

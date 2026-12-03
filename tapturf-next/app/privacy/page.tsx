@@ -365,7 +365,7 @@ const SECTIONS: LegalSection[] = [
           sent while you are signed in, your browser makes a new one each time you sign in or out, so it is not
           tied to your account, and choosing Reject deletes it. A live link needs a login, and the account
           that turns one on is recorded with that link. Only TapTurf&rsquo;s team sees these records,
-          to learn who uses the tools and how. After a finished coin toss we also count what happens next in that browser tab within the hour: the
+          to learn who uses the tools and how. One number made from them is public: the Cricket Toss page shows how many tosses have been finished on TapTurf in all, a single total that says nothing about who tossed. After a finished coin toss we also count what happens next in that browser tab within the hour: the
           result shared, another tool opened, a match started, an account made, a game hosted. Each is added to a
           daily total and nothing else is kept: no account, no tag, no IP address, so the totals say how many
           tosses led somewhere and never who tossed. On the Cricket Toss page we also count, per day, how many

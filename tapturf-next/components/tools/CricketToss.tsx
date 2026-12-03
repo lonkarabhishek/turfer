@@ -29,6 +29,7 @@ import {
 import { ToolCta } from "./ToolCta";
 import { TossCoin, type TossCoinHandle } from "./TossCoin";
 import { CoinSettings, MatchFields, ShortcutHint, TossShare } from "./toss/TossExtras";
+import { TossTotal } from "./toss/TossTotal";
 import type { BeforeInstallPromptEvent } from "@/components/install/InstallGuide";
 
 // The install steps, fetched only if someone taps "Add to home screen".
@@ -97,6 +98,8 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
   const [pick, setPick] = useState<Pick | null>(null);
   const [nudged, setNudged] = useState(false);
   const [tosses, setTosses] = useState(0);
+  /** Tosses that landed in this page load: each adds one to the counter above the card (lib/tools/tossTotal.ts). */
+  const [landings, setLandings] = useState(0);
   // Everything below is optional and off until asked for (lib/tools/tossMatch.ts): Match Mode, the coin's look.
   const [matchOn, setMatchOn] = useState(false);
   const [teams, setTeams] = useState<TossTeams>(NO_TEAMS);
@@ -167,6 +170,7 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
   const onResult = useCallback((result: Side) => {
     setFace(result);
     setPhase("landed");
+    setLandings((n) => n + 1);
     const l = latest.current;
     trackTool("tool_result_generated", TOOL, { result, won: result === callNow.current, match: l.matchOn });
     if (!callNow.current) return;
@@ -281,8 +285,13 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
   };
 
   return (
-    // Clipped across only (clip, not hidden): the turning light layers' corners can't widen a 360px page, and the coin still rises freely.
-    <div className="relative overflow-x-clip rounded-3xl border border-primary-200 bg-white px-4 pb-4 pt-2 sm:p-6 shadow-soft" data-toss data-state={phase} data-face={face}>
+    <>
+    {/* The quiet counter of every toss finished on TapTurf (lib/tools/tossTotal.ts), above the card. On a phone it
+        takes 8px more than the page left there, and the card gives those 8px back (its top padding and the space
+        above the controls, 4px each), so the Flip button is exactly where it was. */}
+    <TossTotal mine={landings} />
+    {/* Clipped across only (clip, not hidden): the turning light layers' corners can't widen a 360px page, and the coin still rises freely. */}
+    <div className="relative overflow-x-clip rounded-3xl border border-primary-200 bg-white px-4 pb-4 pt-1 sm:p-6 shadow-soft" data-toss data-state={phase} data-face={face}>
       <button
         type="button"
         aria-pressed={sound}
@@ -322,7 +331,7 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
       </div>
 
       {/* Controls: one thumb, bottom of the card */}
-      <div className="mt-1 space-y-3">
+      <div className="space-y-3 sm:mt-1">
         {!landed && (
           <>
             <div ref={calls} role="radiogroup" aria-label="Your call" className="grid grid-cols-2 gap-3">
@@ -452,5 +461,6 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
 
       <ToolCta tool={TOOL} label={cta.label} href={cta.href} />
     </div>
+    </>
   );
 }

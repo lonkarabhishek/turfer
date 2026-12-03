@@ -11,7 +11,7 @@
  * under #ads. Set this notice's date, and PRIVACY_UPDATED, to the day it
  * goes live.
  */
-export const PRIVACY_UPDATED = "2026-12-02";
+export const PRIVACY_UPDATED = "2026-12-03";
 
 /** The latest change that needs a notice on the site, as the policy promises. */
 export const PRIVACY_NOTICE = {
