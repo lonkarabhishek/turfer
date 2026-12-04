@@ -103,7 +103,7 @@ function zipDeflated(files: { name: string; raw: Uint8Array; data: Uint8Array }[
   return out;
 }
 
-const player = (id: number, over: Partial<Player> = {}): Player => ({ id, name: `Player ${id}`, role: null, set: null, base: 1000, status: "upcoming", team: null, price: null, retained: false, stats: {}, photo: 0, username: null, at: null, ...over });
+const player = (id: number, over: Partial<Player> = {}): Player => ({ id, name: `Player ${id}`, role: null, set: null, base: 1000, status: "upcoming", team: null, price: null, retained: false, stats: {}, photo: 0, at: null, ...over });
 const A: Auction = {
   code: "a00000000001",
   name: "Sunday Premier League!",

@@ -22,6 +22,7 @@ const FILE_MAX = 5_000_000;
 const PREVIEW = 8;
 
 class NoInflate extends Error {}
+const MAX_INFLATED = 20 * 1024 * 1024;
 
 /** Excel's compression, undone by the browser itself. */
 const inflate: Inflate = async (data) => {
@@ -32,7 +33,27 @@ const inflate: Inflate = async (data) => {
   } catch {
     throw new NoInflate();
   }
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  // A sheet of 400 players is well under a megabyte unpacked: anything that swells past this is not one.
+  const reader = stream.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MAX_INFLATED) {
+      void reader.cancel();
+      throw new Error("sheet too big");
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
 };
 
 function download(name: string, blob: Blob) {

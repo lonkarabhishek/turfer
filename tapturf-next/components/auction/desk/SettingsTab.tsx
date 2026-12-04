@@ -304,7 +304,15 @@ export function SettingsTab({ desk }: { desk: DeskCtx }) {
       say(form.purseAll ? "Settings saved. Every team's purse was set." : "Settings saved.");
       return;
     }
-    const text = r.error === "bad" && r.field ? whyOf(r.field).text : errorText(r.error, r.field);
+    // The database counts a team's leading bid on the open lot as money spent and a place taken.
+    const text =
+      r.error === "bad" && r.field
+        ? whyOf(r.field).text
+        : r.error === "purse"
+          ? "A team has already spent more than that (a leading bid on the player on the block counts), so every purse can't be set to it."
+          : r.error === "squad"
+            ? "A team already has more players than that maximum (the team leading the player on the block counts them too)."
+            : errorText(r.error, r.field);
     setRefused(text);
   };
 

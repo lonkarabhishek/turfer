@@ -41,7 +41,8 @@ export function PlayerSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
   const [runs, setRuns] = useState(numText(player?.stats.runs));
   const [wickets, setWickets] = useState(numText(player?.stats.wickets));
   const [note, setNote] = useState(player?.stats.note ?? "");
-  const [username, setUsername] = useState<string | null>(player?.username ?? null);
+  // The linked TapTurf username comes with the organiser's own read (it is in nothing followers are served).
+  const [username, setUsername] = useState<string | null>(player ? (desk.manage?.usernames[String(player.id)] ?? null) : null);
   const [photo, setPhoto] = useState<Picked | null>(null);
   const [clearPhoto, setClearPhoto] = useState(false);
   const [reading, setReading] = useState(false);
@@ -49,7 +50,8 @@ export function PlayerSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
   const [err, setErr] = useState("");
   const [added, setAdded] = useState<{ name: string; n: number } | null>(null);
 
-  const locked = sending || desk.busy;
+  // An edit sends the link too, so it waits for the organiser's read: a save before it would clear a link it never saw.
+  const locked = sending || desk.busy || (player !== null && desk.manage === null);
   // The server keeps a base price once the player is on the block or sold.
   const baseFixed = !!player && (player.status === "sold" || auction.lot?.player === player.id);
   const sets = setsOf(auction.players).filter(Boolean);

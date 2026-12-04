@@ -28,7 +28,8 @@ export type Choice = number | "other";
 /** What a team's button says and whether a tap records the bid. */
 export type TeamState = { ok: boolean; lead: boolean; tag: string | null; why: string; m: TeamMoney };
 
-export type UndoInfo = { label: string; can: boolean; key: string | null; confirm: string };
+/** expect: the event the button names (the bid, the lot's opening, the sale), sent with the undo so the server reverses that one or nothing. */
+export type UndoInfo = { label: string; can: boolean; key: string | null; confirm: string; expect: number | null };
 
 export type Controls = {
   auction: Auction;
@@ -100,20 +101,23 @@ export function startMissing(a: Pick<Auction, "teams" | "players">): string | nu
 }
 
 export function undoInfoOf(a: Auction): UndoInfo {
-  const none: UndoInfo = { label: "Nothing to undo", can: false, key: null, confirm: "" };
+  const none: UndoInfo = { label: "Nothing to undo", can: false, key: null, confirm: "", expect: null };
   if (a.status !== "live") return none;
   if (a.lot) {
-    if (a.lot.bid !== null) return { label: "Undo last bid", can: true, key: null, confirm: "" };
-    return { label: `Take ${playerOf(a, a.lot.player)?.name ?? "the player"} off the block`, can: true, key: null, confirm: "" };
+    // The feed is newest first: this lot's newest bid, or with no bid its opening. Not found (a very long feed): the server takes whatever is last.
+    const lotNo = a.lot.no;
+    const at = (k: "bid" | "open") => a.feed.find((f) => f.k === k && f.lot === lotNo)?.id ?? null;
+    if (a.lot.bid !== null) return { label: "Undo last bid", can: true, key: null, confirm: "", expect: at("bid") };
+    return { label: `Take ${playerOf(a, a.lot.player)?.name ?? "the player"} off the block`, can: true, key: null, confirm: "", expect: at("open") };
   }
   const last = a.last;
   if (!last) return none;
   const p = playerOf(a, last.player)?.name ?? "the player";
   if (last.k === "sold") {
     const t = teamOf(a, last.team)?.name ?? "the team";
-    return { label: `Undo: ${p} sold to ${t}`, can: true, key: `undo:${last.id}`, confirm: `Confirm: undo ${p}'s sale to ${t}` };
+    return { label: `Undo: ${p} sold to ${t}`, can: true, key: `undo:${last.id}`, confirm: `Confirm: undo ${p}'s sale to ${t}`, expect: last.id };
   }
-  return { label: `Undo: ${p} unsold`, can: true, key: null, confirm: "" };
+  return { label: `Undo: ${p} unsold`, can: true, key: null, confirm: "", expect: last.id };
 }
 
 /** A button that needs two taps: the first arms it for about three seconds, the second (not a double tap) goes ahead. */
@@ -327,7 +331,9 @@ export function useControls(desk: DeskCtx): Controls {
     if (!undoInfo.can) return say("There is nothing to undo.");
     if (undoInfo.key && !twoStep(undoInfo.key)) return;
     const hadLot = !!lot;
-    void send({ op: "undo" }, { none: "There is nothing to undo.", closed: "The auction is not running, so there is nothing to undo." }).then((r) => {
+    // The undo names what the button said. If a phone's bid landed or the clock moved on first, nothing is reversed and the desk shows what is last now.
+    const words = { none: "There is nothing to undo.", closed: "The auction is not running, so there is nothing to undo.", moved: "Something changed just before that tap, so nothing was undone. Check what the button says now." };
+    void send(undoInfo.expect !== null ? { op: "undo", expect: undoInfo.expect } : { op: "undo" }, words).then((r) => {
       if (r?.ok && !hadLot && r.view?.lot && r.view.paused) setRestoredLot(r.view.lot.no);
     });
   }, [wait, auction.status, undoInfo, say, twoStep, lot, send]);

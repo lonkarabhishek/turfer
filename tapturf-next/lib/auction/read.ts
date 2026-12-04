@@ -90,7 +90,6 @@ function toPlayer(v: unknown): Player | null {
     retained: v.retained === true,
     stats: toStats(v.stats),
     photo: int(v.photo, 0) ?? 0,
-    username: typeof v.username === "string" && /^[a-z0-9_]{3,20}$/.test(v.username) ? v.username : null,
     at: intOrNull(v.at),
   };
 }
@@ -187,8 +186,10 @@ export function toManage(v: unknown): Manage | null {
   if (!view || !isObj(v.tokens)) return null;
   const tokens: Record<string, string> = {};
   for (const [id, t] of Object.entries(v.tokens)) if (typeof t === "string" && OWNER_TOKEN_RE.test(t)) tokens[id] = t;
+  const usernames: Record<string, string> = {};
+  if (isObj(v.usernames)) for (const [id, u] of Object.entries(v.usernames)) if (/^[0-9]{1,4}$/.test(id) && typeof u === "string" && /^[a-z0-9_]{3,20}$/.test(u)) usernames[id] = u;
   const pending = Array.isArray(v.pending) ? v.pending.map(toWaiting).filter((w): w is Waiting => w !== null) : [];
-  return { view, tokens, pending, writes: int(v.writes, 0) ?? 0 };
+  return { view, tokens, usernames, pending, writes: int(v.writes, 0) ?? 0 };
 }
 
 const HISTORY_KINDS = ["start", "open", "bid", "sold", "unsold", "pause", "resume", "extend", "undo", "retain", "release", "back", "finish", "again"];

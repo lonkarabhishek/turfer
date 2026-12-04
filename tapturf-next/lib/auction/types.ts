@@ -124,8 +124,6 @@ export type Player = {
   stats: Stats;
   /** The photo's version; 0 for none. */
   photo: number;
-  /** A TapTurf profile the organiser picked, or none. */
-  username: string | null;
   /** When they were sold or went unsold (server ms). */
   at: number | null;
 };
@@ -178,7 +176,8 @@ export type Auction = {
 export type Waiting = { id: number; name: string; role: Role | null; set: string | null; base: number; stats: Stats; photo: number; status: "pending" | "rejected"; at: number };
 
 /** What only the organiser reads (public.auction_manage_get). */
-export type Manage = { view: Auction; tokens: Record<string, string>; pending: Waiting[]; writes: number };
+/** usernames: the TapTurf username the organiser linked to a player, by player id. Only the organiser reads it; it is in nothing followers are served. */
+export type Manage = { view: Auction; tokens: Record<string, string>; usernames: Record<string, string>; pending: Waiting[]; writes: number };
 
 export type HistoryKind = "start" | "open" | "bid" | "sold" | "unsold" | "pause" | "resume" | "extend" | "undo" | "retain" | "release" | "back" | "finish" | "again";
 export type HistoryItem = { id: number; at: number; k: HistoryKind; lot: number | null; player: number | null; team: number | null; amount: number | null; who: Who; undone: boolean; what: string | null };
@@ -198,6 +197,7 @@ export type ActAnswer =
   | "purse"
   | "squad"
   | "none"
+  | "moved"
   | "room"
   | "other"
   | "bad"
@@ -226,7 +226,9 @@ export type Op =
   | { op: "release"; id: number }
   | { op: "photo"; kind: "p" | "t"; id: number; mime: string; data: string }
   | { op: "photo_clear"; kind: "p" | "t"; id: number }
-  | { op: "start" | "finish" | "again" | "remove" | "pause" | "resume" | "undo" | "back" }
+  | { op: "start" | "finish" | "again" | "remove" | "pause" | "resume" | "back" }
+  /** expect: the event the desk's button named (a bid, a lot's opening, a sale). When something else is last by then, nothing is reversed and the answer is "moved". */
+  | { op: "undo"; expect?: number }
   | { op: "open"; player: number }
   | { op: "draw"; set?: string | null }
   | { op: "bid"; player: number; team: number; amount: number }

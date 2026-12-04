@@ -9,7 +9,11 @@
 // the next when the auction runs itself; undo walks back bid by bid and sale by
 // sale and takes nothing away; registrations wait unseen for the organiser;
 // what followers read has no secret, token, hash or account; nobody reads the
-// tables directly. Never touches a real database.
+// tables directly. Then what an independent review found (4 Dec 2026): a refused
+// desk change still raises the rev when the clock moved on the way in; a leading
+// bid counts as money spent and a place taken; a step back names its event; a
+// picture taken off is served to nobody and its bytes are gone; the network
+// hashes are cleared by the hour. Never touches a real database.
 // Run: PGLITE=<pglite dist/index.js> node scripts/sql-tests/auctions.check.mjs supabase/migrations
 const { PGlite } = await import(process.env.PGLITE ?? "@electric-sql/pglite");
 import fs from "node:fs";
@@ -34,6 +38,14 @@ create table private.app_secrets (name text primary key, value text not null);
 insert into private.app_secrets values ('live_write', 'live-key');
 create function private.live_key_ok(p_key text) returns boolean language sql stable security definer set search_path = '' as
   $$ select p_key is not null and p_key = (select s.value from private.app_secrets s where s.name = 'live_write') $$;
+-- pg_cron as it is shaped. Harsher than pg_cron in one thing: scheduling a name that is there turns it back on,
+-- so the check proves the file never schedules a job it finds.
+create schema cron;
+create table cron.job (jobid bigserial primary key, jobname text unique, schedule text not null, command text not null, active boolean not null default true);
+create function cron.schedule(job_name text, schedule text, command text) returns bigint language sql as
+  $$ insert into cron.job (jobname, schedule, command) values (job_name, schedule, command)
+     on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command, active = true returning jobid $$;
+insert into cron.job (jobname, schedule, command) values ('someone-elses-job', '* * * * *', 'select 1');
 `);
 
 const sql = fs.readFileSync(FILE, "utf8");
@@ -41,14 +53,19 @@ assert.doesNotMatch(sql, /drop|delete|truncate/i, "none of the destructive words
 assert.doesNotMatch(sql, /\\/, "no backslash anywhere (the apply tool mangles them)");
 assert.doesNotMatch(sql, /[—–]/, "no em or en dashes");
 assert.doesNotMatch(sql, /create or replace function (public|private)\.(?!auction_)/i, "only auction functions are made");
-assert.doesNotMatch(sql, /cron\./i, "no job is added or touched");
-passed += 5;
+assert.deepEqual([...sql.matchAll(/cron\.schedule\('([a-z-]+)'/g)].map((m) => m[1]), ["auction-hashes-clear"], "one job is made, and no other is named");
+assert.doesNotMatch(sql, /cron\.(alter_job|unschedule)\(|update cron|insert into cron/i, "no job from before is touched");
+passed += 6;
 const fns = async () => q(`select p.oid::regprocedure::text as f, md5(p.prosrc) as h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and p.proname !~ '^auction_' order by 1`);
 const before = await fns();
 await db.exec(sql);
 await db.exec(sql); // safe to run again
 eq(await fns(), before, "every function from before is as it was");
 eq((await q(`select count(*)::int as n from pg_proc where proname = 'auction_act'`))[0].n, 1, "no overload after running it twice");
+eq(await q(`select jobname, schedule, command, active from cron.job order by jobid`), [{ jobname: "someone-elses-job", schedule: "* * * * *", command: "select 1", active: true }, { jobname: "auction-hashes-clear", schedule: "17 * * * *", command: "select private.auction_hashes_clear()", active: true }], "one hourly job, made once, and the job from before as it was");
+await db.exec(`update cron.job set active = false where jobname = 'auction-hashes-clear'`);
+await db.exec(sql);
+eq((await q(`select active from cron.job where jobname = 'auction-hashes-clear'`))[0].active, false, "a job stopped by hand stays stopped when the file runs again");
 
 // ── Helpers ──
 const S1 = "ab".repeat(32);
@@ -355,8 +372,9 @@ eq((await img("p", wid, S1)).mime, "image/png", "but the organiser");
 eq(await reg(A, { name: "" }), { r: "bad" }, "no name");
 eq(await reg(A, { name: "Bad Photo", photo: { mime: "image/gif", data: PNG } }), { r: "bad" }, "a picture type it doesn't take");
 eq(await count("auction_players", `code = '${A}' and name = 'Bad Photo'`), 0, "and that player is not half made");
-for (let i = 0; i < 4; i++) eq((await reg(A, { name: `Walk ${i}` })).r, "ok", `registration ${i + 2} from one network`);
-eq(await reg(A, { name: "One too many" }), { r: "limit" }, "the sixth from one network in a day");
+// A whole club signs up on one ground's Wi-Fi: 40 a network a day.
+for (let i = 0; i < 39; i++) eq((await reg(A, { name: `Walk ${i}` })).r, "ok", `registration ${i + 2} from one network`);
+eq(await reg(A, { name: "One too many" }), { r: "limit" }, "the forty-first from one network in a day");
 eq((await reg(A, { name: "Other Network" }, NET(8))).r, "ok", "another network is fine");
 eq(await r(A, "approve", { ids: [wid] }), "ok", "approved");
 const pub = (await get(A)).players.find((p) => p.id === wid);
@@ -379,6 +397,25 @@ eq(await r(A, "photo", { kind: "p", id: 999, mime: "image/png", data: PNG }), "b
 eq(await r(A, "photo", { kind: "t", id: 1, mime: "image/png", data: "!!!" }), "bad", "not base64");
 eq(await r(A, "photo_clear", { kind: "t", id: 1 }), "ok", "cleared");
 eq((await get(A)).teams[0].logo, 0, "no logo");
+eq(await img("t", 1), null, "and the picture itself is served to nobody, whatever address is asked");
+eq((await q(`select encode(data, 'hex') as h from private.auction_images where code = $1 and kind = 't' and id = 1`, [A]))[0].h, "00".repeat(16), "its bytes are written over");
+eq(await r(A, "photo", { kind: "t", id: 1, mime: "image/png", data: PNG }), "ok", "a new logo");
+eq([(await get(A)).teams[0].logo, (await img("t", 1)).v], [3, 3], "gets a version no earlier picture had, so no old address serves it");
+eq(await r(A, "photo", { kind: "p", id: wid, mime: "image/png", data: PNG }), "ok", "the walk-in's photo replaced");
+eq(await r(A, "photo_clear", { kind: "p", id: wid }), "ok", "and taken off");
+eq([(await get(A)).players.find((p) => p.id === wid).photo, await img("p", wid), await img("p", wid, S1)], [0, null, null], "a player's photo taken off is served to nobody, the organiser included");
+// A registration turned away, and a player taken out: their photos are not kept.
+await db.exec(`update private.auctions set settings = jsonb_set(settings, '{registration}', 'true') where code = '${A}'`);
+eq(await reg(A, { name: "Turned Away", photo: { mime: "image/png", data: PNG } }, NET(11)), { r: "ok" }, "one more registration with a photo");
+const away = (await manage(A)).pending.find((p) => p.name === "Turned Away").id;
+eq(await r(A, "reject", { ids: [away] }), "ok", "turned away");
+eq((await q(`select encode(data, 'hex') as h from private.auction_images where code = $1 and kind = 'p' and id = $2`, [A, away]))[0].h, "00".repeat(16), "the photo that came with it is written over");
+eq(await reg(A, { name: "Taken Out", photo: { mime: "image/png", data: PNG } }, NET(12)), { r: "ok" }, "and another");
+const out = (await manage(A)).pending.find((p) => p.name === "Taken Out").id;
+eq(await r(A, "approve", { ids: [out] }), "ok", "approved");
+eq(await r(A, "player_remove", { id: out }), "ok", "then taken out");
+eq([await img("p", out), (await q(`select encode(data, 'hex') as h from private.auction_images where code = $1 and kind = 'p' and id = $2`, [A, out]))[0].h], [null, "00".repeat(16)], "their photo is served to nobody and written over");
+await db.exec(`update private.auctions set settings = jsonb_set(settings, '{registration}', 'false') where code = '${A}'`);
 
 // ── The account ──
 const claim = async (code, user, secret, key = "live-key") => (await q(`select public.auction_claim($1, $2, $3, $4) as r`, [key, code, user, secret]))[0].r;
@@ -423,6 +460,145 @@ eq(await r(A, "link", { tournament: "t00000000001" }), "ok", "back to its own");
 eq(await forT("t00000000001"), { code: A }, "found from the tournament again");
 eq(await r(A, "again"), "ok", "opened again for the checks below");
 
+// ── What the review found (4 Dec 2026) ──
+// Each of these was reproduced against the file as first written, then fixed.
+const fresh = async (code, over = {}, teams = [team("One"), team("Two"), team("Three")], n = 6) => {
+  await db.exec(`update private.auctions set created_at = now() - interval '3 hours' where created_at > now() - interval '2 hours'`);
+  eq((await create(code, data({ settings: settings(over), teams }), { net: NET(500) })).r, "ok", `${code}: made`);
+  await act(code, "players_add", { players: Array.from({ length: n }, (_, i) => player(`P${i + 1}`)) });
+  eq(await r(code, "start"), "ok", `${code}: started`);
+};
+const left = async (code, t) => Number((await q(`select private.auction_left($1, $2::smallint) as l`, [code, t]))[0].l);
+const squad = async (code, t) => (await q(`select private.auction_squad($1, $2::smallint) as n`, [code, t]))[0].n;
+
+// 1. The clock closes a lot inside a refused desk change: the rev must move, or every screen stays on a lot that is sold.
+const R1 = "r00000000001";
+await fresh(R1, { autoSell: true, autoNext: "order", minSquad: 1 });
+eq(await r(R1, "open", { player: 1 }), "ok", "a lot in an auction that runs itself");
+eq(await r(R1, "bid", { player: 1, team: 1, amount: 1000 }), "ok", "a bid");
+await db.exec(`update private.auctions set lot_ends_at = now() - interval '1 second' where code = '${R1}'`);
+let rev1 = (await get(R1)).rev;
+eq(await act(R1, "sold", { player: 1 }), { r: "closed", rev: rev1 + 1 }, "the desk's Sold lands after the clock: refused, and the rev has moved");
+v = await get(R1);
+eq([v.rev, v.lot, v.last.k, v.last.player, v.last.team], [rev1 + 1, null, "sold", 1, 1], "because the clock sold the player on the way in");
+await db.exec(`update private.auctions set next_at = now() - interval '1 second' where code = '${R1}'`);
+rev1 = v.rev;
+eq(await act(R1, "nonsense"), { r: "bad", rev: rev1 + 1 }, "an op it doesn't know still tells of the next player coming up");
+eq((await get(R1)).lot.player, 2, "who is on the block now");
+await db.exec(`update private.auctions set lot_ends_at = now() - interval '1 second' where code = '${R1}'`);
+rev1 = (await get(R1)).rev;
+eq(await act(R1, "team_edit", { id: "x" }), { r: "bad", rev: rev1 + 1 }, "a change that fails outright does too");
+eq((await get(R1)).players.find((p) => p.id === 2).status, "unsold", "the clock's unsold call was kept, though the change after it was not");
+eq((await act(R1, "pause")).rev, rev1 + 2, "and a change that goes through moves it once, as ever");
+rev1 = (await get(R1)).rev;
+eq(await act(R1, "open", { player: 2 }), { r: "ok", rev: rev1 + 1 }, "nothing owed by the clock: one step");
+eq(await act(R1, "open", { player: 3 }), { r: "busy", rev: rev1 + 1 }, "and a plain refusal leaves the rev where it was");
+
+// 2. A leading bid is money as good as spent and a place taken: no purse goes negative, no squad over its maximum.
+const R2 = "r00000000002";
+await fresh(R2, { minSquad: 1, maxSquad: 2 });
+eq(await r(R2, "open", { player: 1 }), "ok", "a lot");
+eq(await r(R2, "bid", { player: 1, team: 1, amount: 6000 }), "ok", "One leads at 6000 of 10000");
+eq(await r(R2, "team_edit", { id: 1, ...team("One", { purse: 5000 }) }), "purse", "its purse can't be set under its leading bid");
+eq(await r(R2, "team_edit", { id: 1, ...team("One", { purse: 6000 }) }), "ok", "but down to it");
+eq(await r(R2, "team_edit", { id: 1, ...team("One", { purse: 10000 }) }), "ok", "and back");
+eq(await r(R2, "settings", { name: "X", settings: settings({ minSquad: 1, maxSquad: 2, purse: 5000 }), purseAll: true }), "purse", "nor every purse at once");
+eq((await get(R2)).settings.purse, 10000, "a refused settings change changes nothing");
+eq(await r(R2, "retain", { id: 2, team: 1, price: 4500 }), "purse", "a kept player can't cost more than what is left after the bid");
+eq(await r(R2, "retain", { id: 2, team: 1, price: 4000 }), "ok", "exactly what is left is fine");
+eq(await r(R2, "retain", { id: 3, team: 1, price: 0 }), "squad", "and the lead is a place: one held and one led is a full squad of two");
+eq(await r(R2, "settings", { name: "X", settings: settings({ minSquad: 1, maxSquad: 1 }) }), "squad", "the maximum can't go under a squad already held");
+eq(await r(R2, "sold", { player: 1 }), "ok", "sold");
+eq([await left(R2, 1), await squad(R2, 1)], [0, 2], "the purse is at nothing and the squad at its maximum, neither past it");
+// As a bid, a kept player leaves enough to fill the minimum squad.
+const R3 = "r00000000003";
+await fresh(R3, { minSquad: 3, maxSquad: 4 });
+eq(await r(R3, "retain", { id: 1, team: 1, price: 9000 }), "purse", "a kept player can't take what the squad still needs (2 more at 1000)");
+eq(await r(R3, "retain", { id: 1, team: 1, price: 8000 }), "ok", "8000 leaves that");
+// A lot that sat past its time is not sold the moment the clock is switched on.
+eq(await r(R3, "open", { player: 2 }), "ok", "a room lot");
+eq(await r(R3, "bid", { player: 2, team: 2, amount: 1000 }), "ok", "with a bid");
+await db.exec(`update private.auctions set lot_ends_at = now() - interval '5 minutes' where code = '${R3}'`);
+eq(await r(R3, "settings", { name: "X", settings: settings({ minSquad: 3, maxSquad: 4, autoSell: true }) }), "ok", "the clock set to close lots");
+eq((await settle(R3)).r, "none", "the lot that sat past its time is not sold at once");
+v = await get(R3);
+ok(v.lot && v.lot.endsAt - v.now > 10_000 && v.lot.endsAt - v.now <= 15_000, "it gets a full count first");
+eq(await r(R3, "settings", { name: "X", settings: settings({ minSquad: 3, maxSquad: 4 }) }), "ok", "back to the desk's hammer");
+
+// 3. A team with a bid standing on the open lot stays; a step back passes over a bid its team can no longer make.
+eq(await r(R3, "bid", { player: 2, team: 3, amount: 1500 }), "ok", "Three outbids Two");
+eq(await r(R3, "team_remove", { id: 2 }), "busy", "Two can't be taken out: its bid would lead again after a step back");
+eq(await r(R3, "team_edit", { id: 2, ...team("Two", { purse: 500 }) }), "ok", "Two's purse cut under its earlier bid (it does not lead)");
+eq(await r(R3, "undo"), "ok", "a step back");
+v = await get(R3);
+eq([v.lot.bid, v.lot.team, v.lot.bids], [null, null, 0], "Two's 1000 could not stand on a purse of 500, so no bid leads");
+eq(await count("auction_events", `code = '${R3}' and k = 'undo' and (data ->> 'passed')::boolean`), 1, "the trail says the earlier bid was passed over");
+eq(await r(R3, "unsold", { player: 2 }), "ok", "unsold");
+// A place the trail names is never used again: an old bid stays the bid of the team that made it.
+eq(await r(R3, "team_remove", { id: 2 }), "ok", "Two, holding nobody and with no bid standing, is taken out");
+eq(await r(R3, "team_add", team("Brand New")), "ok", "a new team");
+eq((await q(`select id from private.auction_teams where code = $1 and name = 'Brand New'`, [R3]))[0].id, 4, "takes place 4, not Two's place 2");
+eq(await count("auction_events", `code = '${R3}' and team = 2 and k = 'bid'`), 1, "so Two's bid in the history is still Two's");
+
+// 4. A step back names its event: when something else is last by then, nothing is reversed.
+const R4 = "r00000000004";
+await fresh(R4, { minSquad: 1 });
+eq(await r(R4, "open", { player: 1 }), "ok", "a lot");
+eq(await r(R4, "bid", { player: 1, team: 1, amount: 1000 }), "ok", "the bid the desk saw");
+const seen = (await get(R4)).feed[0].id;
+eq(await r(R4, "bid", { player: 1, team: 2, amount: 1500 }), "ok", "a phone's bid lands before the desk taps Undo");
+rev1 = (await get(R4)).rev;
+eq(await act(R4, "undo", { expect: seen }), { r: "moved", rev: rev1 + 1 }, "the undo named the older bid: nothing is taken back, and the desk is told");
+eq([(await get(R4)).lot.bid, (await get(R4)).lot.team], [1500, 2], "the phone's bid stands");
+eq(await r(R4, "undo", { expect: (await get(R4)).feed[0].id }), "ok", "naming the bid that is last takes it back");
+eq((await get(R4)).lot.bid, 1000, "one step");
+eq(await r(R4, "sold", { player: 1 }), "ok", "player 1 sold");
+eq(await r(R4, "open", { player: 2 }), "ok", "player 2 up");
+eq(await r(R4, "unsold", { player: 2 }), "ok", "and unsold");
+const unsoldId = (await get(R4)).last.id;
+eq(await r(R4, "player_remove", { id: 2 }), "ok", "then taken off the list");
+eq(await r(R4, "undo", { expect: unsoldId }), "moved", "the desk's Undo names that unsold call, which no longer stands");
+v = await get(R4);
+eq([v.lot, v.last.k, v.last.player, v.players.find((p) => p.id === 1).status], [null, "sold", 1, "sold"], "player 1's sale is NOT reversed in its place");
+eq(await r(R4, "undo", { expect: v.last.id }), "ok", "the desk, shown the sale, can still reverse it by name");
+eq((await get(R4)).lot.player, 1, "player 1 is back on the block");
+eq(await r(R4, "undo", { expect: 999999 }), "moved", "a name that is nothing's reverses nothing");
+eq(await r(R4, "resume"), "ok", "resumed");
+eq(await r(R4, "sold", { player: 1 }), "ok", "sold again");
+
+// 5. Keeping and releasing are for an auction that is running, and the cap still lets one be brought to its end.
+eq(await r(R4, "finish"), "ok", "finished");
+eq(await r(R4, "retain", { id: 3, team: 1, price: 0 }), "closed", "no player kept after the finish");
+eq(await r(R4, "release", { id: 1 }), "closed", "and none released");
+eq(await r(R4, "again"), "ok", "opened again");
+await db.exec(`update private.auctions set writes = 40000 where code = '${R4}'`);
+eq(await r(R4, "player_add", player("Late")), "limit", "at the cap nothing new is added");
+eq(await r(R4, "open", { player: 3 }), "limit", "and no new lot");
+eq(await r(R4, "finish"), "ok", "but the auction can be finished");
+
+// 6. The TapTurf username linked to a player is the organiser's alone.
+const R5 = "r00000000005";
+await fresh(R5, { minSquad: 1 });
+eq(await r(R5, "player_add", player("Linked", { username: "asha_rao" })), "ok", "a player linked to a profile");
+ok(!JSON.stringify(await get(R5)).includes("asha_rao"), "what followers read does not carry the username");
+eq((await manage(R5)).usernames, { 7: "asha_rao" }, "the organiser's read does");
+
+// 7. The network hashes go by the hour, whoever comes or doesn't.
+eq(await r(R5, "settings", { name: "X", settings: settings({ minSquad: 1, registration: true }) }), "ok", "registration open");
+eq((await reg(R5, { name: "Hash One" }, NET(21))).r, "ok", "a registration");
+await db.exec(`update private.auction_players set created_at = now() - interval '48 hours' where code = '${R5}' and ip_hash is not null`);
+await db.exec(`update private.auctions set created_at = now() - interval '48 hours' where code = '${R5}'`);
+await db.exec(`select private.auction_hashes_clear()`);
+eq([await count("auction_players", `code = '${R5}' and ip_hash is not null`), await count("auctions", `code = '${R5}' and ip_hash is not null`)], [0, 0], "the job clears every hash that is 47 hours old, with nobody creating or registering");
+eq((await reg(R5, { name: "Hash Two" }, NET(22))).r, "ok", "a fresh one");
+await db.exec(`select private.auction_hashes_clear()`);
+eq(await count("auction_players", `code = '${R5}' and ip_hash is not null`), 1, "is kept while it is fresh");
+
+// 8. An auction taken down keeps no pictures.
+eq(await r(R5, "photo", { kind: "p", id: 1, mime: "image/png", data: PNG }), "ok", "a photo");
+eq(await r(R5, "remove"), "ok", "the auction taken down");
+eq(await count("auction_images", `code = '${R5}' and encode(data, 'hex') <> '${"00".repeat(16)}'`), 0, "every picture of it is written over");
+
 // ── Taken down ──
 eq(await r("a00000000003", "remove"), "ok", "an auction taken down");
 eq(await get("a00000000003"), { code: "a00000000003", name: "Sunday Premier League", status: "removed", rev: 2 }, "reads as taken down and nothing else");
@@ -439,7 +615,7 @@ for (const role of ["anon", "authenticated"]) {
     const [{ can }] = await q(`select has_table_privilege($1, $2, 'select') or has_table_privilege($1, $2, 'insert') or has_table_privilege($1, $2, 'update') as can`, [role, `private.${t}`]);
     ok(!can, `${role} has nothing on private.${t}`);
   }
-  for (const f of ["auction_view(text)", "auction_bid_put(text, smallint, bigint, text)", "auction_undo(text)", "auction_close(text, text)", "auction_open(text, integer, text)"]) {
+  for (const f of ["auction_view(text)", "auction_bid_put(text, smallint, bigint, text)", "auction_undo_at(text, bigint)", "auction_close(text, text)", "auction_open(text, integer, text)", "auction_hashes_clear()", "auction_image_blank(text, text, integer)", "auction_held(text, smallint)"]) {
     const [{ can }] = await q(`select has_function_privilege($1, $2, 'execute') as can`, [role, `private.${f}`]);
     ok(!can, `${role} can't call private.${f}`);
   }

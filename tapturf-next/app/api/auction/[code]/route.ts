@@ -59,6 +59,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const { secret, op } = parsed.ok;
   const done = await actAuction(code, secret, op);
   if ("error" in done) {
+    // A refusal can still have moved the auction (the clock closed a lot on the way in): every page is told.
+    const told = done.told;
+    if (told) later(() => told);
     // A refusal the desk can act on (someone bid first, the clock closed the lot) comes with the auction as it stands.
     if (done.error === "forbidden" || done.error === "gone" || done.error === "unavailable" || done.error === "bad") return reply({ error: done.error });
     const view = await auctionView(code, { fresh: true }).catch(() => null);

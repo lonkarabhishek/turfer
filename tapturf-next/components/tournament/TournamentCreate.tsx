@@ -131,8 +131,15 @@ export function TournamentCreate() {
     let code: string | null = null;
     let hadDraft = false;
     try {
-      code = new URLSearchParams(window.location.search).get("auction") ?? sessionStorage.getItem(FROM_AUCTION_KEY);
       hadDraft = sessionStorage.getItem(DRAFT_KEY) !== null;
+      code = new URLSearchParams(window.location.search).get("auction");
+      if (!code) {
+        // The code kept in the tab is for the sign-in round trip only: it counts while that trip's draft is waiting
+        // and for half an hour, so a later, unrelated tournament made in this tab is never tied to the auction.
+        const [kept, at] = (sessionStorage.getItem(FROM_AUCTION_KEY) ?? "").split(":");
+        if (hadDraft && kept && Date.now() - Number(at) < 30 * 60_000) code = kept;
+        else sessionStorage.removeItem(FROM_AUCTION_KEY);
+      }
     } catch {
       /* storage blocked: the address alone */
     }
@@ -142,7 +149,7 @@ export function TournamentCreate() {
     void readAuction(from).then((a) => {
       if (off || !a || a === "gone" || a.status === "removed" || a.teams.length < 2) return;
       try {
-        sessionStorage.setItem(FROM_AUCTION_KEY, from);
+        sessionStorage.setItem(FROM_AUCTION_KEY, `${from}:${Date.now()}`);
       } catch {
         /* this visit only */
       }

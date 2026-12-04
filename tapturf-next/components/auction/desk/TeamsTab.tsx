@@ -257,7 +257,7 @@ function TeamSheet({ desk, team, onClose }: { desk: DeskCtx; team: Team | null; 
     }
     setError(
       r.error === "purse"
-        ? "This team has already spent more than that, so its purse can't be that low."
+        ? "This team has already spent more than that (a leading bid on the player on the block counts), so its purse can't be that low."
         : r.error === "limit" && !team
           ? `That's ${MAX_TEAMS} teams, the most an auction can have.`
           : r.error === "closed"

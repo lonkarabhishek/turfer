@@ -37,13 +37,14 @@
 -- small picture, shown to nobody until the organiser approves), the bids
 -- and results, and the account the organiser was signed in with (never
 -- served to anyone but them). A one-way hash of the network is kept for
--- the create and registration limits and cleared after 47 hours by the
--- next create or registration.
+-- the create and registration limits and cleared once it is 47 hours old:
+-- by an hourly job (auction-hashes-clear, made where pg_cron is there), and
+-- by every create and registration besides.
 --
 -- Limits: new auctions 5 an hour and 20 a day per network, 60 an hour
--- site-wide; 16 teams, 500 players, 300 waiting registrations, 5 of them
--- per network a day per auction, 40000 changes per auction; a picture is
--- 60 KB at most.
+-- site-wide; 16 teams, 500 players, 300 waiting registrations, 40 of them
+-- per network a day per auction (a whole club signing up on one ground's
+-- Wi-Fi), 40000 changes per auction; a picture is 60 KB at most.
 --
 -- The app works before this file is applied: the routes find no function
 -- (PGRST202) and the auction pages say it is not ready yet.
@@ -255,6 +256,7 @@ create table if not exists private.auction_players (
 alter table private.auction_players enable row level security;
 revoke all on private.auction_players from public, anon, authenticated;
 create index if not exists auction_players_status_idx on private.auction_players (code, status);
+create index if not exists auction_players_ip_idx on private.auction_players (created_at) where ip_hash is not null;
 
 -- The whole trail, with times. An undo marks the event it reverses (undone) and adds its own line; nothing is taken away.
 create table if not exists private.auction_events (
@@ -363,6 +365,36 @@ language sql
 set search_path = ''
 as $$
   insert into private.auction_events (code, k, lot, player, team, amount, who, data) values (p_code, p_k, p_lot, p_player, p_team, p_amount, p_who, p_data);
+$$;
+
+-- The network hashes are for the create and registration limits only: each is cleared once it is 47 hours old.
+create or replace function private.auction_hashes_clear()
+returns void
+language sql
+set search_path = ''
+as $$
+  update private.auctions set ip_hash = null where ip_hash is not null and created_at < now() - interval '47 hours';
+  update private.auction_players set ip_hash = null where ip_hash is not null and created_at < now() - interval '47 hours';
+$$;
+
+-- A picture that is no longer shown is not kept either: its bytes are written over (no row is taken away).
+create or replace function private.auction_image_blank(p_code text, p_kind text, p_id integer)
+returns void
+language sql
+set search_path = ''
+as $$
+  update private.auction_images set data = decode(repeat('00', 16), 'hex') where code = p_code and kind = p_kind and id = p_id;
+$$;
+
+-- What a team has standing on the lot that is open now: its leading bid, which is as good as spent
+-- until the lot closes (and a place in its squad). 0 when it does not lead.
+create or replace function private.auction_held(p_code text, p_team smallint)
+returns bigint
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce((select a.lot_bid from private.auctions a where a.code = p_code and a.lot_player is not null and a.lot_team = p_team), 0);
 $$;
 
 -- ── The lot: open, bid, close ─────────────────────────────────────────
@@ -559,7 +591,10 @@ $$;
 
 -- One step back. With a lot open: its last bid is taken back, or with no bid the lot itself.
 -- With none open: the last sale or unsold call is reversed and its lot is back on the block, paused.
-create or replace function private.auction_undo(p_code text)
+-- p_expect is the event the desk's button named (the bid, the lot's opening, or the sale). When the
+-- step back would be of another event (an owner's phone bid landed, the clock moved on), nothing is
+-- reversed and the answer is moved: the desk shows what is true now and asks again. null: whatever is last.
+create or replace function private.auction_undo_at(p_code text, p_expect bigint)
 returns text
 language plpgsql
 set search_path = ''
@@ -579,18 +614,35 @@ begin
     select * into e from private.auction_events x
      where x.code = p_code and x.lot = a.lot_no and x.k = 'bid' and not x.undone order by x.id desc limit 1;
     if e.id is not null then
+      if p_expect is not null and e.id <> p_expect then
+        return 'moved';
+      end if;
       update private.auction_events set undone = true where id = e.id;
-      select * into b from private.auction_events x
-       where x.code = p_code and x.lot = a.lot_no and x.k = 'bid' and not x.undone order by x.id desc limit 1;
+      perform private.auction_note(p_code, 'undo', a.lot_no, a.lot_player, e.team, e.amount, 'auctioneer', jsonb_build_object('what', 'bid', 'event', e.id));
+      -- The bid before it leads again, if its team could still make it. A team taken out since, or one whose
+      -- purse or squad has changed so that it no longer could, is passed over (marked, with its own line).
+      loop
+        select * into b from private.auction_events x
+         where x.code = p_code and x.lot = a.lot_no and x.k = 'bid' and not x.undone order by x.id desc limit 1;
+        exit when b.id is null;
+        exit when exists (select 1 from private.auction_teams t where t.code = p_code and t.id = b.team and not t.removed)
+                  and private.auction_squad(p_code, b.team) < (a.settings ->> 'maxSquad')::integer
+                  and b.amount <= private.auction_left(p_code, b.team);
+        update private.auction_events set undone = true where id = b.id;
+        perform private.auction_note(p_code, 'undo', a.lot_no, a.lot_player, b.team, b.amount, 'auctioneer', jsonb_build_object('what', 'bid', 'event', b.id, 'passed', true));
+      end loop;
       update private.auctions
          set lot_bid = b.amount, lot_team = b.team,
              lot_ends_at = case when paused then null else now() + make_interval(secs => (settings ->> 'bidTimer')::integer) end
        where code = p_code;
-      perform private.auction_note(p_code, 'undo', a.lot_no, a.lot_player, e.team, e.amount, 'auctioneer', jsonb_build_object('what', 'bid', 'event', e.id));
       return 'ok';
     end if;
-    update private.auction_events set undone = true
-     where id = (select x.id from private.auction_events x where x.code = p_code and x.lot = a.lot_no and x.k = 'open' and not x.undone order by x.id desc limit 1);
+    select * into e from private.auction_events x
+     where x.code = p_code and x.lot = a.lot_no and x.k = 'open' and not x.undone order by x.id desc limit 1;
+    if p_expect is not null and e.id is distinct from p_expect then
+      return 'moved';
+    end if;
+    update private.auction_events set undone = true where id = e.id;
     update private.auctions
        set lot_no = null, lot_player = null, lot_bid = null, lot_team = null, lot_ends_at = null, lot_left_ms = null, lot_opened_at = null, next_at = null
      where code = p_code;
@@ -603,6 +655,9 @@ begin
      where x.code = p_code and x.k in ('sold', 'unsold') and not x.undone order by x.id desc limit 1;
     if e.id is null or v_tries > 50 then
       return 'none';
+    end if;
+    if p_expect is not null and e.id <> p_expect then
+      return 'moved';
     end if;
     update private.auction_events set undone = true where id = e.id;
     select * into p from private.auction_players where code = p_code and id = e.player;
@@ -628,6 +683,11 @@ begin
       perform private.auction_note(p_code, 'undo', e.lot, e.player, null, null, 'auctioneer', jsonb_build_object('what', 'unsold', 'event', e.id));
       return 'ok';
     end if;
+    -- The event the desk named no longer stands: it is marked, and the desk is shown what is last now
+    -- instead of this walking on to a sale nobody asked to reverse.
+    if p_expect is not null then
+      return 'moved';
+    end if;
   end loop;
 end;
 $$;
@@ -644,12 +704,16 @@ revoke all on function private.auction_bid_check(text, smallint, bigint) from pu
 revoke all on function private.auction_bid_put(text, smallint, bigint, text) from public, anon, authenticated;
 revoke all on function private.auction_close(text, text) from public, anon, authenticated;
 revoke all on function private.auction_settle_locked(text) from public, anon, authenticated;
-revoke all on function private.auction_undo(text) from public, anon, authenticated;
+revoke all on function private.auction_undo_at(text, bigint) from public, anon, authenticated;
+revoke all on function private.auction_hashes_clear() from public, anon, authenticated;
+revoke all on function private.auction_image_blank(text, text, integer) from public, anon, authenticated;
+revoke all on function private.auction_held(text, smallint) from public, anon, authenticated;
 
 -- ── What everyone reads ───────────────────────────────────────────────
 
 -- The auction as followers see it. Never a secret, a token, a network hash or an account;
--- never a player waiting for the organiser's yes, turned away or taken out.
+-- never a player waiting for the organiser's yes, turned away or taken out; never the TapTurf
+-- username the organiser linked to a player (that is on the organiser's own read).
 create or replace function private.auction_view(p_code text)
 returns jsonb
 language sql
@@ -679,12 +743,12 @@ as $$
               where e.code = a.code and e.k in ('sold', 'unsold') and not e.undone
               order by e.id desc limit 1),
     'teams', coalesce((select jsonb_agg(jsonb_build_object(
-                 'id', t.id, 'name', t.name, 'short', t.short, 'color', t.color, 'owner', t.owner, 'purse', t.purse, 'logo', t.logo_v) order by t.id)
+                 'id', t.id, 'name', t.name, 'short', t.short, 'color', t.color, 'owner', t.owner, 'purse', t.purse, 'logo', greatest(t.logo_v, 0)) order by t.id)
                from private.auction_teams t where t.code = a.code and not t.removed), '[]'::jsonb),
     'players', coalesce((select jsonb_agg(jsonb_build_object(
                  'id', p.id, 'name', p.name, 'role', p.role, 'set', p.set_name, 'base', p.base, 'status', p.status,
-                 'team', p.team, 'price', p.price, 'retained', p.retained, 'stats', p.stats, 'photo', p.photo_v,
-                 'username', p.username, 'at', case when p.decided_at is null then null else private.auction_ms(p.decided_at) end) order by p.id)
+                 'team', p.team, 'price', p.price, 'retained', p.retained, 'stats', p.stats, 'photo', greatest(p.photo_v, 0),
+                 'at', case when p.decided_at is null then null else private.auction_ms(p.decided_at) end) order by p.id)
                from private.auction_players p where p.code = a.code and p.status in ('upcoming', 'sold', 'unsold')), '[]'::jsonb),
     'feed', coalesce((select jsonb_agg(jsonb_build_object(
                  'id', f.id, 'at', private.auction_ms(f.at), 'k', f.k, 'lot', f.lot, 'player', f.player, 'team', f.team, 'amount', f.amount, 'who', f.who) order by f.id desc)
@@ -749,7 +813,8 @@ begin
 end;
 $$;
 
--- A picture. One of a player still waiting is served only with the organiser's secret.
+-- A picture, with its version (the address carries it, so a changed picture is a new address).
+-- One of a player still waiting is served only with the organiser's secret; one taken off, to nobody.
 create or replace function public.auction_image(p_key text, p_code text, p_kind text, p_id integer, p_secret text default null)
 returns jsonb
 language plpgsql
@@ -760,6 +825,7 @@ as $$
 declare
   a private.auctions;
   v_status text;
+  v_v integer;
 begin
   if not private.live_key_ok(p_key) then
     raise exception 'auction_image: bad key' using errcode = '42501';
@@ -772,17 +838,21 @@ begin
     return null;
   end if;
   if p_kind = 'p' then
-    select p.status into v_status from private.auction_players p where p.code = p_code and p.id = p_id;
+    select p.status, p.photo_v into v_status, v_v from private.auction_players p where p.code = p_code and p.id = p_id;
     if v_status is null or v_status in ('rejected', 'removed') then
       return null;
     end if;
     if v_status = 'pending' and not private.auction_secret_ok(a.secret_hashes, p_secret) then
       return null;
     end if;
-  elsif not exists (select 1 from private.auction_teams t where t.code = p_code and t.id = p_id and not t.removed) then
+  else
+    select t.logo_v into v_v from private.auction_teams t where t.code = p_code and t.id = p_id and not t.removed;
+  end if;
+  -- A picture that was taken off (its version is 0 or under) is served to nobody.
+  if v_v is null or v_v < 1 then
     return null;
   end if;
-  return (select jsonb_build_object('mime', i.mime, 'data', encode(i.data, 'base64'))
+  return (select jsonb_build_object('mime', i.mime, 'data', encode(i.data, 'base64'), 'v', v_v)
             from private.auction_images i where i.code = p_code and i.kind = p_kind and i.id = p_id);
 end;
 $$;
@@ -822,8 +892,8 @@ begin
     return jsonb_build_object('r', 'taken');
   end if;
 
-  -- The network hashes are for these limits only: older ones are cleared here.
-  update private.auctions set ip_hash = null where ip_hash is not null and created_at < now() - interval '47 hours';
+  -- The network hashes are for these limits only: older ones are cleared here too.
+  perform private.auction_hashes_clear();
   if (select count(*) from (select 1 from private.auctions a where a.ip_hash = p_ip_hash and a.created_at > now() - interval '24 hours' limit 20) x) >= 20
      or (select count(*) from (select 1 from private.auctions a where a.ip_hash = p_ip_hash and a.created_at > now() - interval '1 hour' limit 5) x) >= 5 then
     return jsonb_build_object('r', 'limit');
@@ -865,9 +935,11 @@ $$;
 --   photo          {kind, id, mime, data}  base64; photo_clear {kind, id}
 --   start, finish, again (a finished auction opened again), remove (taken down)
 --   open {player}  draw {set}  bid {player, team, amount}  sold {player}  unsold {player}
---   pause, resume, extend {seconds}, undo, back (every unsold player to the list)
+--   pause, resume, extend {seconds}, undo {expect}, back (every unsold player to the list)
 -- {r, rev}: ok, forbidden (wrong secret), gone, taken (a team name in use), limit, busy (a lot is
--- on the block), closed, paused, low, leader, purse, squad, none (nothing to undo), bad, unavailable.
+-- on the block), closed, paused, low, leader, purse, squad, none (nothing to undo), moved (an undo
+-- that named an event which is no longer the last), bad, unavailable. The rev in a refusal is the
+-- auction's own: it has gone up when the clock closed or opened a lot on the way in.
 create or replace function public.auction_act(p_key text, p_code text, p_secret text, p_op text, p_data jsonb)
 returns jsonb
 language plpgsql
@@ -885,6 +957,8 @@ declare
   v_amount bigint;
   v_rev bigint;
   v_ids integer[];
+  v_moved boolean := false;
+  v_squad integer;
 begin
   if not private.live_key_ok(p_key) then
     return jsonb_build_object('r', 'unavailable');
@@ -903,11 +977,14 @@ begin
   if not private.auction_secret_ok(a.secret_hashes, p_secret) then
     return jsonb_build_object('r', 'forbidden');
   end if;
-  if a.writes >= 40000 then
+  -- At the cap an auction can still be brought to its end: the lot closed, a step back, the finish.
+  if a.writes >= 40000 and p_op not in ('sold', 'unsold', 'undo', 'pause', 'finish', 'link', 'remove') then
     return jsonb_build_object('r', 'limit');
   end if;
-  -- What the clock owes comes first, so the desk always acts on the true state.
-  if private.auction_settle_locked(p_code) then
+  -- What the clock owes comes first, so the desk always acts on the true state. When it closed or
+  -- opened a lot here, the rev goes up whatever becomes of the desk's own change (below).
+  v_moved := private.auction_settle_locked(p_code);
+  if v_moved then
     select * into a from private.auctions where code = p_code for update;
   end if;
 
@@ -916,18 +993,32 @@ begin
     when 'settings' then
       if a.status = 'done' or not private.auction_settings_ok(p_data -> 'settings') or jsonb_typeof(p_data -> 'name') is distinct from 'string' then
         v_why := 'bad';
+      -- No squad already held is over the new maximum (a leading bid is a place taken).
+      elsif exists (select 1 from private.auction_teams x where x.code = p_code and not x.removed
+                     and private.auction_squad(p_code, x.id) + case when private.auction_held(p_code, x.id) > 0 then 1 else 0 end
+                         > (p_data -> 'settings' ->> 'maxSquad')::integer) then
+        v_why := 'squad';
+      -- No purse goes under what its team has spent, its leading bid counted.
+      elsif coalesce((p_data ->> 'purseAll')::boolean, false)
+            and exists (select 1 from private.auction_teams x where x.code = p_code and not x.removed
+                         and (p_data -> 'settings' ->> 'purse')::bigint < x.purse - private.auction_left(p_code, x.id) + private.auction_held(p_code, x.id)) then
+        v_why := 'purse';
       else
         update private.auctions set name = p_data ->> 'name', settings = p_data -> 'settings' where code = p_code;
         if coalesce((p_data ->> 'purseAll')::boolean, false) then
-          if exists (select 1 from private.auction_teams x where x.code = p_code and not x.removed
-                      and (p_data -> 'settings' ->> 'purse')::bigint < x.purse - private.auction_left(p_code, x.id)) then
-            raise exception 'purse under what a team has spent';
-          end if;
           update private.auction_teams set purse = (p_data -> 'settings' ->> 'purse')::bigint where code = p_code and not removed;
         end if;
         -- A clock that no longer closes lots owes nothing.
         if (p_data -> 'settings' ->> 'autoNext') = 'off' then
           update private.auctions set next_at = null where code = p_code;
+        end if;
+        -- A clock that starts closing lots gives the one on the block a full count first, so a lot
+        -- that sat past its time in the room is not sold the moment the setting is saved.
+        if (p_data -> 'settings' ->> 'autoSell')::boolean and not (a.settings ->> 'autoSell')::boolean
+           and a.lot_player is not null and a.lot_ends_at is not null then
+          update private.auctions
+             set lot_ends_at = greatest(lot_ends_at, now() + make_interval(secs => (p_data -> 'settings' ->> 'bidTimer')::integer))
+           where code = p_code;
         end if;
       end if;
 
@@ -947,13 +1038,18 @@ begin
       elsif exists (select 1 from private.auction_teams x where x.code = p_code and not x.removed and lower(x.name) = lower(p_data ->> 'name')) then
         v_why := 'taken';
       else
-        -- A place a removed team left is used again before a new one.
-        select x.id into v_team from private.auction_teams x where x.code = p_code and x.removed order by x.id limit 1;
+        -- A place a removed team left is used again before a new one, but never one the trail names:
+        -- a bid stays the bid of the team that made it.
+        select x.id into v_team from private.auction_teams x
+         where x.code = p_code and x.removed
+           and not exists (select 1 from private.auction_events e where e.code = p_code and e.team = x.id)
+         order by x.id limit 1;
         if v_team is not null then
+          perform private.auction_image_blank(p_code, 't', v_team);
           update private.auction_teams
              set name = p_data ->> 'name', short = nullif(p_data ->> 'short', ''), color = coalesce(nullif(p_data ->> 'color', ''), '#00a699'),
                  owner = nullif(p_data ->> 'owner', ''), purse = coalesce((p_data ->> 'purse')::bigint, (a.settings ->> 'purse')::bigint),
-                 token = replace(gen_random_uuid()::text, '-', ''), removed = false, logo_v = 0
+                 token = replace(gen_random_uuid()::text, '-', ''), removed = false, logo_v = -abs(logo_v)
            where code = p_code and id = v_team;
         else
           select coalesce(max(x.id), 0) + 1 into v_n from private.auction_teams x where x.code = p_code;
@@ -974,7 +1070,8 @@ begin
         v_why := 'bad';
       elsif exists (select 1 from private.auction_teams x where x.code = p_code and not x.removed and x.id <> v_team and lower(x.name) = lower(p_data ->> 'name')) then
         v_why := 'taken';
-      elsif (p_data ->> 'purse')::bigint < t.purse - private.auction_left(p_code, v_team) then
+      -- Not under what the team has spent, its leading bid on the open lot counted.
+      elsif (p_data ->> 'purse')::bigint < t.purse - private.auction_left(p_code, v_team) + private.auction_held(p_code, v_team) then
         v_why := 'purse';
       else
         update private.auction_teams
@@ -987,11 +1084,15 @@ begin
       v_team := (p_data ->> 'id')::smallint;
       if not exists (select 1 from private.auction_teams x where x.code = p_code and x.id = v_team and not x.removed) then
         v_why := 'bad';
+      -- Not a team with a bid standing on the open lot: a step back could make it the leader again.
       elsif a.lot_team = v_team or private.auction_squad(p_code, v_team) > 0
+            or (a.lot_player is not null and exists (select 1 from private.auction_events e
+                 where e.code = p_code and e.lot = a.lot_no and e.k = 'bid' and not e.undone and e.team = v_team))
             or (select count(*) from private.auction_teams x where x.code = p_code and not x.removed) <= 2 then
         v_why := 'busy';
       else
-        update private.auction_teams set removed = true, token = replace(gen_random_uuid()::text, '-', '') where code = p_code and id = v_team;
+        perform private.auction_image_blank(p_code, 't', v_team);
+        update private.auction_teams set removed = true, token = replace(gen_random_uuid()::text, '-', ''), logo_v = -abs(logo_v) where code = p_code and id = v_team;
       end if;
 
     when 'team_token' then
@@ -1045,9 +1146,11 @@ begin
       if a.lot_player = v_id then
         v_why := 'busy';
       else
-        update private.auction_players set status = 'removed', ip_hash = null where code = p_code and id = v_id and status in ('upcoming', 'unsold', 'pending');
+        update private.auction_players set status = 'removed', ip_hash = null, photo_v = -abs(photo_v) where code = p_code and id = v_id and status in ('upcoming', 'unsold', 'pending');
         if not found then
           v_why := 'bad';
+        else
+          perform private.auction_image_blank(p_code, 'p', v_id);
         end if;
       end if;
 
@@ -1059,6 +1162,12 @@ begin
         update private.auction_players
            set status = case when p_op = 'approve' then 'upcoming' else 'rejected' end, ip_hash = null
          where code = p_code and id = any (v_ids) and status = 'pending';
+        -- A photo sent with a registration that was turned away is not kept.
+        if p_op = 'reject' then
+          update private.auction_images set data = decode(repeat('00', 16), 'hex')
+           where code = p_code and kind = 'p'
+             and id in (select x.id from private.auction_players x where x.code = p_code and x.id = any (v_ids) and x.status = 'rejected');
+        end if;
       end if;
 
     when 'retain' then
@@ -1066,12 +1175,18 @@ begin
       v_team := (p_data ->> 'team')::smallint;
       v_amount := (p_data ->> 'price')::bigint;
       select * into p from private.auction_players where code = p_code and id = v_id;
-      if p.id is null or p.status not in ('upcoming', 'unsold') or a.lot_player = v_id or v_amount is null or v_amount < 0
+      -- The team's leading bid on the open lot is a place taken and money as good as spent.
+      v_squad := private.auction_squad(p_code, v_team) + case when a.lot_team = v_team then 1 else 0 end;
+      if a.status = 'done' then
+        v_why := 'closed';
+      elsif p.id is null or p.status not in ('upcoming', 'unsold') or a.lot_player = v_id or v_amount is null or v_amount < 0
          or not exists (select 1 from private.auction_teams x where x.code = p_code and x.id = v_team and not x.removed) then
         v_why := 'bad';
-      elsif private.auction_squad(p_code, v_team) >= (a.settings ->> 'maxSquad')::integer then
+      elsif v_squad >= (a.settings ->> 'maxSquad')::integer then
         v_why := 'squad';
-      elsif v_amount > private.auction_left(p_code, v_team) then
+      -- As a bid: enough is kept back to fill the minimum squad at the base price.
+      elsif v_amount > private.auction_left(p_code, v_team) - private.auction_held(p_code, v_team)
+                       - greatest(0, (a.settings ->> 'minSquad')::integer - v_squad - 1) * (a.settings ->> 'basePrice')::bigint then
         v_why := 'purse';
       else
         update private.auction_players set status = 'sold', team = v_team, price = v_amount, retained = true, decided_at = now() where code = p_code and id = v_id;
@@ -1081,7 +1196,9 @@ begin
     when 'release' then
       v_id := (p_data ->> 'id')::integer;
       select * into p from private.auction_players where code = p_code and id = v_id;
-      if p.id is null or p.status <> 'sold' then
+      if a.status = 'done' then
+        v_why := 'closed';
+      elsif p.id is null or p.status <> 'sold' then
         v_why := 'bad';
       else
         update private.auction_players set status = 'upcoming', team = null, price = null, retained = false, decided_at = null where code = p_code and id = v_id;
@@ -1095,11 +1212,12 @@ begin
       if (p_data ->> 'kind') = 'p' and exists (select 1 from private.auction_players x where x.code = p_code and x.id = v_id and x.status not in ('rejected', 'removed')) then
         insert into private.auction_images (code, kind, id, mime, data) values (p_code, 'p', v_id, p_data ->> 'mime', decode(p_data ->> 'data', 'base64'))
         on conflict (code, kind, id) do update set mime = excluded.mime, data = excluded.data;
-        update private.auction_players set photo_v = photo_v + 1 where code = p_code and id = v_id;
+        -- A version is never used twice (a cleared one is kept as a negative), so no old address serves a new picture.
+        update private.auction_players set photo_v = abs(photo_v) + 1 where code = p_code and id = v_id;
       elsif (p_data ->> 'kind') = 't' and exists (select 1 from private.auction_teams x where x.code = p_code and x.id = v_id and not x.removed) then
         insert into private.auction_images (code, kind, id, mime, data) values (p_code, 't', v_id, p_data ->> 'mime', decode(p_data ->> 'data', 'base64'))
         on conflict (code, kind, id) do update set mime = excluded.mime, data = excluded.data;
-        update private.auction_teams set logo_v = logo_v + 1 where code = p_code and id = v_id::smallint;
+        update private.auction_teams set logo_v = abs(logo_v) + 1 where code = p_code and id = v_id::smallint;
       else
         v_why := 'bad';
       end if;
@@ -1107,9 +1225,11 @@ begin
     when 'photo_clear' then
       v_id := (p_data ->> 'id')::integer;
       if (p_data ->> 'kind') = 'p' then
-        update private.auction_players set photo_v = 0 where code = p_code and id = v_id;
+        update private.auction_players set photo_v = -abs(photo_v) where code = p_code and id = v_id;
+        perform private.auction_image_blank(p_code, 'p', v_id);
       elsif (p_data ->> 'kind') = 't' then
-        update private.auction_teams set logo_v = 0 where code = p_code and id = v_id::smallint;
+        update private.auction_teams set logo_v = -abs(logo_v) where code = p_code and id = v_id::smallint;
+        perform private.auction_image_blank(p_code, 't', v_id);
       else
         v_why := 'bad';
       end if;
@@ -1148,6 +1268,8 @@ begin
          set status = 'removed', paused = false, lot_no = null, lot_player = null, lot_bid = null, lot_team = null,
              lot_ends_at = null, lot_left_ms = null, lot_opened_at = null, next_at = null
        where code = p_code;
+      -- Taken down: its pictures are not kept.
+      update private.auction_images set data = decode(repeat('00', 16), 'hex') where code = p_code;
 
     when 'open' then
       v_why := private.auction_open(p_code, (p_data ->> 'player')::integer, 'auctioneer');
@@ -1235,7 +1357,7 @@ begin
       end if;
 
     when 'undo' then
-      v_why := private.auction_undo(p_code);
+      v_why := private.auction_undo_at(p_code, case when (p_data ->> 'expect') ~ '^[0-9]{1,18}$' then (p_data ->> 'expect')::bigint end);
 
     when 'back' then
       if a.status = 'done' then
@@ -1256,12 +1378,17 @@ begin
       v_why := 'bad';
     end case;
   exception when unique_violation then
-    return jsonb_build_object('r', 'taken');
+    v_why := 'taken';
   when others then
-    return jsonb_build_object('r', 'bad');
+    v_why := 'bad';
   end;
 
   if v_why <> 'ok' then
+    -- Refused, but the auction may have moved all the same: the clock closed or opened a lot on the way
+    -- in, or an undo marked an outcome that no longer stood. Then the rev goes up, so every page reads it.
+    if v_moved or v_why = 'moved' then
+      return jsonb_build_object('r', v_why, 'rev', private.auction_touch(p_code));
+    end if;
     return jsonb_build_object('r', v_why, 'rev', (select x.rev from private.auctions x where x.code = p_code));
   end if;
   v_rev := private.auction_touch(p_code);
@@ -1269,7 +1396,8 @@ begin
 end;
 $$;
 
--- What only the organiser reads: registrations waiting (and turned away), and each team's owner link.
+-- What only the organiser reads: registrations waiting (and turned away), each team's owner link,
+-- and the TapTurf username linked to a player.
 create or replace function public.auction_manage_get(p_key text, p_code text, p_secret text)
 returns jsonb
 language plpgsql
@@ -1298,9 +1426,11 @@ begin
     'view', private.auction_view(p_code),
     'tokens', coalesce((select jsonb_object_agg(t.id::text, t.token) from private.auction_teams t where t.code = p_code and not t.removed), '{}'::jsonb),
     'pending', coalesce((select jsonb_agg(jsonb_build_object(
-                  'id', p.id, 'name', p.name, 'role', p.role, 'set', p.set_name, 'base', p.base, 'stats', p.stats, 'photo', p.photo_v,
+                  'id', p.id, 'name', p.name, 'role', p.role, 'set', p.set_name, 'base', p.base, 'stats', p.stats, 'photo', greatest(p.photo_v, 0),
                   'status', p.status, 'at', private.auction_ms(p.created_at)) order by p.id)
                 from private.auction_players p where p.code = p_code and p.status in ('pending', 'rejected') and p.source = 'registered'), '[]'::jsonb),
+    'usernames', coalesce((select jsonb_object_agg(p.id::text, p.username)
+                  from private.auction_players p where p.code = p_code and p.username is not null and p.status in ('upcoming', 'sold', 'unsold')), '{}'::jsonb),
     'writes', a.writes);
 end;
 $$;
@@ -1424,7 +1554,7 @@ $$;
 
 -- A player puts their own name in: {name, role, stats, photo: {mime, data}}. It waits for the
 -- organiser's yes and is shown to nobody until then. {r}: ok, closed (registration is off, or
--- the auction is over), limit (this network sent 5 today, or 300 are waiting), gone, bad.
+-- the auction is over), limit (this network sent 40 today, or 300 are waiting), gone, bad.
 create or replace function public.auction_register(p_key text, p_code text, p_data jsonb, p_ip_hash text)
 returns jsonb
 language plpgsql
@@ -1451,8 +1581,8 @@ begin
   if a.status = 'done' or not (a.settings ->> 'registration')::boolean then
     return jsonb_build_object('r', 'closed');
   end if;
-  update private.auction_players set ip_hash = null where code = p_code and ip_hash is not null and created_at < now() - interval '47 hours';
-  if (select count(*) from private.auction_players x where x.code = p_code and x.ip_hash = p_ip_hash and x.created_at > now() - interval '24 hours') >= 5
+  perform private.auction_hashes_clear();
+  if (select count(*) from private.auction_players x where x.code = p_code and x.ip_hash = p_ip_hash and x.created_at > now() - interval '24 hours') >= 40
      or (select count(*) from private.auction_players x where x.code = p_code and x.status = 'pending') >= 300
      or (select count(*) from private.auction_players x where x.code = p_code and x.status in ('upcoming', 'sold', 'unsold', 'pending')) >= 500 then
     return jsonb_build_object('r', 'limit');
@@ -1606,3 +1736,16 @@ grant execute on function public.auction_register(text, text, jsonb, text) to an
 grant execute on function public.auction_claim(text, text, uuid, text) to anon, authenticated;
 grant execute on function public.auction_mine(text, uuid) to anon, authenticated;
 grant execute on function public.auction_of_tournament(text, text) to anon, authenticated;
+
+-- ── The hourly clearing of network hashes ─────────────────────────────
+-- Made only where pg_cron is there and there is no job of that name: a second run makes no second
+-- job, and one stopped by hand (cron.alter_job, active := false) stays stopped.
+do $$
+begin
+  if to_regclass('cron.job') is not null and to_regprocedure('cron.schedule(text,text,text)') is not null then
+    if not exists (select 1 from cron.job j where j.jobname = 'auction-hashes-clear') then
+      perform cron.schedule('auction-hashes-clear', '17 * * * *', 'select private.auction_hashes_clear()');
+    end if;
+  end if;
+end;
+$$;

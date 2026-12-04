@@ -185,6 +185,8 @@ export function errorText(e: AuctionError | string | undefined, field?: string):
       return "That is more than this team can spend and still fill its squad.";
     case "squad":
       return "This team's squad is full.";
+    case "moved":
+      return "Something changed just before that. Check what is on the block and try again.";
     case "none":
       return "There is nothing to do that with yet.";
     case "room":

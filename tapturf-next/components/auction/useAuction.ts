@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { RealtimeChannel, RealtimeClient } from "@supabase/supabase-js";
 import { AUCTION_EVENT, NEXT_GAP_MS, auctionTopic, type Auction, type Last } from "@/lib/auction/types";
 import { clockLeft } from "@/lib/auction/rules";
@@ -24,6 +24,8 @@ import { readAuction, serverTime, settle } from "./api";
 
 const POLL_JOINED_MS = 12_000;
 const POLL_ALONE_MS = 3_000;
+const MAX_REV = 1_000_000;
+const noSubscribe = () => () => {};
 
 let realtime: RealtimeClient | null = null;
 /** The one Realtime connection for auctions on this page: the public key only, never the viewer's login. */
@@ -46,6 +48,8 @@ export type LiveAuction = {
   stale: boolean;
   /** The server's clock now (ms). */
   serverNow: () => number;
+  /** The server's clock when the page was rendered: what the first paint counts from, so the server's HTML and the browser's first render agree. */
+  startNow: number;
   /** Take a newer view (the answer to this page's own action). Older ones are ignored. */
   apply: (view: Auction | null | undefined) => void;
   /** Read it again now. */
@@ -79,6 +83,8 @@ export function useAuction(initial: Auction, serverNowAtRender: number): LiveAuc
 
   const inflight = useRef<Promise<void> | null>(null);
   const wanted = useRef(0);
+  const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const readRef = useRef<((rev?: number) => Promise<void>) | null>(null);
   const read = useCallback(
     (rev?: number): Promise<void> => {
       if (rev) wanted.current = Math.max(wanted.current, rev);
@@ -96,6 +102,14 @@ export function useAuction(initial: Auction, serverNowAtRender: number): LiveAuc
             failsRef.current = 0;
             setStale(false);
             apply(got);
+            // A rev the server has not reached is no real note (the server sends one only after its change is kept):
+            // it is forgotten, so a made-up number never loops. One plain read follows a moment later, in case a
+            // real change was hidden behind it.
+            if (ask !== undefined && got.rev < ask) {
+              wanted.current = revRef.current;
+              clearTimeout(again.current);
+              again.current = setTimeout(() => void readRef.current?.(), 1_500);
+            }
           } else if (++failsRef.current >= 3) setStale(true);
           if (wanted.current <= revRef.current) return;
         }
@@ -107,6 +121,10 @@ export function useAuction(initial: Auction, serverNowAtRender: number): LiveAuc
     },
     [code, apply],
   );
+  useEffect(() => {
+    readRef.current = read;
+    return () => clearTimeout(again.current);
+  }, [read]);
   const refresh = useCallback(() => void read(), [read]);
 
   // The server's clock, measured: the quickest of three asks is the truest.
@@ -139,7 +157,8 @@ export function useAuction(initial: Auction, serverNowAtRender: number): LiveAuc
         channel
           .on("broadcast", { event: AUCTION_EVENT }, (msg) => {
             const rev = (msg.payload as { rev?: unknown } | undefined)?.rev;
-            if (typeof rev === "number" && Number.isSafeInteger(rev) && rev > revRef.current) void read(rev);
+            // No auction gets near a million changes (40000 is the cap): a number past that is nobody's note.
+            if (typeof rev === "number" && Number.isSafeInteger(rev) && rev > revRef.current && rev < MAX_REV) void read(rev);
           })
           .subscribe((status) => {
             if (off) return;
@@ -196,14 +215,26 @@ export function useAuction(initial: Auction, serverNowAtRender: number): LiveAuc
       else if (++tries < 6 && revRef.current === startRev) timer = setTimeout(ask, 900 + Math.random() * 600);
     };
     // A little after zero, and not all pages in the same instant.
-    timer = setTimeout(ask, Math.max(0, dueAt - serverNow()) + 150 + Math.random() * 500);
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(ask, Math.max(0, dueAt - serverNow()) + 150 + Math.random() * 500);
+    };
+    arm();
+    // A page that was hidden at zero asked nothing: back on screen it asks, if nobody else has by then.
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || off || revRef.current !== startRev) return;
+      tries = 0;
+      arm();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       off = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [code, dueAt, read, serverNow]);
 
-  return useMemo(() => ({ auction, joined, stale, serverNow, apply, refresh }), [auction, joined, stale, serverNow, apply, refresh]);
+  return useMemo(() => ({ auction, joined, stale, serverNow, startNow: serverNowAtRender, apply, refresh }), [auction, joined, stale, serverNow, serverNowAtRender, apply, refresh]);
 }
 
 /**
@@ -219,7 +250,9 @@ export function useClock(live: LiveAuction): { left: number | null; total: numbe
     const t = setInterval(() => setTick((n) => n + 1), 100);
     return () => clearInterval(t);
   }, [running]);
-  const now = serverNow();
+  // The first paint (the server's HTML and its hydration) counts from the render's own time, so the two agree to the pixel.
+  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const now = hydrated ? serverNow() : live.startNow;
   const left = auction.status === "live" ? clockLeft(auction.lot, auction.paused, now) : null;
   const s = auction.settings;
   const total = auction.lot ? (auction.lot.bids > 0 ? s.bidTimer : s.timer) * 1000 : NEXT_GAP_MS;

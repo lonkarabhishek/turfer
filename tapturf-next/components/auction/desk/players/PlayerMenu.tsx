@@ -38,6 +38,8 @@ function Action({ icon, label, sub, onClick, disabled, danger = false }: { icon:
 export function PlayerMenu({ desk, player, onClose, onEdit, onRetain }: { desk: DeskCtx; player: Player; onClose: () => void; onEdit: () => void; onRetain: () => void }) {
   const { auction } = desk.live;
   const unit = auction.settings.unit;
+  // The linked TapTurf username is the organiser's own read, never part of what followers are served.
+  const username = desk.manage?.usernames[String(player.id)] ?? null;
   const uid = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<"menu" | "remove" | "release">("menu");
@@ -99,8 +101,8 @@ export function PlayerMenu({ desk, player, onClose, onEdit, onRetain }: { desk: 
 
       <div className="mt-3 rounded-2xl bg-primary-50 px-3.5 py-2.5">
         <PlayerStatus auction={auction} player={player} />
-        {(stats || player.stats.note || player.username) && (
-          <p className="mt-1 break-words text-[13px] leading-snug text-primary-600">{[stats, player.stats.note, player.username ? `@${player.username} on TapTurf` : ""].filter(Boolean).join(" · ")}</p>
+        {(stats || player.stats.note || username) && (
+          <p className="mt-1 break-words text-[13px] leading-snug text-primary-600">{[stats, player.stats.note, username ? `@${username} on TapTurf` : ""].filter(Boolean).join(" · ")}</p>
         )}
       </div>
 

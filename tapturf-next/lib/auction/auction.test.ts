@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { mintAuctionCode, verifyAuctionCode } from "./codes";
 import { cleanText, opData, readBid, readCreate, readImage, readOp, readRegister } from "./payload";
 import { toAuction, toHistory, toManage, toMine } from "./read";
-import { bidCheck, bidChoices, clockLeft, money, nextBid, settingsWhy, setsOf, shortAmount, squadOf, stepAt, stepsFor, teamMoney, topBuys, totals } from "./rules";
+import { bidCheck, bidChoices, clockLeft, keepRoom, money, nextBid, settingsWhy, setsOf, shortAmount, squadOf, stepAt, stepsFor, teamMoney, topBuys, totals } from "./rules";
 import { auctionSquads, squadNames, teamsForTournament } from "./squads";
 import { keepDesk, keepOwner, readStore, STORE_MAX, tokenFromHash } from "./store";
 import { defaultSettings, type Auction, type Player, type Settings, type Team } from "./types";
@@ -18,7 +18,7 @@ const CASES = JSON.parse(readFileSync(join(ROOT, "lib/auction/rules.cases.json")
 };
 
 const team = (id: number, purse = 10_000): Team => ({ id, name: `Team ${id}`, short: null, color: "#e11d48", owner: null, purse, logo: 0 });
-const player = (id: number, over: Partial<Player> = {}): Player => ({ id, name: `Player ${id}`, role: null, set: null, base: 1000, status: "upcoming", team: null, price: null, retained: false, stats: {}, photo: 0, username: null, at: null, ...over });
+const player = (id: number, over: Partial<Player> = {}): Player => ({ id, name: `Player ${id}`, role: null, set: null, base: 1000, status: "upcoming", team: null, price: null, retained: false, stats: {}, photo: 0, at: null, ...over });
 const auction = (over: Partial<Auction> = {}): Auction => ({
   code: "a00000000001",
   name: "League",
@@ -251,7 +251,7 @@ const VIEW = {
   teams: [{ id: 1, name: "Titans", short: "TIT", color: "#e11d48", owner: "Asha", purse: 10_000, logo: 0 }, { id: 2, name: "Kings", short: null, color: "#0ea5e9", owner: null, purse: 10_000, logo: 2 }],
   players: [
     { id: 1, name: "Rohan", role: "bat", set: "A", base: 1000, status: "sold", team: 2, price: 3000, retained: false, stats: { runs: 10 }, photo: 1, username: "rohan_p", at: 1 },
-    { id: 2, name: "Imran", role: null, set: null, base: 1500, status: "upcoming", team: null, price: null, retained: false, stats: {}, photo: 0, username: null, at: null },
+    { id: 2, name: "Imran", role: null, set: null, base: 1500, status: "upcoming", team: null, price: null, retained: false, stats: {}, photo: 0, at: null },
   ],
   feed: [{ id: 5, at: 5, k: "bid", lot: 2, player: 2, team: 1, amount: 1500, who: "owner" }, { id: 9, at: 9, k: "mystery", lot: 2 }],
   created: 1,
@@ -263,7 +263,7 @@ test("reading the database's answer", () => {
   assert.ok(a);
   assert.equal(a?.lot?.bid, 1500);
   assert.equal(a?.feed.length, 1, "a kind it doesn't know is left out");
-  assert.equal(a?.players[0].username, "rohan_p");
+  assert.equal("username" in (a?.players[0] ?? {}), false, "a username in a view is not read: only the organiser's read carries the links");
   assert.equal(toAuction({ ...VIEW, players: [{ ...VIEW.players[0], price: null }] }), null, "a sold player with no price is not an auction");
   assert.equal(toAuction({ ...VIEW, lot: { ...VIEW.lot, team: null } }), null, "a bid with no team");
   assert.equal(toAuction({ ...VIEW, settings: { ...VIEW.settings, steps: [] } }), null);
@@ -276,6 +276,10 @@ test("reading the database's answer", () => {
   assert.deepEqual(Object.keys(m?.tokens ?? {}), ["1"]);
   assert.equal(m?.pending.length, 1);
   assert.equal(toManage({ r: "forbidden" }), null);
+  // The TapTurf usernames the organiser linked, by player id: only ones that read as a username.
+  const linked = toManage({ r: "ok", view: VIEW, tokens: {}, usernames: { "1": "rohan_p", "2": "Not A Username", x: "asha" }, pending: [], writes: 0 });
+  assert.deepEqual(linked?.usernames, { "1": "rohan_p" });
+  assert.deepEqual(toManage({ r: "ok", view: VIEW, tokens: {}, pending: [], writes: 0 })?.usernames, {}, "an answer from before the links were moved reads as none");
   assert.equal(toHistory([{ id: 1, at: 1, k: "undo", who: "auctioneer", undone: false, what: "sold" }, { id: 2, at: 2, k: "nope" }])?.length, 1);
   assert.deepEqual(toMine([{ code: "a00000000001", name: "L", status: "setup", created: 1, updated: 2, teams: 4, players: 30, sold: 0, waiting: 2 }, { code: "x" }]).map((x) => x.waiting), [2]);
 });
@@ -308,4 +312,33 @@ test("an auction's squads for a tournament's teams", () => {
   assert.deepEqual(squadNames(a, "Royal Strikers"), ["Kedar"], "spaces tidied");
   assert.deepEqual(squadNames(a, "Kings"), [], "no such team: nobody");
   assert.deepEqual(teamsForTournament(a), [{ name: "Nashik Titans", short: "NT" }, { name: "Royal  Strikers", short: "" }, { name: "Empty XI", short: "" }]);
+});
+
+test("what a team can still take as a kept player", () => {
+  // The database's own sums (retain in auction_act): scripts/sql-tests/auctions.check.mjs runs the same numbers.
+  const s = { ...CASES.settings, minSquad: 1, maxSquad: 2 };
+  const t = { id: 1, purse: 10_000 };
+  const lot = { no: 1, player: 1, bid: 6000, team: 1, endsAt: null, leftMs: null, openedAt: 0, bids: 1 };
+  const none = keepRoom(t, { lot: null, players: [], settings: s });
+  assert.deepEqual(none, { full: false, held: 0, squad: 0, max: 10_000 }, "nobody held, nothing led: the whole purse");
+  const leading = keepRoom(t, { lot, players: [], settings: s });
+  assert.deepEqual(leading, { full: false, held: 6000, squad: 1, max: 4000 }, "a leading bid is money as good as spent and a place taken");
+  const held = [player(2, { status: "sold", team: 1, price: 4000, retained: true })];
+  assert.deepEqual(keepRoom(t, { lot, players: held, settings: s }), { full: true, held: 6000, squad: 2, max: 0 }, "one held and one led fills a squad of two");
+  assert.equal(keepRoom({ id: 2, purse: 10_000 }, { lot, players: held, settings: s }).max, 10_000, "another team's lead is not this team's");
+  // As a bid: enough stays back to fill the minimum squad at the base price.
+  const three = { ...CASES.settings, minSquad: 3, maxSquad: 4, basePrice: 1000 };
+  assert.equal(keepRoom(t, { lot: null, players: [], settings: three }).max, 8000);
+  assert.ok(keepRoom({ id: 1, purse: 1500 }, { lot: null, players: [], settings: three }).max < 0, "a purse that can't fill its squad keeps nobody, not even for nothing");
+});
+
+test("an undo can name the event it reverses", () => {
+  const op = (v: Record<string, unknown>) => {
+    const r = readOp({ secret: "ab".repeat(32), ...v });
+    return "ok" in r ? r.ok.op : r.field;
+  };
+  assert.deepEqual(op({ op: "undo" }), { op: "undo" });
+  assert.deepEqual(op({ op: "undo", expect: 41 }), { op: "undo", expect: 41 });
+  assert.equal(op({ op: "undo", expect: "41" }), "expect");
+  assert.equal(op({ op: "undo", expect: 0 }), "expect");
 });

@@ -265,9 +265,13 @@ export function readOp(v: unknown): { ok: { secret: string; op: Op } } | Bad {
     case "remove":
     case "pause":
     case "resume":
-    case "undo":
     case "back":
       return done({ op: v.op });
+    case "undo": {
+      if (v.expect === undefined || v.expect === null) return done({ op: "undo" });
+      const expect = whole(v.expect, 1, Number.MAX_SAFE_INTEGER);
+      return expect === null ? bad("expect") : done({ op: "undo", expect });
+    }
     case "open": {
       const player = id(v.player, 5000);
       return player === null ? bad("player") : done({ op: "open", player });

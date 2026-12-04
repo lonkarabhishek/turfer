@@ -104,8 +104,13 @@ export function Setup({
   const [teamA, setTeamA] = useState(initial?.teamA ?? "Team A");
   const [teamB, setTeamB] = useState(initial?.teamB ?? "Team B");
   const [overs, setOvers] = useState(initial?.overs ?? 6);
-  // With squads handed over, a side is as many as the bigger squad (within what the scorer takes).
-  const [players, setPlayers] = useState(() => Math.min(30, Math.max(8, initial?.namesA?.length ?? 0, initial?.namesB?.length ?? 0)));
+  // A side is 8, as ever. With squads handed over it is the smaller squad's size, a cricket eleven at most: this number
+  // decides when a side is all out, so a squad of 15 must not mean 14 wickets, nor the bigger squad's size the smaller's.
+  // The name lists below still carry everyone, the bench too.
+  const [players, setPlayers] = useState(() => {
+    const squads = [initial?.namesA?.length ?? 0, initial?.namesB?.length ?? 0].filter((n) => n > 0);
+    return squads.length ? Math.min(11, Math.max(2, Math.min(...squads))) : 8;
+  });
   const [first, setFirst] = useState<Side>(initial?.first ?? "a");
   const [rules, setRules] = useState<Rules>(DEFAULT_RULES);
   const [showRules, setShowRules] = useState(false);

@@ -57,6 +57,22 @@ export function teamMoney(team: Pick<Team, "id" | "purse">, players: Pick<Player
   return { squad, spent, left, slots, needed, keep, maxBid };
 }
 
+/**
+ * What a team can still take as a kept player (the desk's "keep for a
+ * team"), by the database's own sums (retain in auction_act): its leading
+ * bid on the open lot is a place taken and money as good as spent, and as
+ * for a bid enough stays back to fill the minimum squad at the base price.
+ * `max` is the highest price it can be kept for; under 0, not even for nothing.
+ */
+export function keepRoom(team: Pick<Team, "id" | "purse">, a: Pick<Auction, "lot" | "players" | "settings">): { full: boolean; held: number; squad: number; max: number } {
+  const m = teamMoney(team, a.players, a.settings);
+  const leads = a.lot !== null && a.lot.team === team.id;
+  const held = leads ? (a.lot?.bid ?? 0) : 0;
+  const squad = m.squad + (leads ? 1 : 0);
+  const keep = Math.max(0, a.settings.minSquad - squad - 1) * a.settings.basePrice;
+  return { full: squad >= a.settings.maxSquad, held, squad, max: m.left - held - keep };
+}
+
 /** Why a bid can't stand, in the database's own words, or ok. */
 export type BidWhy = "ok" | "closed" | "paused" | "leader" | "low" | "squad" | "purse" | "bad";
 

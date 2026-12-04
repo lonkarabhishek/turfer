@@ -84,7 +84,7 @@ function OnBlock({ live, size }: { live: LiveAuction; size: Size }) {
         </div>
         {!screen && (
           <div className="min-w-0 flex-1">
-            <p className={`auction-label ${t.label}`}>
+            <p className={`auction-label [overflow-wrap:anywhere] ${t.label}`}>
               On the block · Lot {lot.no}
               {player.set ? ` · ${player.set}` : ""}
             </p>
@@ -102,7 +102,7 @@ function OnBlock({ live, size }: { live: LiveAuction; size: Size }) {
       <div className={`min-w-0 flex-1 [container-type:inline-size] ${screen ? "flex h-full flex-col justify-center" : ""}`}>
         {screen && (
           <div className="mb-[clamp(0.5rem,2vh,2rem)]">
-            <p className={`auction-label ${t.label}`}>
+            <p className={`auction-label [overflow-wrap:anywhere] ${t.label}`}>
               On the block · Lot {lot.no}
               {player.set ? ` · ${player.set}` : ""}
             </p>

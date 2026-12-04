@@ -23,7 +23,7 @@ export const auctionKey = (): string | null => liveWriteKey();
 /** PostgREST's (and Postgres's) "no such function": the migration is not applied yet. */
 export const missingFn = (code: string | undefined) => code === "PGRST202" || code === "42883";
 
-const ANSWERS: readonly ActAnswer[] = ["ok", "forbidden", "gone", "taken", "limit", "busy", "closed", "paused", "low", "leader", "purse", "squad", "none", "room", "other", "bad", "unavailable"];
+const ANSWERS: readonly ActAnswer[] = ["ok", "forbidden", "gone", "taken", "limit", "busy", "closed", "paused", "low", "leader", "purse", "squad", "none", "moved", "room", "other", "bad", "unavailable"];
 const asAnswer = (r: unknown): ActAnswer => (ANSWERS.includes(r as ActAnswer) ? (r as ActAnswer) : "unavailable");
 
 /** HTTP status per answer. */
@@ -43,6 +43,7 @@ export function auctionStatus(r: AuctionError | "ok"): number {
     purse: 409,
     squad: 409,
     none: 409,
+    moved: 409,
     room: 409,
     other: 403,
     bad: 400,
@@ -156,18 +157,41 @@ export async function auctionView(code: string, opts: { atLeast?: number; fresh?
   const direct = async () => {
     const a = await readAuction(code);
     if (a) sawRev(code, a.rev);
-    return withTournament(a);
+    return a;
   };
-  if (opts.fresh) return direct();
+  if (opts.fresh) return withTournament(await direct());
   const kept = await getAuction(code);
-  // A copy behind what was asked for, or behind what this instance already knows, is passed over (and cleared).
-  if (kept && kept.rev < Math.max(opts.atLeast ?? 0, newest.get(code) ?? 0)) {
-    purgeAuction(code);
-    return direct();
+  const known = newest.get(code) ?? 0;
+  // A copy behind what was asked for, or behind what this instance already knows, is passed over.
+  if (kept && kept.rev < Math.max(opts.atLeast ?? 0, known)) {
+    // A rev the database had not reached a moment ago is somebody's made-up note (anyone can post one on the
+    // public channel): the database is asked about those once a second at most, and the kept copy answers meanwhile.
+    const miss = unreached.get(code);
+    if (kept.rev >= known && miss && miss.rev === kept.rev && Date.now() - miss.at < UNREACHED_GAP_MS) return withTournament(kept);
+    // Everyone asking at this moment shares one read (a room of phones gets the same note at once).
+    let flight = catchingUp.get(code);
+    if (!flight) {
+      flight = direct().finally(() => catchingUp.delete(code));
+      catchingUp.set(code, flight);
+    }
+    const a = await flight;
+    // Only a copy that really was behind is cleared.
+    if (!a || a.rev > kept.rev) purgeAuction(code);
+    if (a && opts.atLeast !== undefined && a.rev < opts.atLeast) {
+      if (unreached.size >= MAX_TRACKED) unreached.clear();
+      unreached.set(code, { rev: a.rev, at: Date.now() });
+    }
+    return withTournament(a);
   }
   if (kept) sawRev(code, kept.rev);
   return withTournament(kept);
 }
+
+/** Per instance: the read under way for pages that asked for a rev the shared copy had not reached. */
+const catchingUp = new Map<string, Promise<Auction | null>>();
+/** Per instance: the last time a read was asked for a rev the database had not reached, and the rev it had. */
+const unreached = new Map<string, { rev: number; at: number }>();
+const UNREACHED_GAP_MS = 1_000;
 
 /** The same, once per render: generateMetadata and the page share one call. */
 export const auctionViewForPage = cache((code: string) => auctionView(code));
@@ -239,15 +263,24 @@ function moved(code: string, rev: number): Promise<void> {
 /* Changes                                                             */
 /* ------------------------------------------------------------------ */
 
-type Changed = { rev: number; told: Promise<void> } | { error: AuctionError; rev?: number };
+type Changed = { rev: number; told: Promise<void> } | { error: AuctionError; rev?: number; told?: Promise<void> };
 
+/**
+ * What the database answered a change. A refusal can still have moved the
+ * auction: the clock closed or opened a lot on the way in, or an undo
+ * marked an outcome that no longer stood. Its rev says so (it is ahead of
+ * what this instance knew), and then every page is told exactly as after a
+ * change that went through. Without this a lot the clock sold inside a
+ * refused "Sold" tap stayed on every screen.
+ */
 function answer(code: string, data: unknown, what: string): Changed {
   const d = (data ?? {}) as { r?: unknown; rev?: unknown };
   const r = asAnswer(d.r);
   const rev = Number.isSafeInteger(d.rev) ? (d.rev as number) : undefined;
   if (r === "ok" && rev !== undefined) return { rev, told: moved(code, rev) };
   if (r === "unavailable" || (r === "ok" && rev === undefined)) console.warn(`auction: unexpected ${what} answer`, code, data);
-  return { error: r === "ok" ? "unavailable" : r, ...(rev !== undefined ? { rev } : {}) };
+  const ahead = rev !== undefined && rev > (newest.get(code) ?? 0);
+  return { error: r === "ok" ? "unavailable" : r, ...(rev !== undefined ? { rev } : {}), ...(ahead ? { told: moved(code, rev) } : {}) };
 }
 
 /** A new auction: a code minted here, kept with the organiser's account. Never throws. */
@@ -293,21 +326,17 @@ export async function actAuction(code: string, secret: string, op: Op): Promise<
   }
 }
 
-/** A bid from a team owner's phone. A refusal can still have moved the auction (the clock closed the lot): its rev says so. */
+/** A bid from a team owner's phone. A refusal can still have moved the auction (the clock closed the lot): answer() tells everyone. */
 export async function bidAuction(code: string, token: string, player: number, amount: number): Promise<Changed> {
   const key = auctionKey();
   if (!key) return { error: "unavailable" };
   try {
-    const before = await getAuction(code).catch(() => null);
     const { data, error } = await liveWriteClient().rpc("auction_bid", { p_key: key, p_code: code, p_token: token, p_player: player, p_amount: amount });
     if (error) {
       if (!missingFn(error.code)) console.warn("auction: bid failed", code, error.code, error.message);
       return { error: "unavailable" };
     }
-    const out = answer(code, data, "bid");
-    // A refused bid that settled the clock on its way: everyone is told of that too.
-    if ("error" in out && out.rev !== undefined && before && out.rev > before.rev) void moved(code, out.rev);
-    return out;
+    return answer(code, data, "bid");
   } catch (e) {
     console.warn("auction: bid threw", code, e);
     return { error: "unavailable" };
@@ -425,15 +454,15 @@ export async function myAuctions(userId: string): Promise<MineItem[] | null> {
 }
 
 /** A picture's bytes, or null. With the organiser's secret, one of a player still waiting too. */
-export async function auctionImage(code: string, kind: "p" | "t", id: number, secret: string | null = null): Promise<{ mime: string; bytes: Buffer } | null | "unavailable"> {
+export async function auctionImage(code: string, kind: "p" | "t", id: number, secret: string | null = null): Promise<{ mime: string; bytes: Buffer; v: number } | null | "unavailable"> {
   const key = auctionKey();
   if (!key) return "unavailable";
   try {
     const { data, error } = await createReadOnlyClient().rpc("auction_image", { p_key: key, p_code: code, p_kind: kind, p_id: id, p_secret: secret });
     if (error) return "unavailable";
-    const d = data as { mime?: unknown; data?: unknown } | null;
-    if (!d || typeof d.mime !== "string" || typeof d.data !== "string") return null;
-    return { mime: d.mime, bytes: Buffer.from(d.data, "base64") };
+    const d = data as { mime?: unknown; data?: unknown; v?: unknown } | null;
+    if (!d || typeof d.mime !== "string" || typeof d.data !== "string" || typeof d.v !== "number" || d.v < 1) return null;
+    return { mime: d.mime, bytes: Buffer.from(d.data, "base64"), v: d.v };
   } catch {
     return "unavailable";
   }
@@ -483,13 +512,19 @@ export function createAuctionLimiter(now: () => number = Date.now) {
   const acts = windowCounter(600, 60_000, now);
   const bidsNet = windowCounter(1_200, 60_000, now);
   const bidsLink = windowCounter(90, 60_000, now);
-  const registers = windowCounter(12, 10 * 60_000, now);
-  const settles = windowCounter(600, 60_000, now);
+  // A whole club can sign up from one ground's Wi-Fi: the database's own caps (40 a network a day, 300 waiting) bound it.
+  const registers = windowCounter(60, 10 * 60_000, now);
+  // A hall of phones behind one address each ask at zero. The 400 ms gap per instance is what protects the database,
+  // so this is only a ceiling on the route itself: low enough to stop a flood, never so low that a lot is not closed.
+  const settles = windowCounter(6_000, 60_000, now);
+  // Pictures are kept at the CDN, so only a miss comes here: a new picture, or an address someone made up.
+  const images = windowCounter(600, 60_000, now);
   return {
     create: (net: string) => creates(net),
     act: (net: string) => acts(net),
     bid: (net: string, token: string) => bidsLink(token) && bidsNet(net),
     register: (net: string) => registers(net),
     settle: (net: string) => settles(net),
+    image: (net: string) => images(net),
   };
 }

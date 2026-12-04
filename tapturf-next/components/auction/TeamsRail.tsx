@@ -58,7 +58,7 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden>
                 <div className="h-full rounded-full" style={{ width: `${used}%`, background: t.color }} />
               </div>
-              <p className="mt-1 text-[12px]" style={{ color: "var(--au-dim)" }}>
+              <p className="mt-1 break-words text-[12px] [overflow-wrap:anywhere]" style={{ color: "var(--au-dim)" }}>
                 {m.squad}/{settings.maxSquad} players{m.needed > 0 ? ` · needs ${m.needed} more` : ""}
                 {t.owner ? ` · ${t.owner}` : ""}
               </p>

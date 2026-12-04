@@ -9,11 +9,11 @@ import { writeXlsx } from "@/lib/auction/xlsx";
 import type { HistoryStore } from "./useHistory";
 
 /**
- * The auction's reports as files: one Excel workbook with every sheet, or
+ * The auction's reports as files: one Excel file with every sheet, or
  * any one sheet as a CSV file. Built in the browser from the same rows
  * (lib/auction/report.ts) the page is drawn from, so they agree with it.
  * The history is read only when a download asks for it; if it can't be
- * read the workbook still comes, without that sheet, and says so.
+ * read the Excel file still comes, without that sheet, and says so.
  */
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -50,7 +50,7 @@ export function Downloads({ auction, history, className = "" }: { auction: Aucti
       saveAs([new Uint8Array(writeXlsx(reportSheets(auction, trail)))], XLSX, name);
       setNote(trail ? { text: `Saved ${name}`, warn: false } : { text: `Saved ${name} without the History sheet: the history couldn't be read just now.`, warn: true });
     } catch {
-      setNote({ text: "The workbook couldn't be made. Try again.", warn: true });
+      setNote({ text: "The Excel file couldn't be made. Try again.", warn: true });
     }
     setBusy(null);
   };
@@ -87,7 +87,7 @@ export function Downloads({ auction, history, className = "" }: { auction: Aucti
       </p>
       <button type="button" onClick={workbook} disabled={busy !== null} className="auction-gold-fill mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4 text-[15px] font-bold disabled:opacity-70">
         <FileSpreadsheet className="h-[18px] w-[18px]" aria-hidden />
-        {busy === "xlsx" ? "Getting it ready..." : "Excel workbook"}
+        {busy === "xlsx" ? "Getting it ready..." : "Excel file"}
       </button>
       <p className="auction-label mt-4">One sheet as a CSV file</p>
       <div className="mt-2 flex flex-wrap gap-2">

@@ -336,8 +336,10 @@ const SECTIONS: LegalSection[] = [
           photo is made small on their phone first, so nothing else a camera stores in a picture is sent).
           A registration is shown to nobody but you until you approve it; turned away, it is never shown.
           To limit misuse we keep a one-way hash of the network a new auction or a registration came from
-          for up to 47 hours, and nothing else about who sent it. A photo is a picture of a person: add
-          one only of someone who would be happy to see it on the big screen.
+          for up to 48 hours, and nothing else about who sent it. A photo is a picture of a person: add
+          one only of someone who would be happy to see it on the big screen. A photo or logo you take
+          off, and the photo of a player you remove or turn away, is cleared from our server at once; a
+          copy a browser already loaded can stay there for up to 10 minutes.
         </p>
         <p>
           A turf session&rsquo;s live link puts the team names and match results on a page of its own, public

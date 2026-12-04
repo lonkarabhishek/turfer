@@ -30,6 +30,8 @@ export async function POST(req: Request, { params }: Ctx) {
   if (!limits.bid(liveIpHash(req, key), bid.ok.token)) return reply({ error: "slow" });
   const done = await bidAuction(code, bid.ok.token, bid.ok.player, bid.ok.amount);
   if ("error" in done) {
+    const told = done.told;
+    if (told) later(() => told);
     if (done.error === "forbidden" || done.error === "gone" || done.error === "unavailable" || done.error === "bad") return reply({ error: done.error });
     const view = await auctionView(code, { fresh: true }).catch(() => null);
     return reply({ error: done.error, rev: done.rev, view });

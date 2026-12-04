@@ -2,7 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { Sheet } from "@/components/account/Sheet";
-import { money, teamMoney } from "@/lib/auction/rules";
+import { keepRoom, money, teamMoney } from "@/lib/auction/rules";
 import type { Player } from "@/lib/auction/types";
 import { errorText } from "../../api";
 import { TeamMark } from "../../ui";
@@ -12,8 +12,9 @@ import { ErrorLine, SheetHead, fieldCls, hintCls, labelCls, primaryBtn, quietBtn
 /**
  * Keep a player for a team before (or outside) the bidding: the team and
  * the price that comes off its purse. Nothing is offered that the server
- * would refuse: a full squad can't be picked, a price over the purse left
- * can't be sent.
+ * would refuse (keepRoom, the database's own sums): a full squad can't be
+ * picked, and a price can't be over what the team can spend while still
+ * filling its minimum squad, its leading bid on the open lot counted.
  */
 export function RetainSheet({ desk, player, onClose }: { desk: DeskCtx; player: Player; onClose: () => void }) {
   const { auction } = desk.live;
@@ -24,12 +25,12 @@ export function RetainSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState("");
 
-  const teams = auction.teams.map((t) => ({ t, m: teamMoney(t, auction.players, auction.settings) }));
+  const teams = auction.teams.map((t) => ({ t, m: teamMoney(t, auction.players, auction.settings), room: keepRoom(t, auction) }));
   const picked = teams.find((x) => x.t.id === team) ?? null;
   const read = typedAmount(price);
   const amount = read === null ? 0 : read;
   const badPrice = amount === "bad";
-  const over = picked !== null && !badPrice && amount > picked.m.left;
+  const over = picked !== null && !badPrice && amount > picked.room.max;
   const locked = sending || desk.busy;
 
   const submit = async (e: FormEvent) => {
@@ -67,8 +68,8 @@ export function RetainSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
             Team
           </p>
           <div role="radiogroup" aria-labelledby={`${uid}-team`} className="space-y-2">
-            {teams.map(({ t, m }) => {
-              const full = m.slots === 0;
+            {teams.map(({ t, m, room }) => {
+              const full = room.full;
               const on = team === t.id;
               return (
                 <button
@@ -87,7 +88,8 @@ export function RetainSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-semibold text-primary-900">{t.name}</span>
                     <span className="block text-[13px] text-primary-600">
-                      {money(m.left, unit)} left · {m.squad} of {auction.settings.maxSquad} players{full ? " · squad full" : ""}
+                      {money(m.left, unit)} left · {m.squad} of {auction.settings.maxSquad} players{room.held > 0 ? ` · leads the lot at ${money(room.held, unit)}` : ""}
+                      {full ? " · squad full" : ""}
                     </span>
                   </span>
                   <span className={`h-5 w-5 shrink-0 rounded-full border-2 ${on ? "border-accent-600 bg-accent-600 shadow-[inset_0_0_0_3px_white]" : "border-primary-300"}`} aria-hidden />
@@ -106,7 +108,9 @@ export function RetainSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
             {badPrice
               ? "Type a whole number, or 0."
               : over && picked
-                ? `That is more than ${picked.t.name} has left (${money(picked.m.left, unit)}).`
+                ? picked.room.max < 0
+                  ? `${picked.t.name} has nothing to spare: what it has left is needed to fill its squad.`
+                  : `${picked.t.name} can spend ${money(picked.room.max, unit)} at most and still fill its squad.`
                 : amount === 0
                   ? "0 keeps them without touching the purse."
                   : picked
