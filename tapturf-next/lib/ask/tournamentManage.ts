@@ -10,8 +10,12 @@ import { matchRefOf, tournamentAskKind } from "./tournamentKind";
  * question about changing it is none of that, so it was read as a
  * question about the match it named.
  *
- * These are answered in code with no model call: what can be changed and
- * exactly where to tap, in the page's own button names (Manage, Settings,
+ * These are answered in code with no model call. Where the message is
+ * exact about something Ask can do (a match's overs, or every match's:
+ * manageAction), the answer carries that change and the organiser's own
+ * phone makes it (lib/ask/pageActor.ts; the site owner the same day: "No
+ * instead just make the changes"). For everything else, and on anyone
+ * else's phone, it says what can be changed and exactly where to tap, in the page's own button names (Manage, Settings,
  * Awards, Add a match, the pencil on a match, Enter result, Score live,
  * Take the tournament down). Ask cannot see who is asking (only the
  * organiser's phone holds the key), so every answer says it is for
@@ -48,7 +52,8 @@ const LEAD = "If you run this tournament, yes (the Manage tab shows on the phone
 
 /** The overs the message asks for: the first number of overs that is not what the tournament already has. */
 function oversAsked(q: string, now: number | null): number | null {
-  const all = [...normAsk(q).matchAll(/\b(\d{1,2}) ?overs?\b/g)].map((m) => Number(m[1])).filter((n) => n >= 1 && n <= 50);
+  // "7 overs", and "overs to 8".
+  const all = [...normAsk(q).matchAll(/\b(\d{1,2}) ?overs?\b|\bovers? (?:to|as|of|ko|be) (\d{1,2})\b/g)].map((m) => Number(m[1] ?? m[2])).filter((n) => n >= 1 && n <= 50);
   return all.find((n) => n !== now) ?? null;
 }
 
@@ -69,7 +74,7 @@ export function manageReply(about: { overs: number | null }, q: string): string 
       const m = matchWords(q);
       const want = oversAsked(q, about.overs);
       const now = about.overs ? `${about.overs} overs` : "its usual overs";
-      return `${LEAD} One match can have its own overs: tap Score live on ${m.name}, and on the scorer's first screen change Overs${want ? ` to ${want}` : ""} before you start. Every other match still opens with ${now}.${m.playoff ? " A playoff is not in the points table, so the table is not touched." : ""} To change the overs for every match, open Manage, then Settings.`;
+      return `${LEAD} One match can have its own overs: tap the pencil on ${m.name} and set "Overs a side for this match"${want ? ` to ${want}` : ""}. Every other match stays at ${now}, and Score live on it opens with what you set.${m.playoff ? " A playoff is not in the points table, so the table is not touched." : ""} To change the overs for every match, open Manage, then Settings.`;
     }
     case "off":
       return `${LEAD} Manage has "Take the tournament down" at the bottom: its link stops showing it.`;
@@ -90,4 +95,44 @@ export function manageReply(about: { overs: number | null }, q: string): string 
     default:
       return `${LEAD} Manage has Settings (name, overs, points, venue, dates), Awards and each team's name. Under Matches, the pencil on a match changes its teams, day and time, and "Enter result" takes its score. Tell me what you want to change and I'll say where.`;
   }
+}
+
+/** A change Ask can make itself on the organiser's phone (lib/ask/pageActor.ts): the overs of one match, or of every match. */
+export type ManageAction = { do: "overs"; overs: number; /** The fixture, or null for the whole tournament. */ fixture: number | null; /** The match's name on the page. */ match: string | null };
+
+/**
+ * What a message asks to be changed, when it is something Ask can do and
+ * the message is exact about it: overs, with the number, for a match the
+ * page has and that is not played yet, or for the tournament when no
+ * match is named. Anything else is null, and the answer says where to tap.
+ */
+export function manageAction(about: { overs: number | null; matches: readonly { id: number; title: string; stage: string; state: string }[] }, q: string): ManageAction | null {
+  if (manageTopicOf(q) !== "overs") return null;
+  const overs = oversAsked(q, about.overs);
+  if (overs === null) return null;
+  const ref = matchRefOf(q);
+  if (!ref) return { do: "overs", overs, fixture: null, match: null };
+  const semis = about.matches.filter((m) => m.stage === "semi");
+  const found =
+    "stage" in ref
+      ? ref.stage === "final"
+        ? about.matches.find((m) => m.stage === "final")
+        : ref.slot
+          ? about.matches.find((m) => m.title === `Semi-final ${ref.slot}`)
+          : semis.length === 1
+            ? semis[0]
+            : undefined
+      : "title" in ref
+        ? about.matches.find((m) => m.title === ref.title)
+        : "n" in ref
+          ? about.matches.find((m) => m.title === `Match ${ref.n}`)
+          : undefined;
+  return found && found.state === "scheduled" ? { do: "overs", overs, fixture: found.id, match: found.title } : null;
+}
+
+/** What the page says after making the change. before: the tournament's overs a side until now. */
+export function doneReply(a: ManageAction, before: number | null): string {
+  if (a.fixture === null) return `Done. Every match is now ${a.overs} overs a side${before && before !== a.overs ? ` (it was ${before})` : ""}. A match that has overs of its own keeps them.`;
+  const name = a.match === "Final" ? "The final" : a.match === "Eliminator" ? "The Eliminator" : (a.match ?? "That match");
+  return `Done. ${name} is now ${a.overs} overs a side${before ? `, and every other match stays at ${before}` : ""}. Score live on it opens with ${a.overs} overs. To change it back, ask me or tap the pencil on the match.`;
 }

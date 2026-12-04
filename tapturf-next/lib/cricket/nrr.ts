@@ -34,6 +34,8 @@ export type MatchInput = {
   a: Innings;
   b: Innings;
   result: ResultChoice;
+  /** This match's own overs a side, when they are not the config's (a tournament's 7 over final): the bowled-out rule goes by them. */
+  overs?: number | null;
 };
 
 export type PointsConfig = {
@@ -103,8 +105,9 @@ export function computeStandings(teams: string[], matches: MatchInput[], cfg: Po
       B.points += cfg.nr;
       continue;
     }
-    const aBalls = countedBalls(m.a, cfg);
-    const bBalls = countedBalls(m.b, cfg);
+    const own = m.overs ? { oversPerSide: m.overs } : cfg;
+    const aBalls = countedBalls(m.a, own);
+    const bBalls = countedBalls(m.b, own);
     A.runsFor += m.a.runs;
     A.ballsFor += aBalls;
     A.runsAgainst += m.b.runs;

@@ -1,3 +1,4 @@
+import { ownOvers } from "./overs";
 import { computeStandings, decideResult, describeResult, seriesStatus, type MatchInput, type Outcome, type Standing } from "../cricket/nrr";
 import { orientLive } from "./live";
 import type { Fixture, LiveNow, ManualResult, Settings, Slot, Team, Tournament } from "./types";
@@ -114,7 +115,9 @@ export function resolve(t: Pick<Tournament, "settings" | "teams" | "fixtures">, 
     if (homeName === null || awayName === null || home === away) return { ...base, state: "scheduled", source: null, match: null, outcome: null, text: null, winner: null };
     const got = resultOf(f, homeName, awayName, base.live);
     if (!got.r) return { ...base, state: got.state, source: got.source, match: null, outcome: null, text: null, winner: null };
-    const match = { id: String(f.id), teamA: homeName, teamB: awayName, a: got.r.a, b: got.r.b, result: got.r.result, battedFirst: got.r.battedFirst };
+    // A match with overs of its own is counted over them when a side is bowled out (lib/tournament/overs.ts).
+    const own = ownOvers(t.settings, f.id);
+    const match = { id: String(f.id), teamA: homeName, teamB: awayName, a: got.r.a, b: got.r.b, result: got.r.result, battedFirst: got.r.battedFirst, ...(own ? { overs: own } : {}) };
     const outcome: Outcome = decideResult(match);
     return { ...base, state: "done", source: got.source, match, outcome, text: got.text ?? describeResult(match, match.battedFirst), winner: outcome === "b" ? away : home };
   };

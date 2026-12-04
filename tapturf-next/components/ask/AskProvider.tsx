@@ -9,8 +9,11 @@ import type { Turf } from "@/types/turf";
 import type { Game } from "@/types/game";
 import type { BlogAnswer } from "@/lib/ask/blogTypes";
 import type { AskVisuals, CardPrices } from "@/lib/ask/visuals";
+import { runTournamentAction, type TournamentAction } from "@/lib/ask/pageActor";
 
 export type AskResponse = {
+  /** On a tournament's page: a change the message asks for, which the organiser's own phone makes (lib/ask/pageActor.ts). */
+  action?: TournamentAction;
   query: string;
   intent: "find_turf" | "find_game" | "compare" | "question" | "create_game" | "tool" | "other" | "blog" | "live" | "tournament" | "owner";
   summary: string;
@@ -303,6 +306,12 @@ export function AskProvider({ children }: { children: ReactNode }) {
         if (data.failed) {
           retry = true;
           throw new Error(TROUBLE);
+        }
+        // On a tournament's page the answer may carry a change to make (lib/ask/pageActor.ts): when this phone runs
+        // that tournament its page makes it, and what it did is the answer.
+        if (data.action) {
+          const done = await runTournamentAction(data.action);
+          if (done) data.reply = done;
         }
         setTurns((prev) => prev.map((t) => (t.id === id ? { ...t, res: data } : t)));
       } catch (e) {

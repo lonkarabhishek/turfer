@@ -8,6 +8,7 @@ import { Field, NumberInput, OversInput, PrimaryButton, Segmented, SecondaryButt
 import { emptyScoreDraft, readScoreDraft, scoreDraftOf, type ScoreDraft } from "@/lib/cricket/resultForm";
 import type { ResultChoice } from "@/lib/cricket/nrr";
 import { AWARD_NAME_MAX, AWARDS_COPY, AWARDS_DEFAULT, END_AWARDS, awardTitle, readAwardName, readAwards, type AwardKey, type AwardLeaders, type EndAward } from "@/lib/tournament/awards";
+import { ownOvers, withFixtureOvers } from "@/lib/tournament/overs";
 import { readShort } from "@/lib/tournament/payload";
 import type { HostNote } from "@/lib/tournament/host";
 import type { Resolved } from "@/lib/tournament/standings";
@@ -143,6 +144,8 @@ export function FixtureSheet({ t, r, order, title, send, onClose }: { t: Tournam
   const [round, setRound] = useState(String(f?.round ?? lastRound));
   const [day, setDay] = useState(f?.day ?? "");
   const [time, setTime] = useState(f?.time ?? "");
+  // This match's own overs; empty is the tournament's (lib/tournament/overs.ts).
+  const [overs, setOvers] = useState(f && ownOvers(t.settings, f.id) ? String(ownOvers(t.settings, f.id)) : "");
   const { busy, error, setError, run } = useSend(send, onClose);
   const id = (s: string) => (s ? Number(s) : null);
 
@@ -157,7 +160,18 @@ export function FixtureSheet({ t, r, order, title, send, onClose }: { t: Tournam
       if (!window.confirm("This match has a result. Change its teams anyway? The result stays with the new teams.")) return;
     }
     const when = { day: day || null, time: time || null };
-    void run(f ? { op: "fixture_edit", id: f.id, round: n, home: h, away: a, ...when } : { op: "fixture_add", stage: "league", slot: null, round: n, home: h, away: a, ...when });
+    if (!f) return void run({ op: "fixture_add", stage: "league", slot: null, round: n, home: h, away: a, ...when });
+    // Its own overs changed: the settings first (they hold them), then the match itself.
+    const want = overs === "" ? null : Math.max(1, Math.min(50, Math.round(Number(overs)) || 1));
+    const next = (want === t.settings.overs ? null : want) !== ownOvers(t.settings, f.id) ? withFixtureOvers(t.settings, f.id, want) : undefined;
+    if (next === null) return setError("That is too many matches with overs of their own. Change the tournament's overs under Settings.");
+    void (async () => {
+      if (next) {
+        const e = await send({ op: "settings", name: t.name, settings: next });
+        if (e) return setError(e);
+      }
+      await run({ op: "fixture_edit", id: f.id, round: n, home: h, away: a, ...when });
+    })();
   };
   const move = (dir: -1 | 1) => {
     if (!f) return;
@@ -205,6 +219,11 @@ export function FixtureSheet({ t, r, order, title, send, onClose }: { t: Tournam
             <input id="fs-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} className={`${SELECT} px-2`} />
           </Field>
         </div>
+        {f && (
+          <Field label="Overs a side for this match" htmlFor="fs-overs" hint={`Leave empty for the tournament's${t.settings.overs ? ` ${t.settings.overs}` : ""}. Score live opens with this.`}>
+            <NumberInput id="fs-overs" value={overs} onChange={setOvers} min={1} max={50} placeholder={t.settings.overs ? String(t.settings.overs) : ""} />
+          </Field>
+        )}
         <ErrorLine error={error} />
         <PrimaryButton onClick={save} disabled={busy} className="w-full">
           {busy && <Spinner />} {f ? "Save" : "Add the match"}

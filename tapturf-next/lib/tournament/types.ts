@@ -121,6 +121,8 @@ export type Settings = {
    * public too (lib/live/visibility.ts isListed).
    */
   listed?: boolean;
+  /** Matches with overs of their own, fixture id to overs a side (lib/tournament/overs.ts). Absent: every match has the tournament's. */
+  fixtureOvers?: Record<string, number>;
   /**
    * The awards the tournament gives and the winners the organiser has named
    * (lib/tournament/awards.ts). Absent: set up before awards, or it gives none.

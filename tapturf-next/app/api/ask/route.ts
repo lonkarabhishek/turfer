@@ -87,6 +87,7 @@ import {
 } from "@/lib/ask/live";
 import { answerLive } from "@/lib/ai/liveAnswer";
 import { answerTournament } from "@/lib/ai/tournamentAnswer";
+import { manageAction } from "@/lib/ask/tournamentManage";
 import { tournamentAskChips, tournamentAskGate, tournamentCodeOf, tournamentFallback, tournamentFollowups, tournamentRead, tournamentReply } from "@/lib/ask/tournament";
 import { tournamentFactsFor } from "@/lib/ask/tournament.server";
 import { verifyLiveCode } from "@/lib/live/codes";
@@ -466,6 +467,7 @@ export async function GET(req: Request) {
         kind !== "other" || facts.state !== "on"
           ? { reply: kind === "other" ? tournamentFallback(facts, q) : tournamentReply(kind, facts, q), via: "keywords" }
           : await answerTournament(q, facts, history.map((h) => ({ user: h.user, reply: h.reply })), usage, started + LIVE_DEADLINE_MS);
+      const act = kind === "manage" && facts.state === "on" ? manageAction(facts, q) : null;
       ms.handler = Math.round(performance.now() - t0);
       ms.total = Date.now() - started;
       const source = said.via;
@@ -487,6 +489,8 @@ export async function GET(req: Request) {
         total: 0,
         // scored: it has a ball-by-ball scorecard, so the chat can say what the answer was read from.
         tournament: { code: tournamentCode, state: facts.state, kind, scored: facts.has.scored > 0 },
+        // A change the message asks for that the organiser's own phone can make (lib/ask/pageActor.ts); the reply above is what anyone else reads.
+        ...(act ? { action: { ...act, code: tournamentCode } } : {}),
       };
       logFinish(supabase, logId, {
         // The intent, the kind and the code, as a live answer is logged; refused: why a model's reply was not shown.

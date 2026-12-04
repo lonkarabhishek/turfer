@@ -10,6 +10,9 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { formatNrr, formatOvers } from "@/lib/cricket/overs";
+import { oversFor, ownOvers, withFixtureOvers } from "@/lib/tournament/overs";
+import { setTournamentActor } from "@/lib/ask/pageActor";
+import { doneReply } from "@/lib/ask/tournamentManage";
 import { viewsLabel } from "@/lib/live/views";
 import { turfPath } from "@/lib/utils/turfPath";
 import { aboutOf, scoredLiveCount } from "@/lib/tournament/about";
@@ -245,6 +248,21 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
     [code, secret, take],
   );
 
+  // Ask on this page can make a change it was asked for, when this phone runs the tournament (lib/ask/pageActor.ts):
+  // the page makes it with its own key, through the same change as the pencil and Settings.
+  useEffect(() => {
+    if (!organiser || t.status !== "on") return;
+    setTournamentActor(async (a) => {
+      if (a.code !== code || a.do !== "overs") return null;
+      if (a.fixture !== null && !t.fixtures.some((f) => f.id === a.fixture)) return null;
+      const next = a.fixture === null ? { ...t.settings, overs: a.overs } : withFixtureOvers(t.settings, a.fixture, a.overs);
+      if (!next) return null;
+      const e = await send({ op: "settings", name: t.name, settings: next });
+      return e ? `I could not save that: ${e}` : doneReply(a, t.settings.overs);
+    });
+    return () => setTournamentActor(null);
+  }, [organiser, t, code, send]);
+
   const scoreLive = (r: Resolved, title: string) => {
     if (r.home === null || r.away === null || !r.homeName || !r.awayName) return;
     saveHandoff({
@@ -253,7 +271,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       title: `${t.name} · ${title}`.slice(0, 60),
       teamA: r.homeName,
       teamB: r.awayName,
-      overs: t.settings.overs ?? 6,
+      // The match's own overs when it has them (a 7 over final in a 6 over tournament), else the tournament's.
+      overs: oversFor(t.settings, r.fixture.id) ?? 6,
       venue: (t.settings.venue?.name ?? "").slice(0, 48),
       home: r.filled ? r.home : null,
       away: r.filled ? r.away : null,
@@ -285,6 +304,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
 
   const teamOf = (id: number | null) => t.teams.find((x) => x.id === id) ?? null;
   const titleOf = (r: Resolved) => fixtureTitle(r.fixture, t.fixtures, t.settings.playoffs);
+  /** The name on a match's card: its title, with its own overs when it has them ("Final · 7 overs", lib/tournament/overs.ts). */
+  const cardTitle = (r: Resolved) => (ownOvers(t.settings, r.fixture.id) ? `${titleOf(r)} · ${ownOvers(t.settings, r.fixture.id)} overs` : titleOf(r));
   /** A finished match's player of the match, for a tournament that names one: the organiser's typed name, else its scorecard's own. */
   const potmOf = (r: Resolved): string | null => (t.settings.awards?.has.includes("match") && r.state === "done" ? (r.fixture.result?.potm ?? leaders.match[String(r.fixture.id)] ?? null) : null);
   const liveNow = res.fixtures.filter((r) => r.state === "live" && r.live && !r.live.closed);
@@ -487,7 +508,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
               <h2 id="t-playoffs" className="hidden lg:block text-[20px] font-bold text-primary-900 mb-3">
                 Playoffs
               </h2>
-              <Bracket res={res} playoffs={t.settings.playoffs} potmOf={potmOf} teamOf={teamOf} titleOf={titleOf} leagueDone={res.leagueDone} organiser={organiser} onResult={(r) => setOpen({ kind: "result", r })} onScore={scoreLive} onEdit={(r) => setOpen({ kind: "fixture", r })} />
+              <Bracket res={res} playoffs={t.settings.playoffs} potmOf={potmOf} teamOf={teamOf} titleOf={titleOf} cardTitle={cardTitle} leagueDone={res.leagueDone} organiser={organiser} onResult={(r) => setOpen({ kind: "result", r })} onScore={scoreLive} onEdit={(r) => setOpen({ kind: "fixture", r })} />
             </section>
           )}
 
@@ -552,7 +573,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 <h3 className="text-[13px] font-bold uppercase tracking-wide text-primary-500 mb-2">{g.title}</h3>
                 <div className="space-y-2">
                   {g.items.map((r) => (
-                    <FixtureCard key={r.fixture.id} r={r} title={titleOf(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} onResult={() => setOpen({ kind: "result", r })} onEdit={() => setOpen({ kind: "fixture", r })} onScore={() => scoreLive(r, titleOf(r))} />
+                    <FixtureCard key={r.fixture.id} r={r} title={cardTitle(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} onResult={() => setOpen({ kind: "result", r })} onEdit={() => setOpen({ kind: "fixture", r })} onScore={() => scoreLive(r, titleOf(r))} />
                   ))}
                 </div>
               </div>
@@ -783,6 +804,7 @@ function Bracket({
   potmOf,
   teamOf,
   titleOf,
+  cardTitle,
   leagueDone,
   organiser,
   onResult,
@@ -794,6 +816,8 @@ function Bracket({
   potmOf: (r: Resolved) => string | null;
   teamOf: (id: number | null) => Team | null;
   titleOf: (r: Resolved) => string;
+  /** The name on the card: the title, with the match's own overs when it has them. */
+  cardTitle: (r: Resolved) => string;
   leagueDone: boolean;
   organiser: boolean;
   onResult: (r: Resolved) => void;
@@ -806,7 +830,7 @@ function Bracket({
   const semis = ipl ? semiStage.filter((r) => r.fixture.slot) : semiStage;
   const finals = [...(ipl ? semiStage.filter((r) => !r.fixture.slot) : []), ...res.fixtures.filter((r) => r.fixture.stage === "final")];
   const champion = res.champion && "id" in res.champion ? teamOf(res.champion.id) : null;
-  const card = (r: Resolved) => <FixtureCard key={r.fixture.id} r={r} title={titleOf(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} onResult={() => onResult(r)} onEdit={() => onEdit(r)} onScore={() => onScore(r, titleOf(r))} />;
+  const card = (r: Resolved) => <FixtureCard key={r.fixture.id} r={r} title={cardTitle(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} onResult={() => onResult(r)} onEdit={() => onEdit(r)} onScore={() => onScore(r, titleOf(r))} />;
   return (
     <div className="space-y-3">
       {!leagueDone && <p className="text-[13px] text-primary-500">The places fill in from the table once every league match has a result.</p>}
