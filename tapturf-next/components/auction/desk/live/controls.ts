@@ -13,7 +13,7 @@ import type { DeskCtx } from "../types";
  * a copy of the auction: what is shown is worked out from the newest view
  * on every render, and every change is desk.run(op). What it does keep is
  * the desk's own: which amount is picked and which button is armed for
- * its second tap. A refusal is said on the desk's message line.
+ * its second tap, and why the last tap was refused.
  */
 
 /** How long a two-step button stays armed, and how soon after arming a second tap counts (a double tap must not confirm). */
@@ -21,6 +21,7 @@ export const ARM_MS = 3_200;
 export const ARM_READY_MS = 350;
 /** After a player comes up or goes down, the layout changes under the pointer: taps wait this long. */
 const SETTLE_MS = 600;
+const NOTE_MS = 7_000;
 /** Which amount is picked: one of the three quick ones, or the typed one. */
 export type Choice = number | "other";
 
@@ -36,6 +37,8 @@ export type Controls = {
   unit: Unit;
   /** A change is on its way (or the layout just changed): buttons wait. */
   wait: boolean;
+  /** Why the last tap was refused, while a player is on the block (said in the line over the bid buttons). */
+  note: string | null;
   /** The lot that an undo put back on the block (it comes back paused). */
   restored: boolean;
 
@@ -144,9 +147,33 @@ export function useControls(desk: DeskCtx): Controls {
   const unit = auction.settings.unit;
   const player = lot ? playerOf(auction, lot.player) : null;
 
-  /* Why something was refused goes on the desk's one message line, where every tab's messages go. */
+  /*
+   * Why something was refused. With a player on the block it is said in the line over the bid buttons, beside
+   * what was tapped (the desk's own message would sit on top of the hammer); otherwise on the desk's message line.
+   */
   const { say: deskSay } = desk;
-  const say = useCallback((text: string) => deskSay(text, "error"), [deskSay]);
+  const lotNo = lot?.no ?? null;
+  const [noted, setNoted] = useState<{ text: string; lot: number } | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const say = useCallback(
+    (text: string | null) => {
+      if (noteTimer.current) clearTimeout(noteTimer.current);
+      if (text === null || lotNo === null) setNoted(null);
+      else {
+        setNoted({ text, lot: lotNo });
+        noteTimer.current = setTimeout(() => setNoted(null), NOTE_MS);
+      }
+      if (text !== null && lotNo === null) deskSay(text, "error");
+    },
+    [lotNo, deskSay],
+  );
+  useEffect(
+    () => () => {
+      if (noteTimer.current) clearTimeout(noteTimer.current);
+    },
+    [],
+  );
+  const note = noted && noted.lot === lotNo ? noted.text : null;
 
   /* When a player comes up or goes down the buttons under the pointer change: taps wait a moment. */
   const mode = `${auction.status}:${lot ? "lot" : "none"}`;
@@ -168,7 +195,8 @@ export function useControls(desk: DeskCtx): Controls {
       try {
         // Quiet, so the refusal can be said in this tab's own words where it has better ones.
         const r = await run(op, { quiet: true });
-        if (!r.ok && r.error !== "forbidden") say(words?.[r.error] ?? errorText(r.error, r.field));
+        if (r.ok) say(null);
+        else if (r.error !== "forbidden") say(words?.[r.error] ?? errorText(r.error, r.field));
         return r;
       } finally {
         flying.current = false;
@@ -188,8 +216,21 @@ export function useControls(desk: DeskCtx): Controls {
   const typed = readAmount(cur.other);
   const amount = !lot ? null : cur.i === "other" ? (typed !== null && typed >= floor ? typed : null) : (choices[cur.i] ?? floor);
   const amountWhy = !lot || cur.i !== "other" || amount !== null ? null : cur.other.trim() === "" ? `Type an amount of at least ${money(floor, unit)}.` : `The amount must be at least ${money(floor, unit)}, the next valid bid.`;
-  const choose = useCallback((i: Choice) => setPicked((p) => ({ key: bidKey, i, other: p.key === bidKey ? p.other : "" })), [bidKey]);
-  const typeOther = useCallback((text: string) => setPicked({ key: bidKey, i: "other", other: text.replace(/[^\d,\s]/g, "").slice(0, 14) }), [bidKey]);
+  // Picking or typing an amount also clears the last refusal: it was about the amount before.
+  const choose = useCallback(
+    (i: Choice) => {
+      say(null);
+      setPicked((p) => ({ key: bidKey, i, other: p.key === bidKey ? p.other : "" }));
+    },
+    [bidKey, say],
+  );
+  const typeOther = useCallback(
+    (text: string) => {
+      say(null);
+      setPicked({ key: bidKey, i: "other", other: text.replace(/[^\d,\s]/g, "").slice(0, 14) });
+    },
+    [bidKey, say],
+  );
 
   const teamState = useCallback(
     (team: Team): TeamState => {
@@ -311,6 +352,7 @@ export function useControls(desk: DeskCtx): Controls {
     player,
     unit,
     wait,
+    note,
     restored,
     choices,
     pick: cur.i,

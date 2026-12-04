@@ -141,11 +141,18 @@ function OnBlock({ live, size }: { live: LiveAuction; size: Size }) {
             </p>
           )}
         </div>
-        {lot.bid !== null && (
-          <p className={`mt-2 ${t.meta}`} style={{ color: "var(--au-dim)" }}>
-            Next bid from <Amount value={lotNext(auction, lot)} unit={unit} className="font-semibold text-white/90" /> · Base <Amount value={player.base} unit={unit} />
-          </p>
-        )}
+        {/* Always there, so nothing under the stage moves when the first bid lands. */}
+        <p className={`mt-2 ${t.meta}`} style={{ color: "var(--au-dim)" }}>
+          {lot.bid !== null ? (
+            <>
+              Next bid from <Amount value={lotNext(auction, lot)} unit={unit} className="font-semibold text-white/90" /> · Base <Amount value={player.base} unit={unit} />
+            </>
+          ) : (
+            <>
+              Bidding opens at <Amount value={player.base} unit={unit} className="font-semibold text-white/90" />
+            </>
+          )}
+        </p>
       </div>
     </div>
   );

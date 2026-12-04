@@ -79,7 +79,7 @@ export function Watch({ initial, serverNow }: { initial: Auction; serverNow: num
             </p>
             <h1 className="mt-0.5 break-words text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">{auction.name}</h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]" style={{ color: "var(--au-dim)" }}>
-              <LiveDot joined={live.joined} stale={live.stale} />
+              <LiveDot joined={live.joined} stale={live.stale} live={auction.status === "live"} />
               <span className="font-semibold text-white/90">{statusWord(auction)}</span>
               <span>
                 {all.sold} sold · {all.upcoming} to come

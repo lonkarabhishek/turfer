@@ -96,7 +96,7 @@ export function MyTeam({ live, me, won, className = "" }: { live: LiveAuction; m
               <p className="mt-1 truncate text-[16px] font-extrabold leading-none tracking-tight">{me.name}</p>
             </div>
             <div className="shrink-0 text-right">
-              <LiveDot joined={live.joined} stale={live.stale} />
+              <LiveDot joined={live.joined} stale={live.stale} live={live.auction.status === "live"} />
               <p className="mt-0.5 text-[11px] font-semibold leading-none text-white/85">{statusWord(auction)}</p>
             </div>
           </>

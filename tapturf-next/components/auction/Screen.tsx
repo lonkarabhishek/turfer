@@ -118,7 +118,7 @@ export function Screen({ initial, serverNow }: { initial: Auction; serverNow: nu
         </div>
         <div className="flex shrink-0 items-center gap-[clamp(0.5rem,1vw,1.25rem)]">
           <div className="text-right">
-            <LiveDot joined={live.joined} stale={live.stale} className="!text-[clamp(0.6rem,0.85vw,0.95rem)]" />
+            <LiveDot joined={live.joined} stale={live.stale} live={auction.status === "live"} className="!text-[clamp(0.6rem,0.85vw,0.95rem)]" />
             <p className="text-[clamp(0.8rem,1.3vw,1.5rem)] font-bold leading-tight">{statusWord(auction)}</p>
           </div>
           <div className={`flex items-center gap-2 transition-opacity duration-500 ${quiet ? "pointer-events-none opacity-0" : "opacity-100"}`}>

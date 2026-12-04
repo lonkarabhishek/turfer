@@ -54,7 +54,7 @@ const STAGE_FIX = "[&_span.rounded-3xl]:!text-[2.25rem]";
  * hammer's moment or waiting: the list under it (on a phone) must not jump
  * a few seconds after a sale, just as someone reaches for "Bring up".
  */
-const BETWEEN_STAGE = "grid !min-h-[17rem]";
+const BETWEEN_STAGE = "grid !min-h-[18.5rem]";
 
 export function LiveDesk({ desk }: { desk: DeskCtx }) {
   const { live } = desk;

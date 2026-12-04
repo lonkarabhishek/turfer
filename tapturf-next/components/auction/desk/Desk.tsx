@@ -197,7 +197,7 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
             {/* The dot is about this page's connection, not the auction: say so, or "Setup" beside "Live" reads wrong. */}
             <span className="inline-flex min-h-[26px] items-center gap-1.5 rounded-full bg-primary-900 px-2.5">
               <span className="text-[11px] font-semibold text-white/70">Updates</span>
-              <LiveDot joined={live.joined} stale={live.stale} />
+              <LiveDot joined={live.joined} stale={live.stale} live={live.auction.status === "live"} />
             </span>
           </p>
         </div>

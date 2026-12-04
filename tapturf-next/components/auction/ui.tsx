@@ -152,8 +152,9 @@ export function ClockRing({ left, total, paused, size = 96, className = "" }: { 
 }
 
 /** Live, or catching up: a dot and a word. */
-export function LiveDot({ joined, stale, className = "" }: { joined: boolean; stale: boolean; className?: string }) {
-  const [label, color] = stale ? ["Reconnecting", "#fb923c"] : joined ? ["Live", "#22c55e"] : ["Live", "#f5c451"];
+export function LiveDot({ joined, stale, live = true, className = "" }: { joined: boolean; stale: boolean; /** The auction is going on: before it starts and after it ends the word is "Connected", not "Live". */ live?: boolean; className?: string }) {
+  const word = live ? "Live" : "Connected";
+  const [label, color] = stale ? ["Reconnecting", "#fb923c"] : joined ? [word, "#22c55e"] : [word, "#f5c451"];
   return (
     <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest ${className}`} style={{ color }} title={stale ? "Trying to reach TapTurf" : joined ? "Updates arrive as they happen" : "Updating every few seconds"}>
       <span className="relative flex h-2 w-2">
