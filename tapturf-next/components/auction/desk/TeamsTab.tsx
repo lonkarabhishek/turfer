@@ -75,7 +75,7 @@ export function TeamsTab({ desk }: { desk: DeskCtx }) {
         </p>
       )}
 
-      <ul className="mt-4 grid gap-3 md:grid-cols-2">
+      <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
         {auction.teams.map((team) => (
           <TeamCard key={team.id} desk={desk} team={team} link={origin && manage?.tokens[String(team.id)] ? `${origin}/auction/${auction.code}/bid#t=${manage.tokens[String(team.id)]}` : ""} onEdit={() => setOpen({ kind: "edit", id: team.id })} onRemove={() => askRemove(team)} onNewLink={() => setOpen({ kind: "token", id: team.id })} />
         ))}
@@ -143,14 +143,14 @@ function TeamCard({ desk, team, link, onEdit, onRemove, onNewLink }: { desk: Des
 
   const quiet = "inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-primary-600 hover:bg-primary-100 hover:text-primary-900 disabled:opacity-50";
   return (
-    <li className="overflow-hidden rounded-2xl border border-primary-200 bg-white shadow-soft">
+    <li className="min-w-0 overflow-hidden rounded-2xl border border-primary-200 bg-white shadow-soft">
       <div aria-hidden className="h-1.5" style={{ background: team.color }} />
       <div className="p-4">
         <div className="flex items-start gap-3">
           <TeamMark code={auction.code} team={team} size={52} className="ring-1 ring-primary-200" />
           <div className="min-w-0 flex-1">
-            <h3 className="flex items-center gap-2">
-              <span className="truncate text-[17px] font-bold leading-tight text-primary-900">{team.name}</span>
+            <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="min-w-0 break-words text-[17px] font-bold leading-tight text-primary-900">{team.name}</span>
               {team.short && <span className="shrink-0 rounded-md bg-primary-100 px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-primary-700">{team.short}</span>}
             </h3>
             <p className="mt-1 flex items-center gap-1 truncate text-[13px] text-primary-500">

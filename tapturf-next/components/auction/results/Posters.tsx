@@ -23,6 +23,7 @@ type Made = { key: string; file: File | null; shares: boolean };
 
 export function PosterSheet({ auction, pick, onPick, onClose }: { auction: Auction; pick: PosterPick; onPick: (p: PosterPick) => void; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const chips = useRef<HTMLDivElement>(null);
   const team = pick === "all" ? null : (auction.teams.find((t) => t.id === pick) ?? null);
   const key = `${auction.rev}:${team ? team.id : "all"}`;
   const [made, setMade] = useState<Made | null>(null);
@@ -46,6 +47,11 @@ export function PosterSheet({ auction, pick, onPick, onClose }: { auction: Aucti
       off = true;
     };
   }, [auction, team, key]);
+
+  // The picked poster's chip is brought into view (a team's Poster button opens the sheet on a chip far along the row).
+  useEffect(() => {
+    chips.current?.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [pick]);
 
   const save = () => {
     if (!ready?.file) return;
@@ -78,7 +84,7 @@ export function PosterSheet({ auction, pick, onPick, onClose }: { auction: Aucti
         </button>
       </div>
 
-      <div role="radiogroup" aria-label="Which poster" className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+      <div ref={chips} role="radiogroup" aria-label="Which poster" className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
         <Chip on={pick === "all"} onClick={() => (setNote(""), onPick("all"))}>
           All teams
         </Chip>
@@ -104,7 +110,7 @@ export function PosterSheet({ auction, pick, onPick, onClose }: { auction: Aucti
 
       <div className={`mt-4 grid gap-2 ${ready?.shares ? "grid-cols-2" : "grid-cols-1"}`}>
         {ready?.shares && (
-          <button type="button" onClick={share} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-primary-600 px-4 text-[15px] font-semibold text-white hover:bg-primary-700">
+          <button type="button" onClick={share} className="inline-flex min-h-[48px] items-center justify-center gap-2 whitespace-nowrap rounded-full bg-primary-600 px-3 text-[15px] font-semibold text-white hover:bg-primary-700">
             <Share2 className="h-4 w-4" aria-hidden /> Share
           </button>
         )}
@@ -112,7 +118,7 @@ export function PosterSheet({ auction, pick, onPick, onClose }: { auction: Aucti
           type="button"
           onClick={save}
           disabled={!ready?.file}
-          className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold disabled:opacity-60 ${ready?.shares ? "border border-primary-200 bg-white text-primary-800 hover:bg-primary-50" : "bg-primary-600 text-white hover:bg-primary-700"}`}
+          className={`inline-flex min-h-[48px] items-center justify-center gap-2 whitespace-nowrap rounded-full px-3 text-[15px] font-semibold disabled:opacity-60 ${ready?.shares ? "border border-primary-200 bg-white text-primary-800 hover:bg-primary-50" : "bg-primary-600 text-white hover:bg-primary-700"}`}
         >
           <Download className="h-4 w-4" aria-hidden /> Save image
         </button>

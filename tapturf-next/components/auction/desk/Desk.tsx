@@ -184,7 +184,9 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
           <h1 className="mt-0.5 break-words text-[24px] font-extrabold leading-tight tracking-tight text-primary-900 sm:text-[30px]">{auction.name}</h1>
           <p className="mt-2 flex flex-wrap items-center gap-2">
             <span className={`inline-flex min-h-[26px] items-center rounded-full px-2.5 text-[12px] font-bold ${pillTone}`}>{pill}</span>
-            <span className="inline-flex min-h-[26px] items-center rounded-full bg-primary-900 px-2.5">
+            {/* The dot is about this page's connection, not the auction: say so, or "Setup" beside "Live" reads wrong. */}
+            <span className="inline-flex min-h-[26px] items-center gap-1.5 rounded-full bg-primary-900 px-2.5">
+              <span className="text-[11px] font-semibold text-white/70">Updates</span>
               <LiveDot joined={live.joined} stale={live.stale} />
             </span>
           </p>
@@ -271,7 +273,7 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
       )}
 
       {/* The desk's one message line: over everything (a sheet too), gone by itself. */}
-      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[4.25rem] z-[80] flex justify-center px-3 md:top-20">
+      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[4.25rem] z-[80] flex justify-center px-3 md:bottom-6 md:top-auto">
         {note && (
           <p key={note.id} className={`auction-rise pointer-events-auto flex max-w-md items-start gap-2 rounded-2xl px-4 py-3 text-[14px] font-semibold leading-snug shadow-elevated ${note.kind === "error" ? "bg-red-600 text-white" : "bg-primary-900 text-white"}`}>
             {note.kind === "error" ? <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> : <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}

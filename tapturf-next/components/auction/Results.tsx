@@ -183,13 +183,15 @@ function NextStep({ auction }: { auction: Auction }) {
         <h2 id="au-next-title" className="text-[17px] font-extrabold leading-tight">
           Take these teams into a tournament
         </h2>
-        <p className="mt-1 text-[13px] leading-snug text-white/75">Start a TapTurf tournament with these teams: fixtures, a points table and live scoring.</p>
+        <p className="mt-1 break-words text-[13px] leading-snug text-white/75">
+          {t ? `This auction is for ${t.name}. You can also start another TapTurf tournament with these teams.` : "Start a TapTurf tournament with these teams: fixtures, a points table and live scoring."}
+        </p>
       </div>
       <div className="flex shrink-0 flex-col gap-2 @md:flex-row">
         {t && (
-          <Link href={`/tournament/${t.code}`} prefetch={false} className="inline-flex min-h-[48px] min-w-0 items-center justify-center gap-2 rounded-full bg-white px-5 text-[15px] font-bold text-slate-900 hover:bg-white/90">
+          <Link href={`/tournament/${t.code}`} prefetch={false} className="inline-flex min-h-[48px] min-w-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-2 text-[15px] font-bold leading-tight text-slate-900 hover:bg-white/90 @2xl:max-w-[19rem]">
             <Trophy className="h-[18px] w-[18px] shrink-0" aria-hidden />
-            <span className="max-w-[14rem] truncate">Open {t.name}</span>
+            <span className="min-w-0 break-words">Open {t.name}</span>
           </Link>
         )}
         <Link

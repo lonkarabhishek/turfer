@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Team } from "@/lib/auction/types";
 import { bid, errorText } from "../api";
 import { teamOf } from "../ui";
@@ -60,7 +60,8 @@ export function useBidding(live: LiveAuction, token: string, me: Team, onForbidd
   // When the next price last changed, so a tap aimed at the old one is not sent at the new one.
   const price = `${now.lot}:${now.bid}`;
   const changedAt = useRef(0);
-  useEffect(() => {
+  // In the same step as the button's new label is drawn, so no tap can fall between the two.
+  useLayoutEffect(() => {
     changedAt.current = performance.now();
   }, [price]);
 

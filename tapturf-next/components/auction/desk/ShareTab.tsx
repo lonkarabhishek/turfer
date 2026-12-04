@@ -55,7 +55,7 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export const QUIET_BUTTON = "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-primary-200 bg-white px-3.5 text-[14px] font-semibold text-primary-900 hover:border-primary-400 disabled:opacity-50";
+export const QUIET_BUTTON = "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-primary-200 bg-white px-3 text-[14px] font-semibold text-primary-900 hover:border-primary-400 disabled:opacity-50";
 
 /**
  * Copy, Share (where the browser can) and a QR code shown on a tap, for one link.
@@ -87,8 +87,8 @@ export function LinkActions({ url, what, shareText, qrNote, say, children }: { u
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={copy} disabled={!url} aria-label={`Copy the ${what}`} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-primary-600 px-4 text-[14px] font-semibold text-white hover:bg-primary-700 disabled:opacity-50">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button type="button" onClick={copy} disabled={!url} aria-label={`Copy the ${what}`} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-primary-600 px-3.5 text-[14px] font-semibold text-white hover:bg-primary-700 disabled:opacity-50">
           {copied ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
           <span aria-live="polite">{copied ? "Copied" : "Copy link"}</span>
         </button>
@@ -114,7 +114,7 @@ export function LinkActions({ url, what, shareText, qrNote, say, children }: { u
 
 function LinkCard({ icon, title, blurb, url, what, shareText, qrNote, say, extra }: { icon: ReactNode; title: string; blurb: ReactNode; url: string; what: string; shareText: string; qrNote?: string; say: DeskCtx["say"]; extra?: ReactNode }) {
   return (
-    <section className="flex flex-col rounded-2xl border border-primary-200 bg-white p-4 shadow-soft sm:p-5">
+    <section className="flex min-w-0 flex-col rounded-2xl border border-primary-200 bg-white p-4 shadow-soft sm:p-5">
       <div className="flex items-start gap-3">
         <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary-100 text-primary-900">{icon}</span>
         <div className="min-w-0">
@@ -123,15 +123,18 @@ function LinkCard({ icon, title, blurb, url, what, shareText, qrNote, say, extra
         </div>
       </div>
       {extra}
-      <p className="mt-3 truncate rounded-xl bg-primary-50 px-3 py-2.5 text-[13px] text-primary-600" title={url}>
-        {url ? url.replace(/^https?:\/\//, "") : " "}
-      </p>
-      <div className="mt-3">
-        <LinkActions url={url} what={what} shareText={shareText} qrNote={qrNote} say={say}>
-          <a href={url || undefined} target="_blank" rel="noopener" className={QUIET_BUTTON}>
+      <div className="mt-auto min-w-0 pt-3">
+        <div className="flex items-center rounded-xl bg-primary-50 pl-3">
+          <p className="min-w-0 flex-1 truncate text-[13px] text-primary-600" title={url}>
+            {url ? url.replace(/^https?:\/\//, "") : " "}
+          </p>
+          <a href={url || undefined} target="_blank" rel="noopener" aria-label={`Open the ${what} in a new tab`} className="inline-flex min-h-[44px] shrink-0 items-center gap-1 px-3 text-[13px] font-semibold text-primary-900 underline-offset-4 hover:underline">
             Open <ArrowUpRight className="h-4 w-4" aria-hidden />
           </a>
-        </LinkActions>
+        </div>
+        <div className="mt-3">
+          <LinkActions url={url} what={what} shareText={shareText} qrNote={qrNote} say={say} />
+        </div>
       </div>
     </section>
   );
@@ -149,7 +152,7 @@ export function ShareTab({ desk }: { desk: DeskCtx }) {
       <h2 className="text-[20px] font-bold leading-tight text-primary-900">Links to share</h2>
       <p className="mt-1 text-[14px] text-primary-600">Copy a link, send it from your phone, or show its QR code for people to scan.</p>
 
-      <div className="mt-4 grid gap-3 lg:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3 lg:items-start">
         <LinkCard
           icon={<Eye className="h-5 w-5" aria-hidden />}
           title="Watch page"
