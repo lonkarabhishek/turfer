@@ -6,6 +6,7 @@ import { SPORT_PAGES, turfPlaysSport } from "@/lib/sports";
 import { cityPageIndexable, getLiveCities, servedAfterFailure } from "@/lib/queries/cities";
 import { MIN_TURFS_TO_INDEX } from "@/lib/sportCity";
 import { TOOLS } from "@/lib/tools/registry";
+import { ARCADE_GAMES } from "@/lib/arcade/games";
 import { readSitemapGames, readSitemapTurfs } from "@/lib/build/reads";
 import { buildData } from "@/lib/build/data";
 import { isGameExpired } from "@/lib/utils/game";
@@ -139,6 +140,19 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(t.updated),
       changeFrequency: "monthly" as const,
       priority: 0.8,
+    })),
+    // TapTurf Arcade: the hub and a page per game (lib/arcade/games.ts).
+    {
+      url: `${BASE}/arcade`,
+      lastModified: new Date(ARCADE_GAMES.map((g) => g.updated).sort().at(-1) ?? "2026-12-04"),
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
+    },
+    ...ARCADE_GAMES.map((g) => ({
+      url: `${BASE}/arcade/${g.slug}`,
+      lastModified: new Date(g.updated),
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
     })),
     // The Live Scoreboard opened on one sport, a page each (lib/tools/sportBoards.ts).
     ...SPORT_BOARDS.map((b) => ({

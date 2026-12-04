@@ -1,6 +1,8 @@
 // Run with: npm run test:ask
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ASSIST_CANNOT, ASSIST_EXPLAIN, NOTHING_READ } from "../tournament/assist";
 import type { Draft } from "../tournament/draft";
 import { DEFAULT_TOURNAMENT_POINTS } from "../tournament/types";
@@ -30,4 +32,12 @@ test("the instructions name every field the form takes and every list's own word
   // The site owner's own example is one the instructions cover.
   assert.match(TOURNAMENT_DRAFT_SYSTEM, /"4 matches per team"/);
   assert.doesNotMatch(TOURNAMENT_DRAFT_SYSTEM, /\bbook/i);
+});
+
+test("the reading's schema stays within what the API takes: at most 16 fields that may be null", () => {
+  const src = readFileSync(join(process.cwd(), "lib/ai/tournamentDraft.ts"), "utf8");
+  const schema = src.slice(src.indexOf("const Read = z.object({"), src.indexOf("export const TOURNAMENT_DRAFT_SYSTEM"));
+  const nullable = (schema.match(/\.nullable\(\)/g) ?? []).length;
+  assert.equal(nullable, 13);
+  assert.ok(nullable <= 16);
 });

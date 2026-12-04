@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { eachChoices, fixtureCount, makeFixtures } from "./fixtures";
-import { EACH_LABEL, eachNote, eachSays, leagueEach, PLAYOFF_COPY, playoffChoices, planSummary, SERIES_MATCHES, TRI_FINAL_DEFAULT, TRI_FINAL_LABEL, TRI_FINAL_SAYS, TRI_MATCHES } from "./plan";
+import { EACH_LABEL, eachNote, eachSays, leagueEach, pickEach, PLAYOFF_COPY, playoffChoices, planSummary, SERIES_MATCHES, TRI_FINAL_DEFAULT, TRI_FINAL_LABEL, TRI_FINAL_SAYS, TRI_MATCHES } from "./plan";
 import { MAX_SERIES } from "./types";
 
 test("a tri-series is offered by its league matches, and each offer makes exactly that many", () => {
@@ -72,6 +72,14 @@ test("every tournament is asked its league matches per team: a tri-series 2, 4, 
   assert.deepEqual(leagueEach(7, 3), { each: 4, settings: { legs: 1, each: 4 } });
   assert.deepEqual(leagueEach(4, 99), { each: 12, settings: { legs: 1, each: 12 } });
   for (let n = 3; n <= 16; n++) for (const k of eachChoices(n)) assert.equal(leagueEach(n, k).each, k);
+  // No number and legs 2 is home and away, whatever the teams become (a league from before this, and "Home and away" picked).
+  assert.deepEqual(leagueEach(5, null, 2), { each: 8, settings: { legs: 2 } });
+  assert.deepEqual(leagueEach(6, null, 2), { each: 10, settings: { legs: 2 } });
+  assert.deepEqual(leagueEach(6, null, 4), { each: 5, settings: { legs: 1 } });
+  // Picked on the control: everyone once and home and away are kept as "follow the teams", any other number as it is.
+  assert.deepEqual(pickEach(5, 4), { each: null, legs: 1 });
+  assert.deepEqual(pickEach(5, 8), { each: null, legs: 2 });
+  assert.deepEqual(pickEach(5, 6), { each: 6, legs: 1 });
 });
 
 test("the line under the number says what it means", () => {

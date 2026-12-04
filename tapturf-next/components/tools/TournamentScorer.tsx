@@ -9,7 +9,7 @@ import { trackTool } from "@/lib/analytics/tools";
 import { AWARD_KEYS, AWARD_NAME_MAX, AWARDS_COPY, AWARDS_DEFAULT, awardTitle, readAwardName, readAwards, type AwardKey, type Awards, type EndAward } from "@/lib/tournament/awards";
 import { legsOf } from "@/lib/tournament/fixtures";
 import { fixtureTitle } from "@/lib/tournament/format";
-import { leagueEach, planSummary, TRI_FINAL_DEFAULT } from "@/lib/tournament/plan";
+import { leagueEach, pickEach, planSummary, TRI_FINAL_DEFAULT } from "@/lib/tournament/plan";
 import { formatOf, isPlanned, plannedView, readPlan, type LocalMatch, type LocalTournament, type Plan, type PlannedView } from "@/lib/tournament/planned";
 import { formatLabel, qualifyWord, type Resolved } from "@/lib/tournament/standings";
 import type { Legs, Playoffs } from "@/lib/tournament/types";
@@ -628,8 +628,8 @@ function Setup({ onStart }: { onStart: (t: Tournament) => void }) {
 
   const pickFormat = (f: Format) => {
     setFormat(f);
-    // Only a tri-series goes round three or four times.
-    if (f !== "tri" && legs > 2) setLegs(1);
+    // A tri-series' times round and a round robin's are different things: going from one to the other starts at once round.
+    if ((f === "tri") !== (format === "tri")) setLegs(1);
     const n = FORMATS.find((x) => x.value === f)!.teams;
     setTeams((prev) => {
       const next = prev.slice(0, f === "roundrobin" ? Math.max(n, prev.length) : n);
@@ -641,7 +641,7 @@ function Setup({ onStart }: { onStart: (t: Tournament) => void }) {
   /** The plan the choices come to for this many teams: playoffs a round robin of that size cannot have give way to the final, then to none. */
   const planFor = (count: number): Plan => {
     const asked: Playoffs = format === "tri" ? (triFinal ? "final" : "none") : format === "roundrobin" ? playoffs : "none";
-    const want = format === "roundrobin" ? { ...leagueEach(count, each).settings, matches: seriesLength } : { legs: legsOf({ format: formatOf(format), legs }), matches: seriesLength };
+    const want = format === "roundrobin" ? { ...leagueEach(count, each, legs).settings, matches: seriesLength } : { legs: legsOf({ format: formatOf(format), legs }), matches: seriesLength };
     const first = readPlan({ ...want, playoffs: asked }, format, count)!;
     return first.playoffs === asked || asked === "none" ? first : readPlan({ ...want, playoffs: "final" }, format, count)!;
   };
@@ -710,8 +710,12 @@ function Setup({ onStart }: { onStart: (t: Tournament) => void }) {
           teams={rows}
           legs={legs}
           onLegs={setLegs}
-          each={leagueEach(rows, each).each}
-          onEach={setEach}
+          each={leagueEach(rows, each, legs).each}
+          onEach={(k) => {
+            const p = pickEach(rows, k);
+            setEach(p.each);
+            setLegs(p.legs);
+          }}
           series={seriesLength}
           onSeries={setSeriesLength}
           playoffs={format === "roundrobin" ? playoffs : null}

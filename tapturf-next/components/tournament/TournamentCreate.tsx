@@ -16,7 +16,7 @@ import { Field, NumberInput, PrimaryButton, TextInput } from "@/components/tools
 import { VisibilityChoice } from "@/components/live/VisibilityChoice";
 import { LISTED_BY_DEFAULT } from "@/lib/live/visibility";
 import { AWARDS_COPY, AWARDS_DEFAULT, type AwardKey } from "@/lib/tournament/awards";
-import { leagueEach, planSummary, TRI_FINAL_DEFAULT } from "@/lib/tournament/plan";
+import { leagueEach, pickEach, planSummary, TRI_FINAL_DEFAULT } from "@/lib/tournament/plan";
 import { AwardChoices } from "./AwardChoices";
 import { FixtureChoices } from "./FixtureChoices";
 import { TournamentAssist } from "./TournamentAssist";
@@ -67,7 +67,7 @@ export function TournamentCreate() {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<Kind>("playoffs");
   const [legs, setLegs] = useState<Legs>(1);
-  // A league's matches per team; null: everyone plays everyone once, whatever the number of teams becomes (lib/tournament/plan.ts leagueEach).
+  // A league's matches per team; null: by its legs (once, or home and away), whatever the number of teams becomes (lib/tournament/plan.ts leagueEach, pickEach).
   const [each, setEach] = useState<number | null>(null);
   const [playoffs, setPlayoffs] = useState<Exclude<Playoffs, "none">>("semis");
   const [triFinal, setTriFinal] = useState<boolean>(TRI_FINAL_DEFAULT);
@@ -83,6 +83,8 @@ export function TournamentCreate() {
   const [starts, setStarts] = useState("");
   const [ends, setEnds] = useState("");
   const [more, setMore] = useState(false);
+  /** The setup helper is reading a message: the form is held still until its answer is in. */
+  const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -160,8 +162,8 @@ export function TournamentCreate() {
     setKind(k);
     setTeams((prev) => teamsFor(k, prev));
     if (k === "playoffs" && teams.length < 4) setPlayoffs("semis");
-    // Only a tri-series goes round three or four times.
-    if (k !== "tri" && legs > 2) setLegs(1);
+    // A tri-series' times round and a league's are different things: going from one to the other starts at once round.
+    if ((k === "tri") !== (kind === "tri")) setLegs(1);
   };
 
   // The settings the form comes to (lib/tournament/draft.ts draftSettings: the one place that works them out, for this screen and for the setup helper's preview).
@@ -236,8 +238,10 @@ export function TournamentCreate() {
           {SIGN_IN_COPY.back}
         </p>
       )}
-      <TournamentAssist form={form()} userId={user?.id ?? null} onApply={applyAssisted} onSignIn={signInFirst} disabled={busy} />
+      <TournamentAssist form={form()} userId={user?.id ?? null} onApply={applyAssisted} onSignIn={signInFirst} onBusy={setReading} disabled={busy} />
 
+      {/* Held still while the helper reads a message, so nothing typed meanwhile is lost to its answer. */}
+      <fieldset disabled={reading} aria-busy={reading} className={`min-w-0 space-y-6 ${reading ? "opacity-60" : ""}`}>
       <Field label="Tournament name" htmlFor="tc-name">
         <TextInput id="tc-name" value={name} onChange={setName} placeholder="Sunday Box League" maxLength={60} />
       </Field>
@@ -266,8 +270,12 @@ export function TournamentCreate() {
             teams={teams.length}
             legs={legs}
             onLegs={setLegs}
-            each={leagueEach(teams.length, each).each}
-            onEach={setEach}
+            each={leagueEach(teams.length, each, legs).each}
+            onEach={(k) => {
+              const p = pickEach(teams.length, k);
+              setEach(p.each);
+              setLegs(p.legs);
+            }}
             series={series}
             onSeries={setSeries}
             playoffs={kind === "playoffs" ? (teams.length < 4 ? "final" : playoffs) : null}
@@ -391,6 +399,7 @@ export function TournamentCreate() {
         {/* Nothing while the sign-in is still being read: no line that changes under the button. */}
         {(user || settled) && <p className="mt-2 text-[12px] leading-snug text-primary-500 text-center">{signedOut ? SIGN_IN_COPY.why : SIGN_IN_COPY.kept}</p>}
       </div>
+      </fieldset>
     </form>
   );
 }

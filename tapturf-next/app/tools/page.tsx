@@ -77,6 +77,18 @@ export default function ToolsHub() {
       </ul>
       {/* Each sport's own scoreboard page, and cricket's scorer: one tap from the hub (lib/tools/sportBoards.ts). */}
       <SportBoardLinks />
+      {/* TapTurf Arcade (lib/arcade/games.ts): one quiet line, the tools stay the page. */}
+      <p className="mt-4 text-[14px] text-primary-600">
+        Waiting for your turn to bat?{" "}
+        <Link href="/arcade/smash-the-window" className="font-semibold text-accent-700 underline underline-offset-2">
+          Play Smash the Neighbour&rsquo;s Window
+        </Link>{" "}
+        in the{" "}
+        <Link href="/arcade" className="font-semibold text-accent-700 underline underline-offset-2">
+          TapTurf Arcade
+        </Link>
+        .
+      </p>
       {/* Live tournaments (/tournament/new); shows once the server can take them. */}
       <StartLiveCta tool="tools_hub" className="mt-3 sm:mt-4" />
       {/* One quiet line: uses made while signed in earn medals (lib/profile/medals.ts). The tools need no sign-in, and this never asks for one. */}

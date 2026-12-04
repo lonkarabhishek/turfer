@@ -30,14 +30,14 @@ const indiaDay = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0
  * It sits inside the create form, so its button is a plain button and
  * Enter is handled here (no form of its own).
  */
-export function TournamentAssist({ form, userId, onApply, onSignIn, disabled = false }: { form: Draft; userId: string | null; onApply: (d: Draft) => void; onSignIn: () => void; disabled?: boolean }) {
+export function TournamentAssist({ form, userId, onApply, onSignIn, onBusy, disabled = false }: { form: Draft; userId: string | null; onApply: (d: Draft) => void; onSignIn: () => void; /** While a message is being read: the form below is held still, so nothing typed meanwhile is lost to the answer. */ onBusy?: (busy: boolean) => void; disabled?: boolean }) {
   const id = useId();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [signIn, setSignIn] = useState(false);
   /** The last answer, with the form as it was before it. */
-  const [last, setLast] = useState<{ said: AssistField[]; notes: string[]; before: Draft; settledBefore: AssistField[] } | null>(null);
+  const [last, setLast] = useState<{ said: AssistField[]; notes: string[]; before: Draft; settledBefore: AssistField[]; /** The form as the answer (and any choice on the card) left it: Undo is offered only while it is still that. */ after: string } | null>(null);
   /** What a message has already said, so the card does not ask about it again. */
   const [settled, setSettled] = useState<AssistField[]>([]);
   const [example, setExample] = useState(0);
@@ -51,14 +51,18 @@ export function TournamentAssist({ form, userId, onApply, onSignIn, disabled = f
     const v = text.replace(/\s+/g, " ").trim();
     if (v.length < ASSIST_TEXT_MIN || busy || disabled) return;
     setBusy(true);
+    onBusy?.(true);
     setError(null);
     setSignIn(false);
+    // A timer of our own: AbortSignal.timeout is not in every browser people play cricket with.
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), WAIT_MS);
     try {
       const r = await fetch("/api/tournament/draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: v, form, ...(userId ? { uid: userId } : { aid: anonId() }) }),
-        signal: AbortSignal.timeout(WAIT_MS),
+        signal: stop.signal,
       });
       if (r.status === 401) {
         setSignIn(true);
@@ -69,7 +73,7 @@ export function TournamentAssist({ form, userId, onApply, onSignIn, disabled = f
         return;
       }
       const out = (await r.json()) as AssistResult;
-      setLast({ said: out.said, notes: out.notes, before: form, settledBefore: settled });
+      setLast({ said: out.said, notes: out.notes, before: form, settledBefore: settled, after: JSON.stringify(out.form) });
       // A new kind of tournament starts the questions again: what was said for a league says nothing about a tri-series.
       const sameKind = (out.form.kind === "playoffs" ? "league" : out.form.kind) === (form.kind === "playoffs" ? "league" : form.kind);
       setSettled(sameKind ? [...new Set([...settled, ...out.said])] : out.said);
@@ -79,7 +83,9 @@ export function TournamentAssist({ form, userId, onApply, onSignIn, disabled = f
     } catch {
       setError(ASSIST_COPY.failed);
     } finally {
+      clearTimeout(timer);
       setBusy(false);
+      onBusy?.(false);
     }
   };
 
@@ -87,6 +93,8 @@ export function TournamentAssist({ form, userId, onApply, onSignIn, disabled = f
   // What is set, from the form as it was before the message to the form as it is now: a choice tapped on the card, or a change made in the form below, shows here too.
   const did = last ? didOf(last.before, form, last.said) : [];
   const offers = last ? assistOffers(form, settled) : [];
+  // Undo puts the whole form back as it was before the message, so it is offered only until something is changed by hand below.
+  const untouched = !!last && JSON.stringify(form) === last.after;
   const chip = (on: boolean) => `press-tight min-h-11 px-3.5 rounded-full border text-[14px] font-semibold ${on ? "border-primary-900 bg-primary-900 text-white" : "border-primary-200 bg-white text-primary-800 hover:border-accent-400"}`;
 
   return (
@@ -102,7 +110,8 @@ export function TournamentAssist({ form, userId, onApply, onSignIn, disabled = f
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            // Enter sends, except while a word is still being composed (Hindi and Marathi keyboards).
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void run();
             }
@@ -184,7 +193,11 @@ export function TournamentAssist({ form, userId, onApply, onSignIn, disabled = f
                     <p className="text-[13px] font-semibold text-primary-800 mb-1.5">{o.label}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {o.choices.map((c) => (
-                        <button key={String(c.value)} type="button" aria-pressed={o.value === c.value} disabled={disabled} onClick={() => onApply(withOffer(form, o.field, c.value, indiaDay()))} className={chip(o.value === c.value)}>
+                        <button key={String(c.value)} type="button" aria-pressed={o.value === c.value} disabled={disabled} onClick={() => {
+                          const picked = withOffer(form, o.field, c.value, indiaDay());
+                          setLast({ ...last, after: JSON.stringify(picked) });
+                          onApply(picked);
+                        }} className={chip(o.value === c.value)}>
                           {c.label}
                         </button>
                       ))}
@@ -197,6 +210,7 @@ export function TournamentAssist({ form, userId, onApply, onSignIn, disabled = f
 
           <div className="flex items-center justify-between gap-3">
             <p className="text-[12px] leading-snug text-primary-500">{ASSIST_COPY.check}</p>
+            {untouched && (
             <button
               type="button"
               onClick={() => {
@@ -209,6 +223,7 @@ export function TournamentAssist({ form, userId, onApply, onSignIn, disabled = f
             >
               <Undo2 className="w-4 h-4" aria-hidden /> {ASSIST_COPY.undo}
             </button>
+            )}
           </div>
         </div>
       )}

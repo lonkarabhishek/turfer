@@ -155,6 +155,9 @@ export function applyAssist(before: Draft, read: AssistRead, today: string): Ass
   if (named) {
     const old = new Map(before.teams.filter((t) => t.name.trim()).map((t) => [lower(t.name.trim()), t]));
     rows = named.names.map((n) => ({ name: n, short: old.get(lower(n))?.short ?? "" }));
+    // A number said with the names is how many teams there are: "8 teams, two of them Titans and Kings" is eight rows, two named.
+    const keep = whole(read.team_count, 2, MAX_TEAMS) ?? 0;
+    if (keep > rows.length) rows = resize(rows, keep);
     if (named.cut) notes.push(`A tournament takes up to ${MAX_TEAMS} teams, so the first ${MAX_TEAMS} are in.`);
     said.push("teams");
   } else if (count !== null) {
@@ -179,7 +182,7 @@ export function applyAssist(before: Draft, read: AssistRead, today: string): Ass
   const n = rows.length;
 
   // What comes after the league.
-  let playoffs: Playoffs = read.playoffs === "none" || read.playoffs === "final" || read.playoffs === "semis" || read.playoffs === "ipl" ? read.playoffs : format === was ? playoffsOf(before) : format === "league" ? before.playoffs : format === "tri" && before.triFinal ? "final" : "none";
+  let playoffs: Playoffs = read.playoffs === "none" || read.playoffs === "final" || read.playoffs === "semis" || read.playoffs === "ipl" ? read.playoffs : format === was ? playoffsOf(before) : format === "league" ? (was === "tri" && !before.triFinal ? "none" : before.playoffs) : format === "tri" && before.triFinal ? "final" : "none";
   const wanted = read.playoffs !== null && playoffs === read.playoffs;
   if (wanted) said.push("playoffs");
   const allowed = allowedPlayoffs({ format }, n);
@@ -194,6 +197,8 @@ export function applyAssist(before: Draft, read: AssistRead, today: string): Ass
 
   // The league matches each team plays, or a series' length.
   let each: number | null = format === "league" && was === "league" ? (before.each ?? null) : null;
+  // A league with no number goes by its legs: 2 is home and away, following the teams.
+  let twice = format === "league" && was === "league" && each === null && before.legs === 2;
   let legs = before.legs;
   let series = before.series;
   const want = whole(read.matches_each, 1, 999);
@@ -205,14 +210,17 @@ export function applyAssist(before: Draft, read: AssistRead, today: string): Ass
         notes.push(want > most ? `The most is ${most} league matches each with ${n} teams.` : `${n} teams cannot all play ${want} (one team would be a match short), so it is ${fits} each.`);
       }
       each = fits;
+      twice = false;
       said.push("each");
     } else if (each !== null) {
       const fits = snapEach(n, each)!;
       if (fits !== each) notes.push(`With ${n} teams, ${each} league matches each does not work out, so it is ${fits}.`);
       each = fits;
     }
-    // Everyone once is "follow the teams": it stays right as teams are added.
-    if (each === n - 1) each = null;
+    // Everyone once and home and away are "follow the teams": they stay what they say as teams are added.
+    if (each === 2 * (n - 1)) twice = true;
+    if (each === n - 1 || each === 2 * (n - 1)) each = null;
+    legs = twice ? 2 : 1;
   } else if (format === "tri") {
     if (want !== null) {
       const fits = TRI_MATCHES.reduce((best, x) => (Math.abs(x.each - want) < Math.abs(best.each - want) ? x : best));
@@ -245,6 +253,7 @@ export function applyAssist(before: Draft, read: AssistRead, today: string): Ass
   const starts = day(read.starts) ?? before.starts;
   const endAsked = read.ends === read.starts && read.ends !== null ? null : day(read.ends);
   let ends = endAsked ?? before.ends;
+  if (endAsked && starts && endAsked < starts) notes.push("The last day came out before the first, so only the first is set. Pick the other under Venue, dates and points below.");
   if (format === "tri" || (ends && starts && ends < starts)) ends = "";
 
   const awards = Array.isArray(read.awards) ? AWARD_KEYS.filter((k) => (read.awards as string[]).includes(k)) : null;

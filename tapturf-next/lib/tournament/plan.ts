@@ -50,18 +50,29 @@ export function eachNote(teams: number): string | null {
 }
 
 /**
- * A league's matches per team as its settings keep it. asked null:
- * everyone plays everyone once, whatever the number of teams becomes. A
- * number the teams cannot all be given moves to the nearest one they can
- * (snapEach). Once and twice round are kept as `legs`, as they always
- * were; anything else as `each`.
+ * A league's matches per team as its settings keep it. asked null: by its
+ * times round (legs 2 is home and away, anything else once), whatever the
+ * number of teams becomes. A number the teams cannot all be given moves
+ * to the nearest one they can (snapEach). Once and twice round are kept
+ * as `legs`, as they always were; anything else as `each`.
  */
-export function leagueEach(teams: number, asked: number | null): { each: number; settings: { legs: Legs; each?: number } } {
+export function leagueEach(teams: number, asked: number | null, legs: Legs = 1): { each: number; settings: { legs: Legs; each?: number } } {
   const full = Math.max(0, teams - 1);
-  const each = asked === null ? full : (snapEach(teams, asked) ?? full);
+  const each = asked === null ? (legs === 2 ? 2 : 1) * full : (snapEach(teams, asked) ?? full);
   if (each === full || teams < 3) return { each: full, settings: { legs: 1 } };
   if (each === 2 * full) return { each, settings: { legs: 2 } };
   return { each, settings: { legs: 1, each } };
+}
+
+/**
+ * A number picked on the control, as the form keeps it: everyone once and
+ * home and away are kept as "follow the teams" (no number, legs 1 or 2),
+ * so they stay what they say when a team is added or removed; any other
+ * number is kept as picked.
+ */
+export function pickEach(teams: number, picked: number): { each: number | null; legs: Legs } {
+  const full = teams - 1;
+  return picked === full ? { each: null, legs: 1 } : picked === 2 * full ? { each: null, legs: 2 } : { each: picked, legs: 1 };
 }
 
 /**

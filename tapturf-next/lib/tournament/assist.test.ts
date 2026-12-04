@@ -107,6 +107,11 @@ test("teams: a full list of names, kept codes, no blanks or doubles; a number re
   assert.equal(many.form.teams.length, 16);
   assert.deepEqual(many.notes, ["A tournament takes up to 16 teams, so the first 16 are in."]);
   creatable(many.form);
+  // A number said with the names: that many rows, the names first.
+  const some = applyAssist(OPEN, read({ teams: ["Titans", "Kings", "Royals"], team_count: 8, playoffs: "ipl" }), TODAY);
+  assert.deepEqual(names(some.form), ["Titans", "Kings", "Royals", "", "", "", "", ""]);
+  assert.equal(playoffsOf(some.form), "ipl");
+  creatable(some.form);
   const count = applyAssist(start, read({ team_count: 7 }), TODAY);
   assert.deepEqual(names(count.form), ["Titans", "Kings", "", "", "", "", ""]);
   assert.ok(count.did.includes("7 teams, 2 named"));
@@ -277,5 +282,31 @@ test("the route and the box: Ask's own budget, nothing made, the model's words n
   // Inside the create form: a plain button, never a submit, so it cannot create by accident.
   assert.doesNotMatch(box, /type="submit"|<form/);
   const create = src("components/tournament/TournamentCreate.tsx");
-  assert.match(create, /<TournamentAssist form=\{form\(\)\} userId=\{user\?\.id \?\? null\} onApply=\{applyAssisted\} onSignIn=\{signInFirst\} disabled=\{busy\} \/>/);
+  assert.match(create, /<TournamentAssist form=\{form\(\)\} userId=\{user\?\.id \?\? null\} onApply=\{applyAssisted\} onSignIn=\{signInFirst\} onBusy=\{setReading\} disabled=\{busy\} \/>/);
+  // While a message is being read the form is held still, and Undo is offered only while the form is as the answer left it.
+  assert.match(create, /<fieldset disabled=\{reading\} aria-busy=\{reading\}/);
+  assert.match(box, /const untouched = !!last && JSON\.stringify\(form\) === last\.after;/);
+  assert.match(box, /!e\.nativeEvent\.isComposing/);
+});
+
+test("everyone once and home and away follow the teams; a tri-series with no final becomes a league with no playoffs", () => {
+  // Home and away, said or picked, is kept as legs 2 with no number, so a team added later keeps it home and away.
+  const twice = applyAssist(OPEN, read({ matches_each: 8 }), TODAY);
+  assert.deepEqual([twice.form.each, twice.form.legs, eachNow(twice.form)], [undefined, 2, 8]);
+  const six = applyAssist(twice.form, read({ team_count: 6 }), TODAY);
+  assert.deepEqual([six.form.each, six.form.legs, eachNow(six.form)], [undefined, 2, 10]);
+  assert.equal(creatable(six.form).settings.legs, 2);
+  // Back to a number, then to everyone once.
+  assert.deepEqual([withOffer(six.form, "each", 4, TODAY).each, withOffer(six.form, "each", 4, TODAY).legs], [4, 1]);
+  assert.deepEqual([withOffer(six.form, "each", 5, TODAY).each, withOffer(six.form, "each", 5, TODAY).legs], [undefined, 1]);
+  // A draft kept from before matches per team: a league with legs 2 is still home and away.
+  assert.equal(eachNow({ ...OPEN, legs: 2 }), 8);
+  // A tri-series' times round is not a league's: leaving it starts at once round.
+  const tri = applyAssist(OPEN, read({ format: "tri", matches_each: 4, playoffs: "none" }), TODAY);
+  const league = applyAssist(tri.form, read({ team_count: 6 }), TODAY);
+  assert.deepEqual([league.form.kind, league.form.legs, eachNow(league.form), playoffsOf(league.form)], ["league", 1, 5, "none"]);
+  // One with a final goes to the league's own playoffs.
+  assert.equal(applyAssist(applyAssist(OPEN, read({ format: "tri" }), TODAY).form, read({ team_count: 6 }), TODAY).form.kind, "playoffs");
+  // A last day before the first is not kept, and the card says so.
+  assert.deepEqual(applyAssist(OPEN, read({ starts: "2026-12-10", ends: "2026-12-08" }), TODAY).notes, ["The last day came out before the first, so only the first is set. Pick the other under Venue, dates and points below."]);
 });

@@ -678,7 +678,9 @@ const SECTIONS: LegalSection[] = [
         you tap; it keeps nothing and does not change how pages load. If you open the Umpire Counter, your browser also
         keeps a copy of that one page and the files it needs, with a small script of the same kind that shows the copy
         when there is no network, so the counter opens at a ground with no signal; that copy holds nothing you tapped,
-        and it is used for that page only. If you turn on notifications, the
+        and it is used for that page only. If you play a game in TapTurf Arcade, your browser keeps your best
+        score, how many windows you have smashed, the ball and bat you picked and whether you turned its sound
+        off, so they are there next time; none of it is sent to us. If you turn on notifications, the
         browser keeps its push address for us and notes which account turned them on. None of this is sent to us except the sign-in
         token, which identifies you to our server, the city you picked and whether you picked it or let your
         location find it (for the city note described under &ldquo;Your city&rdquo;), that one summary when

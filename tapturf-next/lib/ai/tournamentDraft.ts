@@ -29,7 +29,8 @@ const Read = z.object({
   starts: z.string().nullable(),
   ends: z.string().nullable(),
   awards: z.array(z.enum(["match", "player", "batter", "bowler", "fielder"])).nullable(),
-  points: z.object({ win: z.number().nullable(), tie: z.number().nullable(), no_result: z.number().nullable(), loss: z.number().nullable() }).nullable(),
+  // All four numbers when points are mentioned at all (the ones not said are CURRENT FORM's): the API takes at most 16 fields that may be null, and this keeps the schema at 13.
+  points: z.object({ win: z.number(), tie: z.number(), no_result: z.number(), loss: z.number() }).nullable(),
   visibility: z.enum(["public", "private"]).nullable(),
   cannot: z.array(z.enum(ASSIST_CANNOT)),
   explain: z.array(z.enum(ASSIST_EXPLAIN)),
@@ -43,14 +44,14 @@ Fields:
 - name: the tournament's own name when the message gives one ("call it Sunday Box League"). Not a team name. Null otherwise.
 - format: "league" (three or more teams with a points table, with or without playoffs), "tri" (a tri-series: exactly three teams), "series" (exactly two teams playing each other a few times: "bilateral", "best of 5", "3 match series"). Null when the message does not say and the teams do not decide it.
 - teams: when the message names teams, adds a team, removes one or renames one, the COMPLETE list of team names after the change, in order: keep the names in CURRENT FORM exactly as written unless told otherwise, leave out teams with no name yet. Null when no team is named.
-- team_count: how many teams, when the message gives a number and no names ("8 teams", "make it 6 teams", "ek team aur" is one more than now). Null when teams is set.
+- team_count: how many teams there should be, whenever the message gives a number ("8 teams", "make it 6 teams", "8 teams, two of them Titans and Kings"; "ek team aur" is one more than now). Null when no number of teams is said.
 - matches_each: how many LEAGUE matches each team plays, before any playoffs ("4 matches per team", "each side plays 4", "har team 4 match khelegi", "4 games each before playoffs"). "Everyone plays everyone once", "single round robin", "sabse ek ek baar" is one less than the number of teams. "Home and away", "double round robin", "twice each" is twice that. When the message gives the league's total instead ("12 league matches" with 6 teams), give total times two divided by the teams when that is a whole number. In a tri-series it is also per team: each team playing the other two once is 2, twice is 4.
 - series_matches: for a two-team series, how many matches ("best of 5" is 5, "3 match series" is 3).
 - playoffs: what comes after the league. "semis": semi-finals then a final ("knockouts for the top 4", "semi final aur final"). "ipl": the IPL's way for the top four, with Qualifier 1, Eliminator and Qualifier 2 ("IPL style", "playoffs like IPL", "qualifier and eliminator", "top two get a second chance"); the plain word "playoffs" means this too. "final": only a final for the top two. "none": no playoffs, the table decides ("league only", "table topper wins", "no final").
 - overs: overs a side ("8 overs", "T10" is 10, "T20" is 20).
 - starts, ends: YYYY-MM-DD in India. TODAY is given. "Tomorrow", "kal" is tomorrow; a weekday name is the next such day, today included; "this weekend" starts on the coming Saturday and ends on the Sunday after it; one day only: set starts and leave ends null.
 - awards: the complete list the tournament should give, from "match" (player or man of the match), "player" (player or man of the series or tournament), "batter" (best batter), "bowler" (best bowler), "fielder" (best fielder). "No awards" is an empty list. Null when awards are not mentioned.
-- points: points for a win, a tie, a no result and a loss, only the ones the message gives; the others null. Null when points are not mentioned.
+- points: points for a win, a tie, a no result and a loss: all four numbers, the ones the message gives and, for the rest, the numbers in CURRENT FORM. Null when points are not mentioned.
 - visibility: "private" (only by its link, "don't list it", "sirf link se") or "public".
 - cannot: things the message asks for that this form cannot do. "quarter_finals"; "groups" (pools, group stage); "third_place" (a third-place or bronze match); "knockout" (a straight knockout with no league at all); "schedule" (a day or time for each match, how many matches a day, which ground); "players" (squads, captains, player names); "venue" (naming the turf or ground); "other" (anything else it asks for that no field above can hold: entry fees, prize money, umpires, rules of play). Still set every field you can.
 - explain: when the message asks what something means or how it works: "ipl", "semis", "final", "each" (matches per team), "nrr" (net run rate, how ties on points are split), "awards", "private". Empty otherwise.

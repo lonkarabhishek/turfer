@@ -215,5 +215,5 @@ test("the privacy page says what is listed, the default, and how to make it priv
   assert.match(page, /From 1 December 2026 a tournament you start is public unless you choose Private: it is also listed on TapTurf&rsquo;s Live page/);
   assert.match(page, /it is on neither that page nor its turf&rsquo;s page: only people you send the link to can open it\. This also applies to a tournament started before then: if yours is one that is listed, we sent you a notice in the app\./);
   assert.match(page, /whether you picked Public or Private for a live link, when turning it on sends you to sign in first\./);
-  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-03";/);
+  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-04";/);
 });

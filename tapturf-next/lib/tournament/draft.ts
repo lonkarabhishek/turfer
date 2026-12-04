@@ -26,9 +26,9 @@ const KINDS: readonly DraftKind[] = ["league", "playoffs", "bilateral", "tri"];
 export type Draft = {
   name: string;
   kind: DraftKind;
-  /** A tri-series' times round. */
+  /** A tri-series' times round; a league's when it has no `each`: 2 is home and away, anything else once. */
   legs: Legs;
-  /** A league's matches per team, when the organiser picked a number; absent: everyone plays everyone once (lib/tournament/plan.ts leagueEach). */
+  /** A league's matches per team, when the organiser picked a number that is neither; absent: by its legs, following the teams (lib/tournament/plan.ts leagueEach, pickEach). */
   each?: number;
   playoffs: "semis" | "final" | "ipl";
   triFinal: boolean;
@@ -150,7 +150,7 @@ export function draftSettings(d: Draft): Settings {
   const awards = d.awards ?? [];
   return {
     format,
-    ...(format === "league" ? leagueEach(d.teams.length, d.each ?? null).settings : { legs: legsOf({ format, legs: d.legs }) }),
+    ...(format === "league" ? leagueEach(d.teams.length, d.each ?? null, d.legs).settings : { legs: legsOf({ format, legs: d.legs }) }),
     matches: d.kind === "bilateral" ? d.series : 0,
     playoffs: d.kind === "playoffs" ? (d.teams.length < 4 ? "final" : d.playoffs) : d.kind === "tri" && d.triFinal ? "final" : "none",
     overs: d.overs,
