@@ -157,6 +157,9 @@ function whyOf(why: string, team?: string): { text: string; at: SectionKey } {
   }
 }
 
+/** The field to bring into view for each reason. */
+const FIELD_OF: Record<string, string> = { name: "set-name-in", purse: "set-purse", purse_small: "set-purse", spent: "set-purse", basePrice: "set-base", squad: "set-min", timer: "set-timer" };
+
 type SectionKey = "name" | "money" | "squad" | "steps" | "clock" | "bids" | "next" | "registration" | "tournament";
 
 function Section({ at, title, blurb, error, children }: { at: SectionKey; title: string; blurb?: ReactNode; error?: string | null; children: ReactNode }) {
@@ -290,7 +293,8 @@ export function SettingsTab({ desk }: { desk: DeskCtx }) {
     setRefused(null);
     if (problem) {
       setTried(true);
-      document.getElementById(`set-${problem.at}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      // The field itself, so the sticky Save bar never sits over what needs fixing.
+      (document.getElementById(FIELD_OF[why ?? ""] ?? "") ?? document.getElementById(`set-${problem.at}`))?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
     const r = await run({ op: "settings", name, settings, ...(form.purseAll ? { purseAll: true } : {}) }, { quiet: true });

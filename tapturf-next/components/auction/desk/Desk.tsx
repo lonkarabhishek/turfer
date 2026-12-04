@@ -386,13 +386,13 @@ function SetupCard({ desk, waiting, go }: { desk: DeskCtx; waiting: number; go: 
           <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
             {rows.map((r) => (
               <li key={r.key}>
-                <button type="button" onClick={() => go(r.tab)} className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border border-primary-100 bg-primary-50/60 px-3 py-2 text-left hover:border-primary-300">
+                <button type="button" onClick={() => go(r.tab)} className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl border border-primary-100 bg-primary-50/60 px-3 py-2 text-left hover:border-primary-300 sm:min-h-[56px]">
                   <span aria-hidden className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${r.state === "ok" ? "bg-accent-600 text-white" : r.state === "todo" ? "bg-amber-400 text-amber-950" : "border-2 border-primary-300 text-transparent"}`}>
                     {r.state === "ok" ? <Check className="h-4 w-4" /> : r.state === "todo" ? <span className="text-[14px] font-extrabold leading-none">!</span> : null}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-semibold leading-tight text-primary-900">{r.title}</span>
-                    <span className="mt-0.5 block text-[13px] leading-snug text-primary-500">{r.hint}</span>
+                    <span className={`mt-0.5 text-[13px] leading-snug text-primary-500 ${r.state === "todo" ? "block" : "hidden sm:block"}`}>{r.hint}</span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-primary-400" aria-hidden />
                 </button>

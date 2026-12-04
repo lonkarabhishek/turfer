@@ -137,9 +137,10 @@ export function BidBar({ live, me, bidding, won, className = "" }: { live: LiveA
           Reconnecting...
         </p>
       )}
-      <div className="mx-auto w-full max-w-3xl px-3 pb-2.5 pt-3 sm:px-5 md:max-lg:pr-40 lg:px-3">
+      {/* Two rows; side by side on a screen too short for both (a phone on its side). */}
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-3 pb-2.5 pt-3 sm:px-5 md:max-lg:pr-40 lg:px-3 max-lg:[@media(max-height:480px)]:flex-row max-lg:[@media(max-height:480px)]:items-center max-lg:[@media(max-height:480px)]:gap-3 max-lg:[@media(max-height:480px)]:pb-2 max-lg:[@media(max-height:480px)]:pt-2.5">
         {isLive && (
-          <div className="mb-2 flex h-11 items-center gap-2">
+          <div className="flex h-11 min-w-0 items-center gap-2 max-lg:[@media(max-height:480px)]:flex-1">
             <div className="min-w-0 flex-1" role="status" aria-live="polite">
               {flash && tone ? (
                 <p key={flash.id} className={`auction-pop flex h-11 items-center gap-2 rounded-xl border px-2.5 font-extrabold leading-[1.15] ${flash.text.length > 26 ? "text-[13px]" : flash.text.length > 18 ? "text-[14px]" : "text-[15px]"}`} style={{ background: tone.bg, borderColor: tone.line, color: tone.ink }}>
@@ -215,7 +216,7 @@ export function BidBar({ live, me, bidding, won, className = "" }: { live: LiveA
         )}
 
         {note ? (
-          <div role="status" aria-live="polite">
+          <div role="status" aria-live="polite" className="min-w-0 max-lg:[@media(max-height:480px)]:flex-1">
             <NotePanel note={note} />
           </div>
         ) : (
@@ -224,7 +225,7 @@ export function BidBar({ live, me, bidding, won, className = "" }: { live: LiveA
             disabled={over || busy}
             aria-describedby={over ? "bid-over" : undefined}
             onClick={() => send(choices[0])}
-            className={`flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl text-[22px] font-black leading-none tracking-tight transition-transform ${over ? "cursor-not-allowed border border-white/15 bg-white/10 text-white/45" : "auction-gold-fill shadow-[0_6px_22px_-6px_rgba(245,196,81,0.65)] active:scale-[0.98]"} ${busy ? "opacity-80" : ""}`}
+            className={`flex h-14 w-full min-w-0 items-center justify-center gap-2.5 rounded-2xl text-[22px] font-black leading-none tracking-tight transition-transform max-lg:[@media(max-height:480px)]:flex-1 ${over ? "cursor-not-allowed border border-white/15 bg-white/10 text-white/45" : "auction-gold-fill shadow-[0_6px_22px_-6px_rgba(245,196,81,0.65)] active:scale-[0.98]"} ${busy ? "opacity-80" : ""}`}
           >
             {busy ? (
               <>
