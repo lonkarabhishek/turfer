@@ -162,7 +162,9 @@ test("every place that starts something offers the choice, public first", () => 
   const create = read("components/tournament/TournamentCreate.tsx");
   assert.match(create, /const \[listed, setListed\] = useState<boolean>\(LISTED_BY_DEFAULT\);/);
   assert.match(create, /<VisibilityChoice kind="tournament" value=\{listed\} onChange=\{setListed\} disabled=\{busy\} \/>/);
-  assert.match(create, /ends: kind !== "tri" && ends && \(!starts \|\| ends >= starts\) \? ends : null,\n\s+listed,\n/, "sent with the settings on create");
+  // Sent with the settings on create: the form's settings are worked out in one place, which carries the choice.
+  assert.match(create, /\(\) => draftSettings\(\{ name: "", kind, legs, .*, listed, awards \}\),/);
+  assert.match(read("lib/tournament/draft.ts"), /\.\.\.\(typeof d\.listed === "boolean" \? \{ listed: d\.listed \} : \{\}\),/, "sent with the settings on create");
   const sheets = read("components/tournament/OrganiserSheets.tsx");
   assert.match(sheets, /const \[listed, setListed\] = useState<boolean \| undefined>\(t\.settings\.listed\);/);
   assert.match(sheets, /\.\.\.\(listed === undefined \? \{\} : \{ listed \}\) \};/, "a tournament that never chose is left as it is by a save that does not choose");

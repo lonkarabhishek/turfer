@@ -285,7 +285,14 @@ const SECTIONS: LegalSection[] = [
           of the match, player of the series or tournament, best batter, bowler and fielder), which ones it
           gives and any winner&rsquo;s name you type are sent too and shown on its page; type a
           player&rsquo;s name only. For matches scored live its page also shows who leads each award, worked
-          out from those matches&rsquo; scorecards. A tournament kept with your account
+          out from those matches&rsquo; scorecards. If you describe your tournament in your own words on
+          the setup screen instead of filling in the form, that message and the form as it stands (the
+          tournament&rsquo;s and teams&rsquo; names, the format, overs, dates, awards and points; not the
+          venue, and not who you are) go to our server and are read by Anthropic&rsquo;s AI, which fills in
+          the form for you to check; nothing is created until you tap Create. We keep the start of that
+          message, as we do a question typed into Ask TapTurf, with your account if you are signed in or a
+          random tag from your browser if you are not, so we can see what people ask for and that it is read
+          right. A tournament kept with your account
           (you were signed in when you made it, or signed in on its page since) with a TapTurf turf picked as
           its venue is listed on that turf&rsquo;s page while it is on, with its name, format, progress and
           links to its page and to any of its matches being scored live, never who organises it; one run
@@ -516,7 +523,8 @@ const SECTIONS: LegalSection[] = [
           <li>Google Firebase, which sends and verifies phone one-time codes.</li>
           <li>
             Anthropic, whose AI checks a profile photo you upload before it shows, checks the photos you add
-            to a report and the photos turf owners add, and answers questions in Ask TapTurf.
+            to a report and the photos turf owners add, answers questions in Ask TapTurf, and reads what you
+            type when you describe a game or a tournament to set it up.
           </li>
           <li>Vercel, which hosts the website.</li>
           <li>

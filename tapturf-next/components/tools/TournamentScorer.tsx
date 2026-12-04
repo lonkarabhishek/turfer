@@ -7,9 +7,9 @@ import { computeStandings, decideResult, describeResult, seriesStatus, DEFAULT_P
 import { emptyScoreDraft, readScoreDraft, scoreDraftOf, type ScoreDraft } from "@/lib/cricket/resultForm";
 import { trackTool } from "@/lib/analytics/tools";
 import { AWARD_KEYS, AWARD_NAME_MAX, AWARDS_COPY, AWARDS_DEFAULT, awardTitle, readAwardName, readAwards, type AwardKey, type Awards, type EndAward } from "@/lib/tournament/awards";
-import { byesIn, legsOf } from "@/lib/tournament/fixtures";
+import { legsOf } from "@/lib/tournament/fixtures";
 import { fixtureTitle } from "@/lib/tournament/format";
-import { planSummary, TRI_FINAL_DEFAULT } from "@/lib/tournament/plan";
+import { leagueEach, planSummary, TRI_FINAL_DEFAULT } from "@/lib/tournament/plan";
 import { formatOf, isPlanned, plannedView, readPlan, type LocalMatch, type LocalTournament, type Plan, type PlannedView } from "@/lib/tournament/planned";
 import { formatLabel, qualifyWord, type Resolved } from "@/lib/tournament/standings";
 import type { Legs, Playoffs } from "@/lib/tournament/types";
@@ -358,8 +358,7 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
  * waiting names its places ("1st v 2nd").
  */
 function Fixtures({ view, titleOf, onOpen, onClear, onExtra, busy }: { view: PlannedView; titleOf: (r: Resolved) => string; onOpen: (r: Resolved, title: string) => void; onClear: (m: LocalMatch, planned: boolean) => void; onExtra: () => void; busy: boolean }) {
-  const { res, settings, teams, lastPlanned } = view;
-  const ids = teams.map((x) => x.id);
+  const { res, settings, lastPlanned } = view;
   const league = res.fixtures.filter((r) => r.fixture.stage === "league" && r.fixture.id <= lastPlanned);
   const extras = res.fixtures.filter((r) => r.fixture.stage === "league" && r.fixture.id > lastPlanned);
   const playoffs = res.fixtures.filter((r) => r.fixture.stage !== "league");
@@ -367,10 +366,7 @@ function Fixtures({ view, titleOf, onOpen, onClear, onExtra, busy }: { view: Pla
   // A series, and a league whose rounds are one match each (three teams), read better as one list.
   const byRound = settings.format !== "bilateral" && league.length > rounds.length;
   const groups: { key: string; title: string; note: string | null; items: Resolved[] }[] = byRound
-    ? rounds.map((n) => {
-        const resting = byesIn(league.map((r) => r.fixture), n, ids).map((id) => teams.find((x) => x.id === id)?.name).filter(Boolean);
-        return { key: `r${n}`, title: `Round ${n}`, note: resting.length ? `Resting: ${resting.join(", ")}` : null, items: league.filter((r) => r.fixture.round === n) };
-      })
+    ? rounds.map((n) => ({ key: `r${n}`, title: `Round ${n}`, note: null, items: league.filter((r) => r.fixture.round === n) }))
     : league.length
       ? [{ key: "league", title: settings.format === "bilateral" ? "Matches" : "League matches", note: null, items: league }]
       : [];
@@ -620,6 +616,8 @@ function Setup({ onStart }: { onStart: (t: Tournament) => void }) {
   const [name, setName] = useState("");
   const [teams, setTeams] = useState<string[]>(["", "", ""]);
   const [legs, setLegs] = useState<Legs>(1);
+  // A round robin's matches per team; null: everyone plays everyone once, whatever the number of teams becomes.
+  const [each, setEach] = useState<number | null>(null);
   const [seriesLength, setSeriesLength] = useState(3);
   const [playoffs, setPlayoffs] = useState<Playoffs>("semis");
   const [triFinal, setTriFinal] = useState<boolean>(TRI_FINAL_DEFAULT);
@@ -643,7 +641,7 @@ function Setup({ onStart }: { onStart: (t: Tournament) => void }) {
   /** The plan the choices come to for this many teams: playoffs a round robin of that size cannot have give way to the final, then to none. */
   const planFor = (count: number): Plan => {
     const asked: Playoffs = format === "tri" ? (triFinal ? "final" : "none") : format === "roundrobin" ? playoffs : "none";
-    const want = { legs: legsOf({ format: formatOf(format), legs }), matches: seriesLength };
+    const want = format === "roundrobin" ? { ...leagueEach(count, each).settings, matches: seriesLength } : { legs: legsOf({ format: formatOf(format), legs }), matches: seriesLength };
     const first = readPlan({ ...want, playoffs: asked }, format, count)!;
     return first.playoffs === asked || asked === "none" ? first : readPlan({ ...want, playoffs: "final" }, format, count)!;
   };
@@ -651,7 +649,7 @@ function Setup({ onStart }: { onStart: (t: Tournament) => void }) {
   const named = teams.filter((s) => s.trim()).length;
   const rows = named >= (format === "bilateral" ? 2 : 3) ? Math.min(named, 10) : teams.length;
   const plan = planFor(rows);
-  const summary = planSummary({ format: formatOf(format), legs: plan.legs, matches: plan.matches, playoffs: plan.playoffs }, rows);
+  const summary = planSummary({ format: formatOf(format), legs: plan.legs, matches: plan.matches, playoffs: plan.playoffs, each: plan.each }, rows);
 
   const start = () => {
     const clean = teams.map((s) => s.trim()).filter(Boolean);
@@ -712,6 +710,8 @@ function Setup({ onStart }: { onStart: (t: Tournament) => void }) {
           teams={rows}
           legs={legs}
           onLegs={setLegs}
+          each={leagueEach(rows, each).each}
+          onEach={setEach}
           series={seriesLength}
           onSeries={setSeriesLength}
           playoffs={format === "roundrobin" ? playoffs : null}

@@ -154,3 +154,31 @@ test("a create with the new choices: a tri-series three times round, and a leagu
     if ("ok" in again) assert.deepEqual(again.ok.fixtures, ipl.ok.fixtures);
   }
 });
+
+test("settings: a league's matches per team is kept when its teams can all be given it, and the database takes it unnamed", () => {
+  // The site owner, 4 Dec 2026: "say i want 4 matches per team before playoffs".
+  const s = readSettings({ format: "league", legs: 2, each: 4, playoffs: "ipl", overs: 8 }, 8)!;
+  assert.equal(s.each, 4);
+  // With it the times round are not read, and are kept at 1 (which every database check takes).
+  assert.equal(s.legs, 1);
+  // Not a number the teams can all play, not a whole number, too many: no such key, the times round decide as before.
+  for (const [each, teams] of [[3, 5], [2.5, 8], ["4", 8], [31, 16], [13, 4], [0, 8]] as const) {
+    const r = readSettings({ format: "league", legs: 2, each }, teams)!;
+    assert.equal("each" in r, false);
+    assert.equal(r.legs, 2);
+  }
+  // Only a league has it.
+  assert.equal("each" in readSettings({ format: "tri", legs: 2, each: 4 }, 3)!, false);
+  assert.equal("each" in readSettings({ format: "bilateral", matches: 3, each: 4 }, 2)!, false);
+  // A create with it: 8 teams, 4 each, the IPL's playoffs: 16 league matches and 4 playoffs, made here when none are sent.
+  const made = readCreate({ secret: SECRET, name: "Cup", settings: { format: "league", legs: 1, each: 4, playoffs: "ipl", overs: 8 }, teams: Array.from({ length: 8 }, (_, i) => ({ name: `Side ${i + 1}` })) });
+  assert.ok("ok" in made);
+  assert.equal(made.ok.fixtures.length, 20);
+  // Manage, Settings sends the settings back whole: the key survives a save (the route may not know the team count).
+  const op = readOp({ secret: SECRET, op: "settings", name: "Cup", settings: made.ok.settings });
+  assert.ok("ok" in op && op.ok.op.op === "settings" && op.ok.op.settings.each === 4);
+  // No migration: private.tournament_settings_ok names the keys it checks and takes any other (20261215_tournament_fixture_choices.sql).
+  const sql = readFileSync(join(process.cwd(), "supabase/migrations/20261215_tournament_fixture_choices.sql"), "utf8");
+  assert.doesNotMatch(sql, /'each'/);
+  assert.match(sql, /\(j ->> 'legs'\) in \('1', '2', '3', '4'\)/);
+});

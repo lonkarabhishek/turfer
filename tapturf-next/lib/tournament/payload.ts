@@ -1,6 +1,6 @@
 import type { Innings, ResultChoice } from "../cricket/nrr";
 import { readAwardName, readAwards } from "./awards";
-import { allowedLegs, allowedPlayoffs, makeFixtures, type NewFixture } from "./fixtures";
+import { allowedLegs, allowedPlayoffs, eachOk, makeFixtures, type NewFixture } from "./fixtures";
 import {
   DEFAULT_TOURNAMENT_POINTS,
   LIVE_LINK_CODE_RE,
@@ -87,10 +87,13 @@ export function readSettings(x: unknown, teams: number): Settings | null {
   const starts = readDay(s.starts);
   const ends = readDay(s.ends);
   const awards = readAwards(s.awards, teams);
+  // A league asked for by the matches each team plays (lib/tournament/fixtures.ts eachRounds); its legs are then 1 and unread.
+  const each = format === "league" && eachOk(teams, s.each) ? s.each : null;
   return {
     format,
-    legs: allowedLegs(format).find((n) => n === s.legs) ?? 1,
+    legs: each !== null ? 1 : (allowedLegs(format).find((n) => n === s.legs) ?? 1),
     matches: format === "bilateral" ? (int(s.matches, 1, MAX_SERIES) ?? 3) : 0,
+    ...(each !== null ? { each } : {}),
     playoffs: allowedPlayoffs({ format }, teams).includes(playoffs) ? playoffs : "none",
     overs: s.overs === null ? null : (int(s.overs, 1, MAX_OVERS) ?? 6),
     points: { win: pts("win"), tie: pts("tie"), nr: pts("nr"), loss: pts("loss") },

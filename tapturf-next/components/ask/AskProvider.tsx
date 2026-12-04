@@ -143,8 +143,8 @@ const STORE = "tapturf_ask_thread_v1";
 const PENDING = "tapturf_ask_pending";
 const ANON = "tapturf_ask_anon";
 
-/** Browser id for the free-answer allowance; survives reloads. */
-function anonId(): string {
+/** Browser id for the free-answer allowance; survives reloads. The tournament setup helper counts against the same allowance (components/tournament/TournamentAssist.tsx). */
+export function anonId(): string {
   try {
     let v = localStorage.getItem(ANON);
     if (!v) {

@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronDown, Loader2, Plus, Radio, Trash2, Trophy } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
-import { fixtureCount, legsOf, makeFixtures } from "@/lib/tournament/fixtures";
-import { DRAFT_KEY, SIGN_IN_COPY, readDraft, writeDraft, type Draft } from "@/lib/tournament/draft";
+import { fixtureCount, makeFixtures } from "@/lib/tournament/fixtures";
+import { DRAFT_KEY, SIGN_IN_COPY, draftSettings, readDraft, writeDraft, type Draft } from "@/lib/tournament/draft";
 import { whenLabel } from "@/lib/tournament/format";
 import { readCreate, readShort, teamRange } from "@/lib/tournament/payload";
 import { newSecret, saveEntry } from "@/lib/tournament/store";
@@ -16,9 +16,10 @@ import { Field, NumberInput, PrimaryButton, TextInput } from "@/components/tools
 import { VisibilityChoice } from "@/components/live/VisibilityChoice";
 import { LISTED_BY_DEFAULT } from "@/lib/live/visibility";
 import { AWARDS_COPY, AWARDS_DEFAULT, type AwardKey } from "@/lib/tournament/awards";
-import { planSummary, TRI_FINAL_DEFAULT } from "@/lib/tournament/plan";
+import { leagueEach, planSummary, TRI_FINAL_DEFAULT } from "@/lib/tournament/plan";
 import { AwardChoices } from "./AwardChoices";
 import { FixtureChoices } from "./FixtureChoices";
+import { TournamentAssist } from "./TournamentAssist";
 import { VenuePicker } from "./VenuePicker";
 import { createTournament, errorText, signedInNow, tournamentsReady } from "./api";
 
@@ -66,6 +67,8 @@ export function TournamentCreate() {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<Kind>("playoffs");
   const [legs, setLegs] = useState<Legs>(1);
+  // A league's matches per team; null: everyone plays everyone once, whatever the number of teams becomes (lib/tournament/plan.ts leagueEach).
+  const [each, setEach] = useState<number | null>(null);
   const [playoffs, setPlayoffs] = useState<Exclude<Playoffs, "none">>("semis");
   const [triFinal, setTriFinal] = useState<boolean>(TRI_FINAL_DEFAULT);
   // The awards it gives: all of them unless the organiser takes one off (lib/tournament/awards.ts).
@@ -92,6 +95,25 @@ export function TournamentCreate() {
     };
   }, []);
 
+  /** A whole form put in place: one kept through a sign-in, or what the setup helper filled in. */
+  const applyForm = (d: Draft) => {
+    setName(d.name);
+    setKind(d.kind);
+    setLegs(d.legs);
+    setEach(d.each ?? null);
+    setPlayoffs(d.playoffs);
+    setTriFinal(d.triFinal);
+    if (d.awards) setAwards(d.awards);
+    setSeries(d.series);
+    setTeams(d.teams);
+    setOvers(d.overs);
+    setPoints(d.points);
+    setVenue(d.venue);
+    setListed(d.listed !== false);
+    setStarts(d.starts);
+    setEnds(d.ends);
+  };
+
   // What was filled in before a trip to the sign-in page (this tab only, 30 minutes), put back once.
   useEffect(() => {
     let d: Draft | null = null;
@@ -104,30 +126,29 @@ export function TournamentCreate() {
     if (!d) return;
     const draft = d;
     const t = setTimeout(() => {
-      setName(draft.name);
-      setKind(draft.kind);
-      setLegs(draft.legs);
-      setPlayoffs(draft.playoffs);
-      setTriFinal(draft.triFinal);
-      if (draft.awards) setAwards(draft.awards);
-      setSeries(draft.series);
-      setTeams(teamsFor(draft.kind, draft.teams));
-      setOvers(draft.overs);
-      setPoints(draft.points);
-      setVenue(draft.venue);
-      setListed(draft.listed !== false);
-      setStarts(draft.starts);
-      setEnds(draft.ends);
+      // The rows as they were when they fit the format (a league and a final can be three teams); else fitted to it.
+      const [lo, hi] = teamRange(draft.kind === "playoffs" ? "league" : draft.kind);
+      applyForm({ ...draft, teams: draft.teams.length >= lo && draft.teams.length <= hi ? draft.teams : teamsFor(draft.kind, draft.teams) });
       setMore(!!draft.venue || !!draft.starts || !!draft.ends);
       setRestored(true);
     }, 0);
     return () => clearTimeout(t);
   }, []);
 
+  /** What the setup helper filled in (components/tournament/TournamentAssist.tsx); the folded part opens when it set a date or the points, so it is seen. */
+  const applyAssisted = (d: Draft) => {
+    if (d.starts !== starts || d.ends !== ends || d.points.win !== points.win || d.points.tie !== points.tie || d.points.nr !== points.nr || d.points.loss !== points.loss) setMore(true);
+    setError(null);
+    applyForm(d);
+  };
+
+  /** The form as it stands, as a draft keeps it. */
+  const form = (): Draft => ({ name, kind, legs, ...(each !== null ? { each } : {}), playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed, awards });
+
   /** Off to sign in, with the form kept for the way back. */
   const signInFirst = () => {
     try {
-      sessionStorage.setItem(DRAFT_KEY, writeDraft({ name, kind, legs, playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed, awards }, Date.now()));
+      sessionStorage.setItem(DRAFT_KEY, writeDraft(form(), Date.now()));
     } catch {
       /* storage blocked: they fill it in again */
     }
@@ -143,24 +164,14 @@ export function TournamentCreate() {
     if (k !== "tri" && legs > 2) setLegs(1);
   };
 
+  // The settings the form comes to (lib/tournament/draft.ts draftSettings: the one place that works them out, for this screen and for the setup helper's preview).
   const settings: Settings = useMemo(
-    () => ({
-      format: kind === "playoffs" ? "league" : kind,
-      legs: legsOf({ format: kind === "playoffs" ? "league" : kind, legs }),
-      matches: kind === "bilateral" ? series : 0,
-      playoffs: kind === "playoffs" ? (teams.length < 4 ? "final" : playoffs) : kind === "tri" && triFinal ? "final" : "none",
-      overs,
-      points,
-      venue,
-      starts: starts || null,
-      // A tri-series has a date, not a start and an end.
-      ends: kind !== "tri" && ends && (!starts || ends >= starts) ? ends : null,
-      listed,
-      ...(awards.length ? { awards: { has: awards } } : {}),
-    }),
-    [kind, legs, series, playoffs, triFinal, overs, points, venue, starts, ends, listed, awards, teams.length],
+    () => draftSettings({ name: "", kind, legs, ...(each !== null ? { each } : {}), playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed, awards }),
+    [kind, legs, each, series, playoffs, triFinal, overs, points, venue, starts, ends, listed, awards, teams],
   );
   const counts = fixtureCount(settings, teams.length);
+  // Overs that are not one of the five (the setup helper can set any from 1 to 50) are shown among them.
+  const oversShown = OVERS.includes(overs) ? OVERS : [...OVERS, overs].sort((a, b) => a - b);
   const [, maxTeams] = teamRange(settings.format);
   const fixed = kind === "bilateral" || kind === "tri";
 
@@ -225,6 +236,8 @@ export function TournamentCreate() {
           {SIGN_IN_COPY.back}
         </p>
       )}
+      <TournamentAssist form={form()} userId={user?.id ?? null} onApply={applyAssisted} onSignIn={signInFirst} disabled={busy} />
+
       <Field label="Tournament name" htmlFor="tc-name">
         <TextInput id="tc-name" value={name} onChange={setName} placeholder="Sunday Box League" maxLength={60} />
       </Field>
@@ -253,6 +266,8 @@ export function TournamentCreate() {
             teams={teams.length}
             legs={legs}
             onLegs={setLegs}
+            each={leagueEach(teams.length, each).each}
+            onEach={setEach}
             series={series}
             onSeries={setSeries}
             playoffs={kind === "playoffs" ? (teams.length < 4 ? "final" : playoffs) : null}
@@ -305,8 +320,8 @@ export function TournamentCreate() {
         <p id="tc-overs" className="text-[13px] font-semibold text-primary-800 mb-1.5">
           Overs a side
         </p>
-        <div role="radiogroup" aria-labelledby="tc-overs" className="grid grid-cols-5 gap-2">
-          {OVERS.map((n) => (
+        <div role="radiogroup" aria-labelledby="tc-overs" className={`grid gap-2 ${oversShown.length === 6 ? "grid-cols-6" : "grid-cols-5"}`}>
+          {oversShown.map((n) => (
             <button key={n} type="button" role="radio" aria-checked={overs === n} aria-label={`${n} overs`} onClick={() => setOvers(n)} className={`press-tight h-12 rounded-xl border-2 text-[17px] font-bold tabular-nums ${overs === n ? "border-primary-900 bg-primary-900 text-white" : "border-primary-200 bg-white text-primary-800"}`}>
               {n}
             </button>

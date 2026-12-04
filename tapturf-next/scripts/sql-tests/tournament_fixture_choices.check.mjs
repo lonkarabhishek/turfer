@@ -110,6 +110,19 @@ ok(!(await passes(settings({ legs: 3, format: "tri" }))) && !(await passes(setti
 eq(await create("c00000000001", { name: "Too soon", settings: settings({ playoffs: "ipl" }), teams: ["A", "B", "C", "D"].map(team), fixtures: [fx(1, 1, 2)] }), { r: "bad" }, "before the file a create with the new playoffs is refused, and makes nothing");
 eq((await q(`select count(*)::int as n from private.tournaments`))[0].n, 0, "nothing was made");
 
+// A league's matches per team (the site owner, 4 Dec 2026: "4 matches per team before playoffs") is the key `each`,
+// which the check has never named: it passes on the body production has, so it needs nothing from this file.
+ok(await passes(settings({ each: 4, playoffs: "final" })), "before the file: a league's matches per team passes, as any key the check does not name");
+const SIX = ["Titans", "Strikers", "Royals", "Kings", "Blasters", "Warriors"].map(team);
+const FOUR_EACH = [[1, 6], [5, 2], [3, 4], [5, 1], [4, 6], [2, 3], [1, 4], [3, 5], [6, 2], [3, 1], [2, 4], [5, 6]].map(([h, a], i) => fx(i + 1, h, a, { round: Math.floor(i / 3) + 1 }));
+eq(await create("each00000001", { name: "Four each", settings: settings({ each: 4, playoffs: "final" }), teams: SIX, fixtures: [...FOUR_EACH, fx(13, null, null, { stage: "final", slot: "f", round: 5 })] }, NET(7)), { r: "ok", rev: 1 }, "before the file: six teams, four matches each and a final is made");
+{
+  const made = await get("each00000001");
+  eq([made.settings.each, made.settings.legs, made.fixtures.length], [4, 1, 13], "and read back with its matches per team, 12 league matches and the final");
+  eq((await update("each00000001", "settings", { name: made.name, settings: { ...made.settings, overs: 8 } })).r, "ok", "a settings change keeps it");
+  eq((await get("each00000001")).settings.each, 4, "and it stays");
+}
+
 const before = { fns: await fns(), shape: await shape() };
 await db.exec(`begin; ${NEW}; commit;`);
 const AFTER_MD5 = await md5();

@@ -1,5 +1,7 @@
 import { AWARD_KEYS, type AwardKey } from "./awards";
-import { MAX_SERIES, MAX_TEAMS, NAME_MAX, SHORT_MAX, TEAM_MAX, type Legs, type Points, type Venue } from "./types";
+import { legsOf } from "./fixtures";
+import { leagueEach } from "./plan";
+import { MAX_EACH, MAX_SERIES, MAX_TEAMS, NAME_MAX, SHORT_MAX, TEAM_MAX, type Legs, type Points, type Settings, type Venue } from "./types";
 
 /**
  * Starting a live tournament takes a sign-in (the site owner, 29 Nov 2026:
@@ -24,7 +26,10 @@ const KINDS: readonly DraftKind[] = ["league", "playoffs", "bilateral", "tri"];
 export type Draft = {
   name: string;
   kind: DraftKind;
+  /** A tri-series' times round. */
   legs: Legs;
+  /** A league's matches per team, when the organiser picked a number; absent: everyone plays everyone once (lib/tournament/plan.ts leagueEach). */
+  each?: number;
   playoffs: "semis" | "final" | "ipl";
   triFinal: boolean;
   series: number;
@@ -93,7 +98,12 @@ export function readDraft(raw: string | null, now: number): Draft | null {
   }
   if (!isObj(o) || o.v !== 1 || typeof o.at !== "number" || !isObj(o.form)) return null;
   if (now - o.at > DRAFT_FOR_MS || o.at - now > 60_000) return null;
-  const f = o.form;
+  return readForm(o.form);
+}
+
+/** The create form from anything that claims to be one (a kept draft, or what the setup helper is sent): every field of the right kind and size, or null. */
+export function readForm(f: unknown): Draft | null {
+  if (!isObj(f)) return null;
   const name = text(f.name, NAME_MAX * 2);
   const kind = KINDS.find((k) => k === f.kind);
   const legs = f.legs === 1 || f.legs === 2 || f.legs === 3 || f.legs === 4 ? f.legs : null;
@@ -115,13 +125,41 @@ export function readDraft(raw: string | null, now: number): Draft | null {
     teams.push({ name: n, short: s });
   }
   if (f.listed !== undefined && typeof f.listed !== "boolean") return null;
+  const each = f.each === undefined ? null : whole(f.each, 1, MAX_EACH);
+  if (f.each !== undefined && each === null) return null;
   // The awards picked, when the form had them (a draft from before awards has none, and the form keeps its own).
   if (f.awards !== undefined && !Array.isArray(f.awards)) return null;
   const awards = Array.isArray(f.awards) ? AWARD_KEYS.filter((k) => (f.awards as unknown[]).includes(k)) : null;
-  return { name, kind, legs, playoffs, triFinal: f.triFinal, series, teams, overs, points, venue, starts, ends, ...(typeof f.listed === "boolean" ? { listed: f.listed } : {}), ...(awards ? { awards } : {}) };
+  return { name, kind, legs, ...(each !== null ? { each } : {}), playoffs, triFinal: f.triFinal, series, teams, overs, points, venue, starts, ends, ...(typeof f.listed === "boolean" ? { listed: f.listed } : {}), ...(awards ? { awards } : {}) };
 }
 
 /** What is kept in the tab for a draft made at `now`. */
 export function writeDraft(form: Draft, now: number): string {
   return JSON.stringify({ v: 1, at: now, form });
+}
+
+/**
+ * The settings a form comes to, as the create screen sends them and as
+ * the setup helper previews them: a league by its matches per team (once
+ * or twice round kept as legs, anything else as each), a tri-series by
+ * its times round and whether it has a final, a series by its matches.
+ * League + playoffs with fewer than four teams is a final.
+ */
+export function draftSettings(d: Draft): Settings {
+  const format = d.kind === "playoffs" ? "league" : d.kind;
+  const awards = d.awards ?? [];
+  return {
+    format,
+    ...(format === "league" ? leagueEach(d.teams.length, d.each ?? null).settings : { legs: legsOf({ format, legs: d.legs }) }),
+    matches: d.kind === "bilateral" ? d.series : 0,
+    playoffs: d.kind === "playoffs" ? (d.teams.length < 4 ? "final" : d.playoffs) : d.kind === "tri" && d.triFinal ? "final" : "none",
+    overs: d.overs,
+    points: d.points,
+    venue: d.venue,
+    starts: d.starts || null,
+    // A tri-series has a date, not a start and an end.
+    ends: d.kind !== "tri" && d.ends && (!d.starts || d.ends >= d.starts) ? d.ends : null,
+    ...(typeof d.listed === "boolean" ? { listed: d.listed } : {}),
+    ...(awards.length ? { awards: { has: awards } } : {}),
+  };
 }

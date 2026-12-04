@@ -3,8 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureCount, makeFixtures } from "./fixtures";
-import { LEAGUE_LEGS, PLAYOFF_COPY, playoffChoices, planSummary, SERIES_MATCHES, TRI_FINAL_DEFAULT, TRI_FINAL_LABEL, TRI_FINAL_SAYS, TRI_MATCHES } from "./plan";
+import { eachChoices, fixtureCount, makeFixtures } from "./fixtures";
+import { EACH_LABEL, eachNote, eachSays, leagueEach, PLAYOFF_COPY, playoffChoices, planSummary, SERIES_MATCHES, TRI_FINAL_DEFAULT, TRI_FINAL_LABEL, TRI_FINAL_SAYS, TRI_MATCHES } from "./plan";
 import { MAX_SERIES } from "./types";
 
 test("a tri-series is offered by its league matches, and each offer makes exactly that many", () => {
@@ -17,7 +17,6 @@ test("a tri-series is offered by its league matches, and each offer makes exactl
   assert.equal(TRI_FINAL_LABEL, "A final for the top two?", "asked, not assumed");
   assert.doesNotMatch(TRI_FINAL_SAYS.no, /final for/);
   assert.ok(SERIES_MATCHES.every((n) => n >= 1 && n <= MAX_SERIES));
-  assert.deepEqual(LEAGUE_LEGS.map((x) => x.legs), [1, 2]);
 });
 
 test("the playoffs on offer: by how many teams there are, in the screens' order", () => {
@@ -45,9 +44,45 @@ test("what the choices come to, in a sentence", () => {
 });
 
 test("nothing a player reads here says book, and both setup screens draw the one list of choices", () => {
-  const words = [...TRI_MATCHES.map((x) => x.says), TRI_FINAL_LABEL, TRI_FINAL_SAYS.yes, TRI_FINAL_SAYS.no, ...LEAGUE_LEGS.map((x) => x.label), ...Object.values(PLAYOFF_COPY).flatMap((x) => [x.label, x.says])].join(" ");
+  const words = [...TRI_MATCHES.map((x) => x.says), TRI_FINAL_LABEL, TRI_FINAL_SAYS.yes, TRI_FINAL_SAYS.no, EACH_LABEL, eachSays(8, 4), eachSays(5, 4), eachSays(4, 4), eachSays(4, 6), eachNote(5) ?? "", ...Object.values(PLAYOFF_COPY).flatMap((x) => [x.label, x.says])].join(" ");
   assert.doesNotMatch(words, /\bbook/i);
   const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
   for (const screen of ["components/tournament/TournamentCreate.tsx", "components/tools/TournamentScorer.tsx"]) assert.match(read(screen), /<FixtureChoices\b/, screen);
   assert.match(read("components/tournament/FixtureChoices.tsx"), /from "@\/lib\/tournament\/plan"/);
+});
+
+test("every tournament is asked its league matches per team: a tri-series 2, 4, 6 or 8, a league any number its teams can all be given", () => {
+  // The site owner, 4 Dec 2026: "ask how many matches per side in any tournament before you make the fixtures".
+  assert.deepEqual(TRI_MATCHES.map((x) => [x.each, x.matches]), [[2, 3], [4, 6], [6, 9], [8, 12]]);
+  for (const x of TRI_MATCHES) {
+    const made = makeFixtures({ format: "tri", legs: x.legs, matches: 0, playoffs: "none" }, [1, 2, 3]);
+    for (const id of [1, 2, 3]) assert.equal(made.filter((f) => f.home === id || f.away === id).length, x.each);
+  }
+  assert.equal(EACH_LABEL, "League matches per team");
+  // Nothing asked: everyone plays everyone once, and it follows the teams as they are added.
+  assert.deepEqual(leagueEach(6, null), { each: 5, settings: { legs: 1 } });
+  assert.deepEqual(leagueEach(7, null), { each: 6, settings: { legs: 1 } });
+  // Once and twice round are kept as they always were, so nothing changes for them anywhere.
+  assert.deepEqual(leagueEach(6, 5), { each: 5, settings: { legs: 1 } });
+  assert.deepEqual(leagueEach(6, 10), { each: 10, settings: { legs: 2 } });
+  // "4 matches per team before playoffs."
+  assert.deepEqual(leagueEach(8, 4), { each: 4, settings: { legs: 1, each: 4 } });
+  // A number the teams cannot all be given moves to the nearest they can, upwards on a tie.
+  assert.deepEqual(leagueEach(5, 3), { each: 4, settings: { legs: 1 } });
+  assert.deepEqual(leagueEach(7, 3), { each: 4, settings: { legs: 1, each: 4 } });
+  assert.deepEqual(leagueEach(4, 99), { each: 12, settings: { legs: 1, each: 12 } });
+  for (let n = 3; n <= 16; n++) for (const k of eachChoices(n)) assert.equal(leagueEach(n, k).each, k);
+});
+
+test("the line under the number says what it means", () => {
+  assert.equal(eachSays(8, 7), "Everyone plays everyone once.");
+  assert.equal(eachSays(8, 14), "Everyone plays everyone twice, home and away.");
+  assert.equal(eachSays(4, 9), "Everyone plays everyone 3 times.");
+  assert.equal(eachSays(8, 4), "Each team plays 4 of the other 7.");
+  assert.equal(eachSays(4, 4), "Everyone plays everyone once, then 1 more match each.");
+  assert.equal(eachSays(5, 6), "Everyone plays everyone once, then 2 more matches each.");
+  assert.equal(eachNote(5), "With 5 teams it is an even number, so every team plays the same.");
+  assert.equal(eachNote(6), null);
+  assert.equal(planSummary({ format: "league", legs: 1, each: 4, matches: 0, playoffs: "ipl" }, 8), "20 matches in all: 16 in the league, then Qualifier 1, the Eliminator, Qualifier 2 and the final.");
+  assert.equal(planSummary({ format: "league", legs: 1, each: 2, matches: 0, playoffs: "none" }, 5), "5 matches in all.");
 });

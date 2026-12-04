@@ -555,7 +555,6 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                     <FixtureCard key={r.fixture.id} r={r} title={titleOf(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} onResult={() => setOpen({ kind: "result", r })} onEdit={() => setOpen({ kind: "fixture", r })} onScore={() => scoreLive(r, titleOf(r))} />
                   ))}
                 </div>
-                {g.byes.length > 0 && <p className="mt-2 text-[12px] text-primary-500">Bye: {g.byes.map((id) => teamOf(id)?.name).join(", ")}</p>}
               </div>
             ))}
             {groups.length === 0 && <p className="text-[14px] text-primary-500">No matches yet.</p>}

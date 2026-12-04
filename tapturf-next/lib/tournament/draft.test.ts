@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DRAFT_FOR_MS, DRAFT_KEY, SIGN_IN_COPY, readDraft, writeDraft, type Draft } from "./draft";
+import { DRAFT_FOR_MS, DRAFT_KEY, SIGN_IN_COPY, draftSettings, readDraft, readForm, writeDraft, type Draft } from "./draft";
 import { DEFAULT_TOURNAMENT_POINTS } from "./types";
 
 const ROOT = process.cwd();
@@ -136,5 +136,27 @@ test("the privacy page says a sign-in is needed to start one", () => {
   const page = read("app/privacy/page.tsx").replace(/\s+/g, " ");
   assert.match(page, /From 29 November 2026 you need to be signed in to start one \(or to share a turf session&rsquo;s live link\), and it is kept with your account so you can manage it from another phone; one started before then without signing in still works from the phone that set it up\./);
   assert.doesNotMatch(page, /No login is needed to run one/);
-  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-03";/);
+  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-04";/);
+});
+
+test("a league's matches per team goes through the sign-in with the rest of the form, and the settings come from one place", () => {
+  const form: Draft = { ...FORM, each: 2, listed: true, awards: ["match"] };
+  assert.deepEqual(readDraft(writeDraft(form, NOW), NOW + 1000), form);
+  assert.deepEqual(readForm(JSON.parse(JSON.stringify(form))), form);
+  for (const each of [0, 31, 2.5, "2", null]) assert.equal(readForm({ ...form, each }), null);
+  for (const bad of [null, "form", 7, [], { ...form, teams: [] }, { ...form, kind: "cup" }]) assert.equal(readForm(bad), null);
+  // Four teams, two each: kept as each (everyone once would be three).
+  assert.deepEqual(draftSettings(form), { format: "league", legs: 1, each: 2, matches: 0, playoffs: "semis", overs: 6, points: FORM.points, venue: FORM.venue, starts: "2026-12-05", ends: null, listed: true, awards: { has: ["match"] } });
+  // Nothing picked: everyone once, as legs, exactly as before this choice.
+  assert.deepEqual(draftSettings({ ...FORM, listed: true }), { format: "league", legs: 1, matches: 0, playoffs: "semis", overs: 6, points: FORM.points, venue: FORM.venue, starts: "2026-12-05", ends: null, listed: true });
+  // Home and away is legs 2; fewer than four teams with playoffs is a final; a tri-series has a date and its own final; a series its matches.
+  assert.equal(draftSettings({ ...FORM, each: 6 }).legs, 2);
+  assert.equal("each" in draftSettings({ ...FORM, each: 6 }), false);
+  assert.equal(draftSettings({ ...FORM, teams: FORM.teams.slice(0, 3) }).playoffs, "final");
+  const tri = draftSettings({ ...FORM, kind: "tri", legs: 3, each: 2, triFinal: false, teams: FORM.teams.slice(0, 3), ends: "2026-12-09" });
+  assert.deepEqual([tri.format, tri.legs, "each" in tri, tri.playoffs, tri.ends], ["tri", 3, false, "none", null]);
+  const series = draftSettings({ ...FORM, kind: "bilateral", series: 5, teams: FORM.teams.slice(0, 2), ends: "2026-12-09" });
+  assert.deepEqual([series.format, series.matches, series.playoffs, series.ends], ["bilateral", 5, "none", "2026-12-09"]);
+  // The create screen sends exactly this.
+  assert.match(read("components/tournament/TournamentCreate.tsx"), /\(\) => draftSettings\(\{ name: "", kind, legs, \.\.\.\(each !== null \? \{ each \} : \{\}\), playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed, awards \}\),/);
 });

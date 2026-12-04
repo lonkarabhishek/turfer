@@ -1,8 +1,8 @@
 // Run with: npm run test:tournament
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedLegs, allowedPlayoffs, byesIn, circleRounds, fixtureCount, legsOf, makeFixtures, playoffPart, PLAYOFF_NAMES } from "./fixtures";
-import type { Settings } from "./types";
+import { allowedLegs, allowedPlayoffs, byesIn, circleRounds, eachChoices, eachOf, eachOk, eachRounds, fixtureCount, legsOf, makeFixtures, playoffPart, PLAYOFF_NAMES, snapEach } from "./fixtures";
+import { MAX_EACH, MAX_FIXTURES, MAX_ROUND, type Settings } from "./types";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 const pairKey = (a: number, b: number) => [a, b].sort((x, y) => x - y).join("-");
@@ -176,4 +176,77 @@ test("the IPL's playoffs: Qualifier 1, Eliminator, Qualifier 2 and the final, af
   // The same fixtures without the IPL's setting are plain semi-finals; a league match is no playoff.
   assert.deepEqual(po.map((f) => playoffPart(f, "semis")), ["sf1", "sf2", "sf1", "final"]);
   assert.equal(playoffPart(fx[0], "ipl"), null);
+});
+
+test("matches per team: a whole number, an even total, at most four times round", () => {
+  // The site owner, 4 Dec 2026: "say i want 4 matches per team before playoffs".
+  assert.deepEqual(eachChoices(5), [2, 4, 6, 8, 10, 12, 14, 16]);
+  assert.deepEqual(eachChoices(4), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.equal(eachChoices(16).at(-1), MAX_EACH);
+  assert.deepEqual(eachChoices(2), []);
+  for (const bad of [0, -2, 2.5, "4", null, undefined, 31]) assert.equal(eachOk(8, bad), false);
+  assert.equal(eachOk(5, 3), false);
+  assert.equal(eachOk(8, 4), true);
+  assert.equal(snapEach(5, 3), 4);
+  assert.equal(snapEach(5, 1), 2);
+  assert.equal(snapEach(6, 3), 3);
+  assert.equal(snapEach(4, 40), 12);
+  assert.equal(snapEach(2, 3), null);
+  assert.equal(eachOf({ format: "league", legs: 1, each: 4 }, 8), 4);
+  assert.equal(eachOf({ format: "league", legs: 2 }, 8), 14);
+  assert.equal(eachOf({ format: "league", legs: 1, each: 3 }, 5), 4);
+  assert.equal(eachOf({ format: "tri", legs: 3, each: 4 }, 3), 6);
+});
+
+for (let n = 3; n <= 16; n++) {
+  test(`matches per team, ${n} teams: every team plays exactly that many, nobody twice in a round, no pair far more often than another`, () => {
+    for (const k of eachChoices(n)) {
+      const rounds = eachRounds(ids(n), k);
+      const played = new Map<number, number>();
+      const first = new Map<number, number>();
+      const met = new Map<string, number>();
+      for (const pairs of rounds) {
+        assert.ok(pairs.length > 0, `${n} teams, ${k} each: no empty round`);
+        const seen = new Set<number>();
+        for (const p of pairs) {
+          assert.notEqual(p.home, p.away);
+          assert.ok(!seen.has(p.home) && !seen.has(p.away), `${n} teams, ${k} each: a team twice in a round`);
+          seen.add(p.home).add(p.away);
+          played.set(p.home, (played.get(p.home) ?? 0) + 1);
+          played.set(p.away, (played.get(p.away) ?? 0) + 1);
+          first.set(p.home, (first.get(p.home) ?? 0) + 1);
+          met.set(pairKey(p.home, p.away), (met.get(pairKey(p.home, p.away)) ?? 0) + 1);
+        }
+      }
+      for (const id of ids(n)) assert.equal(played.get(id), k, `${n} teams, ${k} each: team ${id}`);
+      // No pair meets more than one time more often than any other pair.
+      const counts = ids(n).flatMap((a) => ids(n).filter((b) => b > a).map((b) => met.get(pairKey(a, b)) ?? 0));
+      assert.ok(Math.max(...counts) - Math.min(...counts) <= 1, `${n} teams, ${k} each: pairs`);
+      // Nobody is listed first in nearly all of their matches.
+      for (const id of ids(n)) assert.ok(Math.abs((first.get(id) ?? 0) * 2 - k) <= Math.max(2, Math.ceil(k / 2)), `${n} teams, ${k} each: team ${id} listed first ${first.get(id) ?? 0} times`);
+      const made = makeFixtures(league({ each: k, playoffs: n >= 4 ? "ipl" : "final" }), ids(n));
+      assert.equal(made.filter((f) => f.stage === "league").length, (n * k) / 2);
+      assert.ok(made.length <= MAX_FIXTURES && Math.max(...made.map((f) => f.round)) <= MAX_ROUND);
+      assert.deepEqual(made.map((f) => f.id), made.map((_, i) => i + 1));
+    }
+  });
+}
+
+test("matches per team: once and twice round are the fixtures they always were, and the playoffs follow the last league round", () => {
+  for (const n of [3, 4, 5, 8, 9, 16]) {
+    const strip = (settings: Parameters<typeof makeFixtures>[0]) => makeFixtures(settings, ids(n)).map((f) => [f.stage, f.slot, f.round, f.home, f.away]);
+    assert.deepEqual(strip(league({ each: n - 1, playoffs: "final" })), strip(league({ legs: 1, playoffs: "final" })));
+    assert.deepEqual(strip(league({ each: 2 * (n - 1), playoffs: "final" })), strip(league({ legs: 2, playoffs: "final" })));
+  }
+  // Eight teams, four matches each, then the IPL's playoffs: 16 league matches in four rounds, 20 in all.
+  const made = makeFixtures(league({ each: 4, playoffs: "ipl" }), ids(8));
+  assert.deepEqual(fixtureCount(league({ each: 4, playoffs: "ipl" }), 8), { league: 16, playoffs: 4 });
+  assert.deepEqual([...new Set(made.filter((f) => f.stage === "league").map((f) => f.round))], [1, 2, 3, 4]);
+  assert.deepEqual(made.filter((f) => f.stage !== "league").map((f) => [f.stage, f.slot, f.round]), [["semi", "s1", 5], ["semi", "s2", 5], ["semi", null, 6], ["final", "f", 7]]);
+  // Five teams, two each: five matches, one a round, opening with the first two teams.
+  assert.deepEqual(makeFixtures(league({ each: 2 }), ids(5)).map((f) => [f.round, f.home, f.away]), [[1, 1, 2], [2, 4, 5], [3, 2, 3], [4, 5, 1], [5, 3, 4]]);
+  // A number the teams cannot all be given is not used: the times round decide, as before.
+  assert.equal(makeFixtures(league({ each: 3 }), ids(5)).length, 10);
+  // Only a league reads it.
+  assert.equal(makeFixtures({ format: "tri", legs: 1, matches: 0, playoffs: "none", each: 4 }, ids(3)).length, 3);
 });

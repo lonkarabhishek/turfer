@@ -128,6 +128,10 @@ test("a stored plan is read again: within what its format and teams take, or not
   assert.deepEqual(readPlan({ legs: 2, matches: 7, playoffs: "final" }, "bilateral", 2), { legs: 1, matches: 7, playoffs: "none" });
   assert.deepEqual(readPlan({ legs: "2", matches: 70, playoffs: 5 }, "bilateral", 2), { legs: 1, matches: 3, playoffs: "none" });
   for (const none of [undefined, null, "plan", 7]) assert.equal(readPlan(none, "tri", 3), null);
+  // A round robin's matches per team, when its teams can all be given it; legs are then 1.
+  assert.deepEqual(readPlan({ legs: 2, matches: 0, playoffs: "ipl", each: 4 }, "roundrobin", 8), { legs: 1, matches: 0, playoffs: "ipl", each: 4 });
+  assert.deepEqual(readPlan({ legs: 2, matches: 0, playoffs: "none", each: 3 }, "roundrobin", 5), { legs: 2, matches: 0, playoffs: "none" });
+  assert.deepEqual(readPlan({ legs: 2, matches: 0, playoffs: "final", each: 4 }, "tri", 3), { legs: 2, matches: 0, playoffs: "final" });
   assert.equal(isPlanned(local({ plan: { legs: 1, matches: 0, playoffs: "none" } })), true);
   const { plan: _plan, ...old } = local({ plan: { legs: 1, matches: 0, playoffs: "none" } });
   void _plan;
@@ -204,4 +208,20 @@ test("awards and a typed player of the match ride with the tournament, and go li
   // A tournament with no awards sends no key.
   const plain = fromLocal(local({ plan: { legs: 1, matches: 0, playoffs: "none" } }));
   assert.ok("ok" in plain && !Object.hasOwn(plain.ok.settings, "awards"));
+});
+
+test("the Manager: 6 teams, 4 matches each, then a final, and Go live carries it as it stands", () => {
+  const t: LocalTournament = { v: 1, format: "roundrobin", name: "Cup", teams: ["A", "B", "C", "D", "E", "F"], points: DEFAULT_POINTS, matches: [], startedAt: 1, plan: { legs: 1, matches: 0, playoffs: "final", each: 4 } };
+  assert.ok(isPlanned(t));
+  const v = plannedView(t);
+  assert.equal(v.settings.each, 4);
+  assert.equal(v.fixtures.filter((f) => f.stage === "league").length, 12);
+  assert.equal(v.fixtures.length, 13);
+  for (const id of [1, 2, 3, 4, 5, 6]) assert.equal(v.fixtures.filter((f) => f.stage === "league" && (f.home === id || f.away === id)).length, 4);
+  const live = fromLocal(t);
+  assert.ok("ok" in live);
+  const sent = readCreate({ secret: "b".repeat(64), ...live.ok });
+  assert.ok("ok" in sent);
+  assert.equal(sent.ok.settings.each, 4);
+  assert.equal(sent.ok.fixtures.length, 13);
 });

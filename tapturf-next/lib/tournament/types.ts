@@ -83,6 +83,8 @@ export type Slot = "s1" | "s2" | "f";
 /** How many times each pair meets in the league stage: once or twice in a league, up to four times in a tri-series. */
 export type Legs = 1 | 2 | 3 | 4;
 export const MAX_LEGS = 4;
+/** The most league matches one team can be given (a league of 16 home and away is 30 each). */
+export const MAX_EACH = 30;
 
 export type Points = Omit<PointsConfig, "oversPerSide">;
 export const DEFAULT_TOURNAMENT_POINTS: Points = { win: 2, tie: 1, nr: 1, loss: 0 };
@@ -96,6 +98,14 @@ export type Settings = {
   legs: Legs;
   /** A bilateral series' number of matches. */
   matches: number;
+  /**
+   * A league's matches for each team, when the organiser asked for a number
+   * that is not everyone meeting everyone once or twice (the site owner,
+   * 4 Dec 2026: "ask how many matches per side ... say i want 4 matches per
+   * team before playoffs"). Absent: `legs` decides, as it always did. With
+   * it, `legs` is kept at 1 and not read (lib/tournament/fixtures.ts eachOf).
+   */
+  each?: number;
   playoffs: Playoffs;
   /** Overs a side, for the scorer and the all-out rule; null: the overs faced count as they are. */
   overs: number | null;

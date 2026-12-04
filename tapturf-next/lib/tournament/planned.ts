@@ -1,6 +1,6 @@
 import type { MatchInput, PointsConfig, ResultChoice } from "../cricket/nrr";
 import { readAwardName, readAwards, type Awards } from "./awards";
-import { allowedPlayoffs, legsOf, makeFixtures, type NewFixture } from "./fixtures";
+import { allowedPlayoffs, eachOk, legsOf, makeFixtures, type NewFixture } from "./fixtures";
 import { resolve, type Resolution } from "./standings";
 import { MAX_SERIES, type Fixture, type Legs, type ManualResult, type Playoffs, type Settings, type Team, type Tournament } from "./types";
 
@@ -33,6 +33,8 @@ export type Plan = {
   /** A two-team series' matches. */
   matches: number;
   playoffs: Playoffs;
+  /** A round robin's matches for each team, when it is not once or twice round (Settings.each); legs is then 1. */
+  each?: number;
 };
 
 export type LocalMatch = MatchInput & { battedFirst: "a" | "b"; at: number; /** The planned fixture this is the result of. */ fx?: number; /** The player of the match, as typed (lib/tournament/awards.ts). */ potm?: string };
@@ -69,9 +71,10 @@ export function readPlan(x: unknown, format: LocalTournament["format"], teams: n
   if (!x || typeof x !== "object") return null;
   const o = x as Record<string, unknown>;
   const f = formatOf(format);
-  const legs = legsOf({ format: f, legs: whole(o.legs, 1, 4, 1) as Legs });
+  const each = f === "league" && eachOk(teams, o.each) ? o.each : null;
+  const legs = each !== null ? 1 : legsOf({ format: f, legs: whole(o.legs, 1, 4, 1) as Legs });
   const asked: Playoffs = o.playoffs === "final" || o.playoffs === "semis" || o.playoffs === "ipl" ? o.playoffs : "none";
-  return { legs, matches: f === "bilateral" ? whole(o.matches, 1, MAX_SERIES, 3) : 0, playoffs: allowedPlayoffs({ format: f }, teams).includes(asked) ? asked : "none" };
+  return { legs, matches: f === "bilateral" ? whole(o.matches, 1, MAX_SERIES, 3) : 0, playoffs: allowedPlayoffs({ format: f }, teams).includes(asked) ? asked : "none", ...(each !== null ? { each } : {}) };
 }
 
 /** The live tournament's name for the tool's format (a round robin is a league). */
@@ -93,6 +96,7 @@ export function planSettings(t: Pick<LocalTournament, "format" | "points" | "tea
     format,
     legs: plan.legs,
     matches: plan.matches,
+    ...(plan.each ? { each: plan.each } : {}),
     playoffs: plan.playoffs,
     overs: oversOf(t.points),
     points: { win: t.points.win, tie: t.points.tie, nr: t.points.nr, loss: t.points.loss },
