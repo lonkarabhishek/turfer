@@ -122,7 +122,9 @@ function RoomBody({ live, me, token, lost, sound }: { live: LiveAuction; me: Tea
 
         {/* On a phone these two are pinned (the team at the top, the bid bar at the bottom); on a wide screen they are the side column, which stays in view. */}
         <div className="contents lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-3">
-          <MyTeam live={live} me={me} won={won} className="sticky top-[3.75rem] z-20 mb-3 md:top-[4.5rem] lg:static lg:mb-0 [@media(max-height:599px)]:static" />
+          <div className="sticky top-[3.75rem] z-20 mb-3 md:top-[4.5rem] lg:static lg:mb-0 [@media(max-height:599px)]:static">
+            <MyTeam live={live} me={me} won={won} />
+          </div>
           <BidBar live={live} me={me} bidding={bidding} won={won} className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 md:bottom-0 lg:relative lg:inset-auto lg:z-auto lg:rounded-2xl lg:border" />
         </div>
 

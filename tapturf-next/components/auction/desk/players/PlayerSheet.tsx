@@ -182,37 +182,35 @@ export function PlayerSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
               Set or category <span className="font-normal text-primary-500">(optional)</span>
             </label>
             <input id={`${uid}-set`} value={set} onChange={(e) => setSet(e.target.value)} maxLength={SET_MAX} autoComplete="off" placeholder="Marquee, Set A" className={fieldCls} />
+            {sets.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Sets on the list">
+                {sets.slice(0, 12).map((s) => (
+                  <button key={s} type="button" aria-pressed={set.trim().toLowerCase() === s.toLowerCase()} onClick={() => setSet(s)} className={`min-h-[36px] max-w-full truncate rounded-full border px-3 text-[13px] font-semibold ${set.trim().toLowerCase() === s.toLowerCase() ? "border-accent-500 bg-accent-50 text-accent-800" : "border-primary-200 bg-white text-primary-700 hover:border-primary-400"}`}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="min-w-0">
             <label htmlFor={`${uid}-base`} className={labelCls}>
               Base price
             </label>
             {baseFixed ? (
-              <p id={`${uid}-base`} className="flex h-12 items-center rounded-xl border border-primary-200 bg-primary-100 px-3.5 text-[16px] font-semibold text-primary-700">
-                {money(player?.base, unit)}
-              </p>
+              <input id={`${uid}-base`} value={money(player?.base, unit)} readOnly aria-describedby={`${uid}-base-hint`} className={`${fieldCls} !bg-primary-100 font-semibold !text-primary-600 focus:!bg-primary-100`} />
             ) : (
               <input id={`${uid}-base`} value={base} onChange={(e) => setBase(e.target.value)} inputMode="numeric" maxLength={16} autoComplete="off" placeholder={String(auction.settings.basePrice)} aria-describedby={`${uid}-base-hint`} className={fieldCls} />
             )}
+            <p id={`${uid}-base-hint`} className={hintCls}>
+              {baseFixed
+                ? "The base price can't change once a player is on the block or sold."
+                : baseRead === "bad" || (baseRead !== null && baseRead < 1)
+                  ? "Type a whole number, like 2000."
+                  : baseRead !== null
+                    ? `Bidding starts at ${money(baseRead, unit)}.`
+                    : `Leave it empty for the auction's base price: ${money(auction.settings.basePrice, unit)}.`}
+            </p>
           </div>
-          {sets.length > 0 && (
-            <div className="-mt-2 flex flex-wrap gap-1.5 min-[420px]:col-span-2" aria-label="Sets on the list">
-              {sets.slice(0, 12).map((s) => (
-                <button key={s} type="button" aria-pressed={set.trim().toLowerCase() === s.toLowerCase()} onClick={() => setSet(s)} className={`min-h-[36px] max-w-full truncate rounded-full border px-3 text-[13px] font-semibold ${set.trim().toLowerCase() === s.toLowerCase() ? "border-accent-500 bg-accent-50 text-accent-800" : "border-primary-200 bg-white text-primary-700 hover:border-primary-400"}`}>
-                  {s}
-                </button>
-              ))}
-            </div>
-          )}
-          <p id={`${uid}-base-hint`} className={`${hintCls} !mt-0 min-[420px]:col-span-2`}>
-            {baseFixed
-              ? "The base price can't change once a player is on the block or sold."
-              : baseRead === "bad" || (baseRead !== null && baseRead < 1)
-                ? "Type a whole number, like 2000."
-                : baseRead !== null
-                  ? `Bidding starts at ${money(baseRead, unit)}.`
-                  : `Leave the base price empty to use the auction's own: ${money(auction.settings.basePrice, unit)}.`}
-          </p>
         </div>
 
         <fieldset className="min-w-0">

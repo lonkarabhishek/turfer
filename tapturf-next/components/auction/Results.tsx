@@ -88,9 +88,9 @@ export function Results({ live, secret }: { live: LiveAuction; secret?: string |
                   <div className="min-w-0 flex-1">
                     <p className="break-words text-[16px] font-extrabold leading-tight">{top.name}</p>
                     {topTeam && (
-                      <p className="mt-1 flex items-center gap-1.5 text-[13px] font-semibold text-white/80">
+                      <p className="mt-1 flex items-start gap-1.5 text-[13px] font-semibold leading-tight text-white/80">
                         <TeamMark code={auction.code} team={topTeam} size={18} className="!text-[8px]" />
-                        <span className="min-w-0 truncate">{topTeam.name}</span>
+                        <span className="min-w-0 break-words pt-px">{topTeam.name}</span>
                       </p>
                     )}
                   </div>
@@ -248,7 +248,7 @@ function SquadCard({ auction, team, canShare, onPoster }: { auction: Auction; te
           <div className="min-w-0 flex-1">
             <h3 className="break-words text-[18px] font-extrabold leading-tight tracking-tight">{team.name}</h3>
             {team.owner && (
-              <p className="truncate text-[13px]" style={{ color: "var(--au-dim)" }}>
+              <p className="break-words text-[13px] leading-snug" style={{ color: "var(--au-dim)" }}>
                 Owner: <span className="font-semibold text-white/80">{team.owner}</span>
               </p>
             )}
@@ -325,6 +325,9 @@ function SquadCard({ auction, team, canShare, onPoster }: { auction: Auction; te
   );
 }
 
+/** price / base to one decimal, never rounded up (9 over 4 is "2.2", not "2.3"), so the line never says more than happened. */
+const timesWords = (price: number, base: number) => String(Math.floor((price * 10) / base) / 10);
+
 /** One of the dearest buys. "x times base" only from double the base price; a sale at the base price is said plainly. */
 function TopBuy({ auction, player, rank }: { auction: Auction; player: Player; rank: number }) {
   const team = teamOf(auction, player.team);
@@ -336,19 +339,23 @@ function TopBuy({ auction, player, rank }: { auction: Auction; player: Player; r
       <span className={`auction-num inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold ${rank === 1 ? "auction-gold-fill" : rank <= 3 ? "bg-white/15 text-white" : "text-white/55"}`}>{rank}</span>
       <PlayerPhoto code={auction.code} player={player} size={40} rounded="rounded-full" />
       <div className="min-w-0 flex-1">
-        <p className="break-words text-[15px] font-bold leading-tight">{player.name}</p>
-        <p className="mt-1 flex items-center gap-1.5 text-[12.5px] font-semibold text-white/75">
-          {team && <TeamMark code={auction.code} team={team} size={16} className="!text-[7px]" />}
-          {team && <span className="min-w-0 truncate">{team.name}</span>}
-          <RoleBadge role={player.role} className="shrink-0" />
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-bold leading-tight">
+          <span className="min-w-0 break-words">{player.name}</span>
+          <RoleBadge role={player.role} />
         </p>
+        {team && (
+          <p className="mt-1 flex items-start gap-1.5 text-[12.5px] font-semibold leading-tight text-white/75">
+            <TeamMark code={auction.code} team={team} size={16} className="!text-[7px]" />
+            <span className="min-w-0 break-words">{team.name}</span>
+          </p>
+        )}
       </div>
       <div className="shrink-0 text-right">
         <p className={`text-[15px] font-extrabold ${rank === 1 ? "auction-gold" : ""}`}>
           <Amount value={price} unit={auction.settings.unit} />
         </p>
         {times >= 2 ? (
-          <p className="mt-0.5 text-[11.5px] font-bold text-amber-200">{(Math.round(times * 10) / 10).toLocaleString("en-IN", { maximumFractionDigits: 1 })} times base</p>
+          <p className="mt-0.5 text-[11.5px] font-bold text-amber-200">{timesWords(price, player.base)} times base</p>
         ) : atBase ? (
           <p className="mt-0.5 text-[11.5px]" style={{ color: "var(--au-dim)" }}>
             at base price

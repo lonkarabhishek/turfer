@@ -138,7 +138,13 @@ export function Registrations({ desk, onClose }: { desk: DeskCtx; onClose: () =>
             </div>
           )}
 
-          <p className="text-[13px] leading-snug text-primary-500">The registration link to send to players is on the Share tab.</p>
+          <p className="text-[13px] leading-snug text-primary-500">
+            The registration link to send to players is on the{" "}
+            <a href="?tab=share" onClick={onClose} className="inline-flex min-h-[44px] items-center font-semibold text-accent-700 underline underline-offset-2">
+              Share tab
+            </a>
+            .
+          </p>
         </div>
       )}
     </Sheet>

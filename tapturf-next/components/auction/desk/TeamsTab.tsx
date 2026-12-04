@@ -68,7 +68,7 @@ export function TeamsTab({ desk }: { desk: DeskCtx }) {
       {auction.settings.mode === "room" && !done && (
         <p className="mt-3 rounded-xl bg-primary-100 px-3 py-2.5 text-[13px] leading-snug text-primary-600">
           Bids are being taken at the desk. Owners&apos; phones follow along on their links but can&apos;t bid until &ldquo;Owners bid from their phones&rdquo; is turned on in{" "}
-          <a href="?tab=settings" className="font-semibold text-primary-900 underline underline-offset-4">
+          <a data-same-page href="?tab=settings" className="font-semibold text-primary-900 underline underline-offset-4">
             Settings
           </a>
           .
@@ -274,6 +274,7 @@ function TeamSheet({ desk, team, onClose }: { desk: DeskCtx; team: Team | null; 
     <Sheet labelledBy="team-sheet-title" onClose={onClose} locked={busy}>
       <form
         noValidate
+        onChange={() => setError(null)}
         onSubmit={(e) => {
           e.preventDefault();
           if (!busy) void save();
@@ -326,7 +327,7 @@ function TeamSheet({ desk, team, onClose }: { desk: DeskCtx; team: Team | null; 
             const other = usedBy(c);
             const label = COLOR_NAMES[(TEAM_COLORS as readonly string[]).indexOf(c)] ?? "This team's colour";
             return (
-              <button key={c} type="button" role="radio" aria-checked={on} aria-label={other ? `${label}, used by ${other.name}` : label} title={other ? `Used by ${other.name}` : label} onClick={() => setColor(c)} className="flex h-11 items-center justify-center rounded-xl hover:bg-primary-50">
+              <button key={c} type="button" role="radio" aria-checked={on} aria-label={other ? `${label}, used by ${other.name}` : label} title={other ? `Used by ${other.name}` : label} onClick={() => (setColor(c), setError(null))} className="flex h-11 items-center justify-center rounded-xl hover:bg-primary-50">
                 <span className={`flex h-8 w-8 items-center justify-center rounded-full ${on ? "ring-2 ring-primary-900 ring-offset-2" : ""} ${other && !on ? "opacity-35" : ""}`} style={{ background: c, color: inkOn(c) }}>
                   {on && <Check className="h-4 w-4" aria-hidden />}
                 </span>

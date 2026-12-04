@@ -90,7 +90,7 @@ export function useBidding(live: LiveAuction, token: string, me: Team, onForbidd
           }
           if (r.error === "low") setFlash({ id, tone: "warn", text: "Someone bid first", ms: 3_500 });
           // The lot closed or moved on, or the bar now says why itself (leading, paused, purse, squad, room): just show the new state.
-          else if (r.error !== "closed" && r.error !== "leader" && r.error !== "paused" && r.error !== "purse" && r.error !== "squad" && r.error !== "room") setFlash({ id, tone: "bad", text: errorText(r.error), ms: 5_000 });
+          else if (r.error !== "closed" && r.error !== "leader" && r.error !== "paused" && r.error !== "purse" && r.error !== "squad" && r.error !== "room") setFlash({ id, tone: "bad", text: r.error === "unavailable" ? "Couldn't reach TapTurf. Try again." : errorText(r.error), ms: 5_000 });
         })
         .finally(() => {
           busy.current = false;

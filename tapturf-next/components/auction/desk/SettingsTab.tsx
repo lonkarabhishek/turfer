@@ -252,6 +252,7 @@ export function SettingsTab({ desk }: { desk: DeskCtx }) {
     const next = { ...form, ...patch };
     kept.set(code, next);
     setDraft(next);
+    setRefused(null);
   };
   const reset = () => {
     kept.delete(code);
@@ -289,7 +290,6 @@ export function SettingsTab({ desk }: { desk: DeskCtx }) {
     setRefused(null);
     if (problem) {
       setTried(true);
-      say(problem.text, "error");
       document.getElementById(`set-${problem.at}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
@@ -302,7 +302,6 @@ export function SettingsTab({ desk }: { desk: DeskCtx }) {
     }
     const text = r.error === "bad" && r.field ? whyOf(r.field).text : errorText(r.error, r.field);
     setRefused(text);
-    say(text, "error");
   };
 
   const steps = form.steps;
@@ -397,7 +396,7 @@ export function SettingsTab({ desk }: { desk: DeskCtx }) {
                   <span className="block text-[15px] font-semibold leading-tight text-primary-900">Set every team&apos;s purse to this</span>
                   <span className="mt-1 block text-[13px] leading-snug text-primary-500">
                     {form.purseAll ? "Saving gives all the teams this purse, whatever they have now." : "Left off, teams keep the purses they have and only new teams start with this."} One team&apos;s purse is changed on{" "}
-                    <a href="?tab=teams" className="font-semibold text-primary-900 underline underline-offset-4">
+                    <a data-same-page href="?tab=teams" className="font-semibold text-primary-900 underline underline-offset-4">
                       Teams
                     </a>
                     .
@@ -497,7 +496,7 @@ export function SettingsTab({ desk }: { desk: DeskCtx }) {
 
             <Section at="registration" title="Player registration" blurb="Players put their own names in on the registration link. They join the list only after you approve them on Players.">
               <Switch on={form.registration} onChange={(v) => edit({ registration: v })} label={form.registration ? "The registration link is open" : "The registration link is closed"} blurb={form.registration ? "New names can come in. Close it when your list is final." : "Nobody new can put their name in. Those already waiting stay on Players."} />
-              <a href="?tab=share" className="mt-2 inline-flex min-h-[44px] items-center text-[14px] font-semibold text-primary-900 underline underline-offset-4">
+              <a data-same-page href="?tab=share" className="mt-2 inline-flex min-h-[44px] items-center text-[14px] font-semibold text-primary-900 underline underline-offset-4">
                 Get the registration link
               </a>
             </Section>
@@ -523,28 +522,30 @@ export function SettingsTab({ desk }: { desk: DeskCtx }) {
 
           {!done && (
             <div className={`z-10 mt-4 ${dirty ? "sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4" : ""}`}>
-              <div className={`flex flex-wrap items-center gap-2 rounded-2xl border bg-white/95 p-2.5 pl-4 backdrop-blur ${dirty ? "border-primary-900 shadow-elevated" : "border-primary-200"}`}>
-                <p role="status" className="min-w-0 flex-1 text-[14px] font-semibold text-primary-900">
+              <div className={`flex flex-col gap-2 rounded-2xl border bg-white/95 p-2.5 backdrop-blur sm:flex-row sm:items-center sm:pl-4 ${dirty ? "border-primary-900 shadow-elevated" : "border-primary-200"}`}>
+                <p role="status" className={`min-w-0 flex-1 px-1.5 text-[14px] font-semibold leading-snug sm:px-0 ${dirty && (shown || refused) ? "text-red-700" : dirty ? "text-primary-900" : "text-primary-500"}`}>
                   {dirty ? (shown ? shown.text : (refused ?? "You have unsaved changes")) : "No unsaved changes"}
                 </p>
-                {dirty && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      reset();
-                      setTried(false);
-                      setRefused(null);
-                    }}
-                    disabled={busy}
-                    className="inline-flex min-h-[48px] items-center gap-1.5 rounded-full border border-primary-200 px-4 text-[14px] font-semibold text-primary-900 hover:border-primary-400 disabled:opacity-50"
-                  >
-                    <RotateCcw className="h-4 w-4" aria-hidden /> Undo
+                <div className="flex gap-2">
+                  {dirty && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        reset();
+                        setTried(false);
+                        setRefused(null);
+                      }}
+                      disabled={busy}
+                      className="inline-flex min-h-[48px] items-center gap-1.5 rounded-full border border-primary-200 px-4 text-[14px] font-semibold text-primary-900 hover:border-primary-400 disabled:opacity-50"
+                    >
+                      <RotateCcw className="h-4 w-4" aria-hidden /> Undo
+                    </button>
+                  )}
+                  <button type="submit" disabled={!dirty || busy} className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full bg-primary-600 px-6 text-[15px] font-semibold text-white hover:bg-primary-700 disabled:opacity-40 sm:flex-none">
+                    {busy && dirty && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}
+                    Save settings
                   </button>
-                )}
-                <button type="submit" disabled={!dirty || busy} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-primary-600 px-6 text-[15px] font-semibold text-white hover:bg-primary-700 disabled:opacity-40">
-                  {busy && dirty && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}
-                  Save settings
-                </button>
+                </div>
               </div>
             </div>
           )}

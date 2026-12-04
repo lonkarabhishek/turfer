@@ -144,7 +144,7 @@ export function PlayerMenu({ desk, player, onClose, onEdit, onRetain }: { desk: 
             {team ? ` from ${team.name}` : ""}?
           </p>
           <p className="mt-1 text-[14px] leading-snug text-primary-600">
-            They go back on the list as to come{player.price ? `, and ${money(player.price, unit)} goes back to ${team ? `${team.name}'s` : "the team's"} purse` : ""}.
+            They go back on the list as to come{player.price ? `, and ${money(player.price, unit)} goes back into ${team ? "its" : "the team's"} purse` : ""}.
           </p>
           <div className="mt-4 flex flex-col gap-2 min-[420px]:flex-row-reverse">
             <button type="button" disabled={locked} onClick={() => void send({ op: "release", id: player.id }, `${player.name} is back on the list.`, true, (e) => (e === "bad" ? `${player.name} isn't with a team any more.` : null))} className={`${primaryBtn} min-[420px]:flex-1`}>

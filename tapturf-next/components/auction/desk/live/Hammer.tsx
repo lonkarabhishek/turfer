@@ -30,6 +30,7 @@ export function HammerRow({ c }: { c: Controls }) {
       <Btn
         off={!canSell || c.wait}
         onClick={c.sold}
+        onOffClick={c.sold}
         aria-label={soldArmed ? `Confirm: sold ${what}` : canSell ? `Sold ${what}` : "Sold: needs a highest bid"}
         className={`relative order-1 col-span-2 flex h-[68px] min-w-0 items-center justify-center gap-3 overflow-hidden rounded-2xl px-4 text-left @min-[34rem]/col:order-3 @min-[34rem]/col:col-span-1 ${soldArmed ? "bg-emerald-400 text-emerald-950 shadow-[0_0_0_4px_rgba(52,211,153,0.35)]" : canSell ? "auction-gold-fill hover:brightness-105 active:scale-[0.99]" : "border border-white/10 bg-white/[0.04] text-white/35"}`}
       >
@@ -51,6 +52,7 @@ export function HammerRow({ c }: { c: Controls }) {
       <Btn
         off={!canPass || c.wait}
         onClick={c.unsold}
+        onOffClick={c.unsold}
         aria-label={unsoldArmed ? `Confirm: ${player?.name ?? "player"} unsold` : canPass ? "Unsold" : "Unsold: there is a bid on this player"}
         className={`relative order-2 flex h-[56px] min-w-0 items-center justify-center gap-2 overflow-hidden rounded-2xl px-3 @min-[34rem]/col:h-[68px] ${unsoldArmed ? "bg-rose-500 text-white shadow-[0_0_0_4px_rgba(244,63,94,0.35)]" : canPass ? "border border-white/30 bg-white/10 text-white hover:bg-white/15 active:scale-[0.99]" : "border border-white/10 bg-white/[0.04] text-white/35"}`}
       >
@@ -91,10 +93,10 @@ export function ClockControls({ c }: { c: Controls }) {
   const paused = auction.paused;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2" role="group" aria-label="Clock">
-      <Btn off={c.wait} onClick={c.pauseResume} className={`flex h-12 min-w-0 items-center justify-center gap-2 rounded-2xl px-3 text-[15px] font-extrabold ${paused ? "auction-gold-fill" : "border border-white/20 bg-white/[0.06] text-white hover:bg-white/10"}`}>
+      <Btn off={c.wait} onClick={c.pauseResume} className={`flex h-12 min-w-0 items-center justify-center gap-2 rounded-2xl px-3 text-[15px] font-extrabold ${paused ? "border border-[var(--au-gold)] bg-[rgba(245,196,81,0.12)] text-[#fde9b0] hover:bg-[rgba(245,196,81,0.2)]" : "border border-white/20 bg-white/[0.06] text-white hover:bg-white/10"}`}>
         {paused ? <Play className="h-4 w-4" aria-hidden /> : <Pause className="h-4 w-4" aria-hidden />}
         {paused ? "Resume" : "Pause"}
-        <Key className={paused ? "!border-black/25 !bg-black/10 !text-black/70" : ""}>Space</Key>
+        <Key>Space</Key>
       </Btn>
       {lot && (
         <>

@@ -36,24 +36,31 @@ type Open = { k: "add" } | { k: "import" } | { k: "waiting" } | { k: "menu"; id:
 
 const chip = (on: boolean) => `inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[14px] font-semibold ${on ? "border-primary-900 bg-primary-900 text-white" : "border-primary-200 bg-white text-primary-700 hover:border-primary-400"}`;
 
+/** The wide screen's columns, shared by the heading row and every player's row. */
+const COL = { set: "lg:w-36", base: "lg:w-28", status: "lg:w-72" };
+
 function Row({ auction, player, onOpen }: { auction: Auction; player: Player; onOpen: (id: number) => void }) {
   // A short status ("To come", "Unsold") sits on the right from 360 px up; a long one ("Sold to ... for ...") gets its own line on a phone.
   const short = player.status !== "sold" && auction.lot?.player !== player.id;
+  const unit = auction.settings.unit;
   return (
     <li>
-      <button type="button" onClick={() => onOpen(player.id)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-primary-50 sm:px-4">
+      <button type="button" onClick={() => onOpen(player.id)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-primary-50 sm:px-4 lg:gap-4">
         <PlayerPhoto code={auction.code} player={player} size={44} rounded="rounded-xl" />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="truncate text-[15px] font-semibold leading-tight text-primary-900">{player.name}</span>
             <RolePill role={player.role} />
           </span>
-          <span className="mt-0.5 block truncate text-[13px] text-primary-500">{[player.set, `Base ${money(player.base, auction.settings.unit)}`].filter(Boolean).join(" · ")}</span>
+          <span className="mt-0.5 block truncate text-[13px] text-primary-500 lg:hidden">{[player.set, `Base ${money(player.base, unit)}`].filter(Boolean).join(" · ")}</span>
           <span className={`mt-1 block sm:hidden ${short ? "min-[360px]:hidden" : ""}`}>
             <PlayerStatus auction={auction} player={player} />
           </span>
         </span>
-        <span className={`hidden max-w-[15rem] shrink-0 text-right sm:block ${short ? "min-[360px]:block" : ""}`}>
+        {/* On a wide screen the row reads as a table's: set, base and status each in a column of their own. */}
+        <span className={`hidden shrink-0 truncate text-[14px] text-primary-600 lg:block ${COL.set}`}>{player.set ?? ""}</span>
+        <span className={`auction-num hidden shrink-0 text-right text-[14px] text-primary-700 lg:block ${COL.base}`}>{money(player.base, unit)}</span>
+        <span className={`hidden max-w-[15rem] shrink-0 text-right sm:block lg:max-w-none lg:text-left ${COL.status} ${short ? "min-[360px]:block" : ""}`}>
           <PlayerStatus auction={auction} player={player} />
         </span>
         <ChevronRight className="h-4 w-4 shrink-0 text-primary-300" aria-hidden />
@@ -159,7 +166,7 @@ export function PlayersTab({ desk }: { desk: DeskCtx }) {
                   [
                     [<UserPlus key="i" className="h-4 w-4" />, "Type them in", "One at a time, with a role, a set and a photo if you like."],
                     [<FileSpreadsheet key="i" className="h-4 w-4" />, "Import a sheet", "A CSV or Excel file with a name on each row. There is a sample to start from."],
-                    [<Link2 key="i" className="h-4 w-4" />, "Let players sign up", "Send them the registration link from the Share tab. They wait here for your yes."],
+                    [<Link2 key="i" className="h-4 w-4" />, "Let players sign up", <>Send them the registration link from the <a href="?tab=share" className="font-semibold text-accent-700 underline underline-offset-2">Share tab</a>. They wait here for your yes.</>],
                   ] as const
                 ).map(([icon, head, body]) => (
                   <li key={head} className="flex items-start gap-3">
@@ -241,11 +248,21 @@ export function PlayersTab({ desk }: { desk: DeskCtx }) {
               <p className="mb-1.5 px-1 text-[12px] text-primary-500" role="status">
                 {list.length === all.players ? `${all.players} ${all.players === 1 ? "player" : "players"}` : `${list.length} of ${all.players} players`}. Tap one to edit, keep or remove.
               </p>
-              <ol className="divide-y divide-primary-100 overflow-hidden rounded-2xl border border-primary-200 bg-white">
-                {list.slice(0, shown).map((p) => (
-                  <Row key={p.id} auction={auction} player={p} onOpen={(id) => setOpen({ k: "menu", id })} />
-                ))}
-              </ol>
+              <div className="overflow-hidden rounded-2xl border border-primary-200 bg-white">
+                <div className="hidden items-center gap-4 border-b border-primary-200 bg-primary-50 px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-primary-500 lg:flex" aria-hidden>
+                  <span className="w-11 shrink-0" />
+                  <span className="min-w-0 flex-1">Player</span>
+                  <span className={`shrink-0 ${COL.set}`}>Set</span>
+                  <span className={`shrink-0 text-right ${COL.base}`}>Base price</span>
+                  <span className={`shrink-0 ${COL.status}`}>Status</span>
+                  <span className="w-4 shrink-0" />
+                </div>
+                <ol className="divide-y divide-primary-100">
+                  {list.slice(0, shown).map((p) => (
+                    <Row key={p.id} auction={auction} player={p} onOpen={(id) => setOpen({ k: "menu", id })} />
+                  ))}
+                </ol>
+              </div>
               {list.length > shown && (
                 <button type="button" onClick={() => setShown((n) => n + PAGE)} className={`${quietBtn} mt-3 w-full`}>
                   Show {Math.min(PAGE, list.length - shown)} more <span className="font-normal text-primary-500">({list.length - shown} left)</span>

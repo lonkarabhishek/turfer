@@ -55,7 +55,7 @@ export function HistorySheet({ auction, onClose }: { auction: Auction; onClose: 
       </div>
 
       {got.failed && (
-        <p className="mt-3 rounded-xl bg-accent-50 px-3 py-2 text-sm text-accent-600" role="status">
+        <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700" role="status">
           {list ? "Couldn't read the newest events just now. This is the last list we got." : "Couldn't read the history just now. Check your connection, close this and open it again."}
         </p>
       )}
@@ -74,7 +74,7 @@ export function HistorySheet({ auction, onClose }: { auction: Auction; onClose: 
                     <span className="tabular-nums">{stamp(e.at)}</span>
                     <span aria-hidden>·</span>
                     <span>{WHO[e.who]}</span>
-                    {e.undone && <span className="rounded-full bg-accent-50 px-1.5 py-0.5 text-[11px] font-bold text-accent-600">reversed</span>}
+                    {e.undone && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">reversed</span>}
                   </p>
                 </div>
                 {amount && <p className={`shrink-0 text-right text-[14px] font-bold tabular-nums ${e.undone ? "text-primary-400 line-through" : "text-primary-900"}`}>{amount}</p>}

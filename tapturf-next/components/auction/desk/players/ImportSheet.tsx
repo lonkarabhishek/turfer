@@ -270,7 +270,7 @@ export function ImportSheet({ desk, onClose }: { desk: DeskCtx; onClose: () => v
               }}
               className={`${quietBtn} min-[420px]:flex-1`}
             >
-              Choose another sheet
+              Another sheet
             </button>
           </div>
         </div>

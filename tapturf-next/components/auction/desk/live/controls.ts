@@ -194,15 +194,30 @@ export function useControls(desk: DeskCtx): Controls {
 
   /* The amount a tap records: the next valid bid unless another is picked, and the next valid bid again whenever the lot's bid changes. */
   const bidKey = lot ? `${lot.no}:${lot.bid ?? "-"}` : "";
-  const [picked, setPicked] = useState<{ key: string; i: Choice; other: string }>({ key: "", i: 0, other: "" });
+  const [picked, setPicked] = useState<{ key: string; i: Choice; other: string }>({ key: bidKey, i: 0, other: "" });
+  // Forgotten for good when the bid changes (an undo back to the same bid must not bring an old typed amount back).
+  if (picked.key !== bidKey) setPicked({ key: bidKey, i: 0, other: "" });
   const cur = picked.key === bidKey ? picked : { key: bidKey, i: 0 as Choice, other: "" };
   const choices = useMemo(() => (lot ? bidChoices(auction, lot) : []), [auction, lot]);
   const floor = choices[0] ?? 0;
   const typed = readAmount(cur.other);
   const amount = !lot ? null : cur.i === "other" ? (typed !== null && typed >= floor ? typed : null) : (choices[cur.i] ?? floor);
   const amountWhy = !lot || cur.i !== "other" || amount !== null ? null : cur.other.trim() === "" ? `Type an amount of at least ${money(floor, unit)}.` : `The amount must be at least ${money(floor, unit)}, the next valid bid.`;
-  const choose = useCallback((i: Choice) => setPicked((p) => ({ key: bidKey, i, other: p.key === bidKey ? p.other : "" })), [bidKey]);
-  const typeOther = useCallback((text: string) => setPicked({ key: bidKey, i: "other", other: text.replace(/[^\d,\s]/g, "").slice(0, 14) }), [bidKey]);
+  // Picking or typing an amount also clears the last refusal: it was about the amount before.
+  const choose = useCallback(
+    (i: Choice) => {
+      say(null);
+      setPicked((p) => ({ key: bidKey, i, other: p.key === bidKey ? p.other : "" }));
+    },
+    [bidKey, say],
+  );
+  const typeOther = useCallback(
+    (text: string) => {
+      say(null);
+      setPicked({ key: bidKey, i: "other", other: text.replace(/[^\d,\s]/g, "").slice(0, 14) });
+    },
+    [bidKey, say],
+  );
 
   const teamState = useCallback(
     (team: Team): TeamState => {

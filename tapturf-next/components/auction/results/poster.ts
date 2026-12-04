@@ -536,26 +536,26 @@ export function drawSquadPoster(canvas: HTMLCanvasElement, a: Auction, team: Tea
       const rows = Math.ceil(n / cols);
       const colGap = 20;
       const colW = (W - 2 * M - (cols - 1) * colGap) / cols;
-      const pitch = Math.min(cols === 1 ? 118 : 92, (bottom - top) / rows);
+      const pitch = Math.min(cols === 1 ? 118 : 112, (bottom - top) / rows);
       const gap = pitch >= 56 ? 9 : pitch >= 40 ? 5 : 3;
       const h = pitch - gap;
       const two = h >= 58;
       const y0 = top + Math.max(0, (bottom - top - rows * pitch + gap) / 2);
       const pad = clamp(h * 0.2, 7, cols === 1 ? 24 : 16);
       const noPx = clamp(h * 0.27, 12, cols === 1 ? 27 : 23);
-      const noW = noPx * 1.5;
-      const d = clamp(h - 2 * clamp(h * 0.13, 3, 13), 18, 86);
-      const basePx = two ? clamp(h * 0.4, 25, cols === 1 ? 42 : 31) : clamp(h * 0.5, 14.5, 26);
+      const noW = noPx * (cols === 1 ? 1.5 : 1.25);
+      const d = clamp(h - 2 * clamp(h * 0.13, 3, 13), 18, cols === 1 ? 86 : 62);
+      const basePx = two ? clamp(h * 0.4, 25, cols === 1 ? 42 : 32) : clamp(h * 0.5, 14.5, 26);
       const rolePx = two ? clamp(h * 0.25, 15, cols === 1 ? 25 : 20) : basePx * 0.6;
-      const pricePx = two ? basePx * (cols === 1 ? 1.02 : 0.96) : basePx * 0.96;
+      const pricePx = two ? basePx * (cols === 1 ? 1.02 : 0.86) : basePx * 0.96;
       const prices = squad.map((p) => money(p.price ?? 0, unit));
       const priceW = Math.max(...prices.map((s) => moneyWidth(c, s, pricePx)));
       const textX = pad + noW + pad * 0.5 + d + pad * 0.75;
-      const fullW = colW - textX - priceW - pad * 1.9;
+      const fullW = colW - textX - priceW - pad * (cols === 1 ? 1.9 : 1.7);
       // On one line the role and "kept" follow the name, so the name gives them room.
       const after = (p: Player) => (two ? 0 : (p.role ? widthOf(c, ROLE_SHORT[p.role], rolePx, 800) + basePx * 0.45 : 0) + (p.retained ? widthOf(c, "KEPT", rolePx * 0.9, 800) + rolePx * 1.6 + basePx * 0.4 : 0));
       // One size for every name where that reads (the longest decides), so the list is even; a much longer one is made smaller alone.
-      const even = Math.min(...squad.map((p) => fitPx(c, p.name, fullW - after(p), basePx, basePx * 0.76, 700)));
+      const even = Math.min(...squad.map((p) => fitPx(c, p.name, fullW - after(p), basePx, basePx * 0.8, 700)));
 
       squad.forEach((p, i) => {
         const col = Math.floor(i / rows);
@@ -588,7 +588,7 @@ export function drawSquadPoster(canvas: HTMLCanvasElement, a: Auction, team: Tea
           if (p.role) rx += line(c, ROLE_SHORT[p.role], rx, mid + rolePx * 0.08, { px: rolePx, weight: 800, color: ROLE_TINT[p.role], baseline: "middle" }).w + basePx * 0.4;
           if (p.retained) tag(c, "KEPT", rx, mid, rolePx * 0.9);
         }
-        drawMoney(c, prices[i], x + colW - pad * 1.15, mid + pricePx * 0.35, pricePx);
+        drawMoney(c, prices[i], x + colW - pad * (cols === 1 ? 1.15 : 1), mid + pricePx * 0.35, pricePx);
       });
     }
 
@@ -683,8 +683,8 @@ export function drawTeamsPoster(canvas: HTMLCanvasElement, a: Auction, images: P
       const mid = y + ch / 2;
       playerMark(c, top, images.players.get(top.id), px0 + d / 2, mid, d);
       const price = money(top.price ?? 0, unit);
-      const pricePx = 78 * k;
-      const priceMax = 330 * k;
+      const pricePx = 78 * (1 + (k - 1) * 0.35);
+      const priceMax = 340;
       const priceW = Math.min(moneyWidth(c, price, pricePx), priceMax);
       const tx = px0 + d + 28 * k;
       const tw = W - M - 34 - priceW - 28 - tx;
@@ -817,13 +817,18 @@ function teamTile(c: Ctx, a: Auction, t: Team, pic: Pic | undefined, x: number, 
   const subPx = clamp(18.5 * s, 14.5, 31);
   const price = best ? money(best.price ?? 0, unit) : "";
   const pricePx = clamp(23 * s, 17.5, 44);
-  const rightW = best ? Math.max(moneyWidth(c, price, pricePx), Math.min(w * 0.3, widthOf(c, best.name, subPx, 700))) : 0;
+  const bestName = best ? (best.retained ? `${best.name} (kept)` : best.name) : "";
+  const rightW = best ? Math.max(moneyWidth(c, price, pricePx), Math.min(w * 0.3, widthOf(c, bestName, subPx, 700))) : 0;
   const tw = end - nx - (best ? rightW + clamp(16 * s, 10, 30) : 0);
   const mid = y + h / 2;
   line(c, t.name, nx, mid - subPx * 0.3, { px: namePx, weight: 800, max: tw, min: namePx * 0.56 });
   line(c, best ? `${held}  ·  ${spent}` : "No players yet", nx, mid + subPx * 1.08, { px: subPx, weight: 600, color: best ? SOFT : DIM, max: tw, min: subPx * 0.66 });
   if (best) {
-    line(c, best.retained ? `${best.name} (kept)` : best.name, end, mid - pricePx * 0.42, { px: subPx, weight: 700, color: SOFT, align: "right", max: rightW, min: subPx * 0.6 });
-    drawMoney(c, price, end, mid + pricePx * 0.78, pricePx);
+    // With room to spare the right side says what it is; in a small tile the headline above has already said it.
+    const labelled = h >= 150;
+    const up = labelled ? subPx * 0.5 : 0;
+    if (labelled) spaced(c, "Dearest", end, mid - pricePx * 0.42 - subPx * 0.72, subPx * 0.56, 3, DIM, "right");
+    line(c, bestName, end, mid - pricePx * 0.42 + up, { px: subPx, weight: 700, color: SOFT, align: "right", max: rightW, min: subPx * 0.6 });
+    drawMoney(c, price, end, mid + pricePx * 0.78 + up, pricePx);
   }
 }

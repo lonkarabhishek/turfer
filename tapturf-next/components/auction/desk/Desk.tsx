@@ -88,9 +88,11 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
   }, [code, secret, take, apply, refresh]);
 
   // With a secret: read once, again whenever the tab comes back, and every 20 s while registrations can still arrive.
-  const registering = auction.settings.registration && auction.status !== "done" && auction.status !== "removed";
+  // (An auction taken down reads with no settings at all.)
+  const gone = auction.status === "removed";
+  const registering = !gone && auction.status !== "done" && auction.settings.registration;
   useEffect(() => {
-    if (!secret || refused) return;
+    if (!secret || refused || gone) return;
     reload();
     const onVisible = () => {
       if (document.visibilityState === "visible") reload();
@@ -105,7 +107,7 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
       document.removeEventListener("visibilitychange", onVisible);
       if (timer) clearInterval(timer);
     };
-  }, [secret, refused, registering, reload]);
+  }, [secret, refused, gone, registering, reload]);
 
   const run = useCallback(
     async (op: Op, opts?: { quiet?: boolean }): Promise<Acted> => {
@@ -115,7 +117,7 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
       apply(r.view);
       if (r.ok) {
         if (r.manage) take(r.manage);
-        else reload();
+        else if (r.view?.status !== "removed") reload();
         // Taken down: there is no view to hand back, so the page reads that it is gone.
         if (!r.view) refresh();
       } else if (r.error === "forbidden") setRefused(true);
@@ -149,15 +151,17 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = (e.target as HTMLElement).closest?.("a[href^='?tab=']");
     const asked = a ? new URLSearchParams(a.getAttribute("href") ?? "").get("tab") : null;
-    if (!isTab(asked)) return;
+    if (!a || !isTab(asked)) return;
     e.preventDefault();
+    // The site's route-progress pill is for page changes: this is the same page.
+    a.setAttribute("data-same-page", "");
     go(asked);
   };
 
   const waiting = manage?.pending.filter((w) => w.status === "pending").length ?? 0;
   const [pill, pillTone] = auction.status === "setup" ? ["Setup", "bg-amber-100 text-amber-900"] : auction.status === "done" ? ["Finished", "bg-primary-900 text-white"] : auction.paused ? ["Paused", "bg-orange-100 text-orange-900"] : ["Live", "bg-accent-600 text-white"];
 
-  if (auction.status === "removed") {
+  if (gone) {
     return (
       <Page>
         <Card>

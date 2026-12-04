@@ -8,10 +8,11 @@ import type { Controls } from "./controls";
  * A desk button. "off" switches it off for screen readers and taps
  * without making it a disabled control: a disabled button that has focus
  * swallows the keys after it, and the desk's shortcuts must keep working
- * right after a tap. A tap with a mouse or finger also lets go of focus,
- * so Space is always pause and never "press that button again".
+ * right after a tap (a tap while it is off can still say why). A tap with
+ * a mouse or finger also lets go of focus, so Space is always pause and
+ * never "press that button again".
  */
-export function Btn({ off = false, onClick, className = "", children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "disabled" | "type"> & { off?: boolean }) {
+export function Btn({ off = false, onClick, onOffClick, className = "", children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "disabled" | "type"> & { off?: boolean; /** A tap while it is off: to say why. */ onOffClick?: () => void }) {
   return (
     <button
       type="button"
@@ -19,8 +20,8 @@ export function Btn({ off = false, onClick, className = "", children, ...rest }:
       aria-disabled={off || undefined}
       onClick={(e) => {
         if (e.detail > 0) e.currentTarget.blur();
-        if (off) return;
-        onClick?.(e);
+        if (off) onOffClick?.();
+        else onClick?.(e);
       }}
       className={`${className} ${off ? "cursor-default" : "cursor-pointer"}`}
     >

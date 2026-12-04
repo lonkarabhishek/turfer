@@ -80,7 +80,7 @@ export function LiveDesk({ desk }: { desk: DeskCtx }) {
         {status === "live" && (
           <div className="@container mt-3">
             <div className="grid grid-cols-1 items-start gap-3 @min-[46rem]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] @min-[62rem]:grid-cols-[20rem_minmax(0,1fr)_17.5rem] @min-[62rem]:gap-4">
-              {auction.lot ? <OnTheBlock c={c} live={live} /> : <Between c={c} live={live} />}
+              <Running c={c} live={live} />
               <Side auction={auction} />
             </div>
             <p className="mt-3 hidden flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[12px] lg:flex" style={{ color: "var(--au-dim)" }}>
@@ -109,8 +109,13 @@ export function LiveDesk({ desk }: { desk: DeskCtx }) {
 
 const COL = "contents @min-[46rem]:flex @min-[46rem]:min-w-0 @min-[46rem]:flex-col @min-[46rem]:gap-3";
 
-/** A player is on the block: the stage and the clock, the bids, the hammer. */
-function OnTheBlock({ c, live }: { c: Controls; live: LiveAuction }) {
+/**
+ * The desk while the auction runs. The stage is the same one whether or
+ * not a player is on the block (so the hammer's moment plays as the lot
+ * closes); around it, with a player up: the clock, the bids and the
+ * hammer; with nobody up: the last result's undo and who comes next.
+ */
+function Running({ c, live }: { c: Controls; live: LiveAuction }) {
   const { auction, lot } = c;
   const hasBids = !!lot && auction.feed.some((f) => f.k === "bid" && f.lot === lot.no);
   return (
@@ -119,9 +124,16 @@ function OnTheBlock({ c, live }: { c: Controls; live: LiveAuction }) {
         <div className={`order-1 min-w-0 ${STAGE_FIX}`}>
           <Stage live={live} size="compact" foot={lot && lot.bid === null ? <div style={{ height: NO_BID_YET_PX }} aria-hidden /> : undefined} />
         </div>
-        <div className="order-4 min-w-0">
-          <ClockControls c={c} />
-        </div>
+        {lot ? (
+          <div className="order-4 min-w-0">
+            <ClockControls c={c} />
+          </div>
+        ) : (
+          <div className="order-2 grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-2 @min-[46rem]:grid-cols-1">
+            <ClockControls c={c} />
+            <UndoButton c={c} className="h-12" />
+          </div>
+        )}
         {hasBids && (
           <div className="order-5 min-w-0">
             <p className="auction-label mb-1.5 px-1">Bids on this player</p>
@@ -130,34 +142,20 @@ function OnTheBlock({ c, live }: { c: Controls; live: LiveAuction }) {
         )}
       </div>
       <div className={`${COL} @container/col`}>
-        <div className="order-2 min-w-0">
-          <BidPad c={c} live={live} />
-        </div>
-        <div className="order-3 min-w-0">
-          <HammerRow c={c} />
-        </div>
-      </div>
-    </>
-  );
-}
-
-/** Nobody is on the block: the last result (and its moment), then who comes up next. */
-function Between({ c, live }: { c: Controls; live: LiveAuction }) {
-  return (
-    <>
-      <div className={COL}>
-        <div className="order-1 min-w-0">
-          <Stage live={live} size="compact" />
-        </div>
-        <div className="order-2 grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-2 @min-[46rem]:grid-cols-1">
-          <ClockControls c={c} />
-          <UndoButton c={c} className="h-12" />
-        </div>
-      </div>
-      <div className={COL}>
-        <div className="order-3 min-w-0">
-          <NextUp c={c} live={live} />
-        </div>
+        {lot ? (
+          <>
+            <div className="order-2 min-w-0">
+              <BidPad c={c} live={live} />
+            </div>
+            <div className="order-3 min-w-0">
+              <HammerRow c={c} />
+            </div>
+          </>
+        ) : (
+          <div className="order-3 min-w-0">
+            <NextUp c={c} live={live} />
+          </div>
+        )}
       </div>
     </>
   );

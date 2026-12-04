@@ -74,7 +74,7 @@ function TeamButton({ c, team, n }: { c: Controls; team: Team; n: number }) {
   const frame = s.lead ? { borderColor: team.color, background: `${team.color}38`, ["--au-team" as string]: team.color } : s.ok ? { borderColor: `${team.color}99`, background: "rgba(255,255,255,0.07)" } : { borderColor: "var(--au-line)", background: "rgba(255,255,255,0.025)" };
   const strip = s.lead ? { background: team.color, color: inkOn(team.color) } : s.ok ? { background: "rgba(245,196,81,0.14)", color: "#f8d98a" } : { background: "rgba(255,255,255,0.06)", color: s.tag === "Paused" || s.tag === "Set an amount" ? "#cbd5e1" : "#fda4af" };
   return (
-    <Btn off={!s.ok || c.wait} onClick={() => c.bid(team)} aria-label={label} title={s.ok ? team.name : s.why} className={`relative flex h-[92px] w-full flex-col overflow-hidden rounded-2xl border text-left transition-colors ${s.ok ? "hover:brightness-125 active:scale-[0.985]" : ""} ${s.lead ? "auction-leading" : ""}`} style={frame}>
+    <Btn off={!s.ok || c.wait} onClick={() => c.bid(team)} onOffClick={() => c.bid(team)} aria-label={label} title={s.ok ? team.name : s.why} className={`relative flex h-[92px] w-full flex-col overflow-hidden rounded-2xl border text-left transition-colors ${s.ok ? "hover:brightness-125 active:scale-[0.985]" : ""} ${s.lead ? "auction-leading" : ""}`} style={frame}>
       <span className={`flex min-h-0 flex-1 items-center gap-2 px-2 ${s.ok || s.lead ? "" : "opacity-55"}`}>
         <TeamMark code={auction.code} team={team} size={32} />
         <span className="min-w-0 flex-1">

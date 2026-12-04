@@ -142,7 +142,7 @@ export function BidBar({ live, me, bidding, won, className = "" }: { live: LiveA
           <div className="mb-2 flex h-11 items-center gap-2">
             <div className="min-w-0 flex-1" role="status" aria-live="polite">
               {flash && tone ? (
-                <p key={flash.id} className="auction-pop flex h-11 items-center gap-2 rounded-xl border px-3 text-[15px] font-extrabold leading-tight" style={{ background: tone.bg, borderColor: tone.line, color: tone.ink }}>
+                <p key={flash.id} className={`auction-pop flex h-11 items-center gap-2 rounded-xl border px-2.5 font-extrabold leading-[1.15] ${flash.text.length > 26 ? "text-[13px]" : "text-[15px]"}`} style={{ background: tone.bg, borderColor: tone.line, color: tone.ink }}>
                   {flash.tone === "good" ? <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden /> : <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden />}
                   <span className="line-clamp-2 min-w-0">{flash.text}</span>
                 </p>

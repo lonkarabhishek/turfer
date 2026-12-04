@@ -186,7 +186,7 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
               <label htmlFor="rg-name" className={LABEL}>
                 Your name
               </label>
-              <input ref={nameRef} id="rg-name" type="text" value={name} onChange={(e) => setName(e.target.value.slice(0, PLAYER_MAX))} maxLength={PLAYER_MAX} autoComplete="name" autoCapitalize="words" enterKeyHint="next" placeholder="Rohan Patil" aria-invalid={nameOff || undefined} aria-describedby={nameOff ? "rg-name-hint" : undefined} className={`${INPUT} ${nameOff ? "!border-red-400" : ""}`} />
+              <input ref={nameRef} id="rg-name" type="text" value={name} onChange={(e) => { setName(e.target.value.slice(0, PLAYER_MAX)); if (nameOff) setProblem(null); }} maxLength={PLAYER_MAX} autoComplete="name" autoCapitalize="words" enterKeyHint="next" placeholder="Rohan Patil" aria-invalid={nameOff || undefined} aria-describedby={nameOff ? "rg-name-hint" : undefined} className={`${INPUT} ${nameOff ? "!border-red-400" : ""}`} />
             </div>
           </div>
           {nameOff && (
@@ -238,7 +238,7 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
           <label htmlFor="rg-note" className={LABEL}>
             Anything the captains should know <span className="font-normal text-primary-500">(optional)</span>
           </label>
-          <input id="rg-note" type="text" value={note} onChange={(e) => setNote(e.target.value.slice(0, NOTE_MAX))} maxLength={NOTE_MAX} autoComplete="off" placeholder="Opening bat, left-arm spin..." aria-invalid={noteOff || undefined} className={`${INPUT} ${noteOff ? "!border-red-400" : ""}`} />
+          <input id="rg-note" type="text" value={note} onChange={(e) => { setNote(e.target.value.slice(0, NOTE_MAX)); if (noteOff) setProblem(null); }} maxLength={NOTE_MAX} autoComplete="off" placeholder="Opening bat, left-arm spin..." aria-invalid={noteOff || undefined} className={`${INPUT} ${noteOff ? "!border-red-400" : ""}`} />
         </div>
 
         <div>

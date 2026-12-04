@@ -181,12 +181,12 @@ export function ShareTab({ desk }: { desk: DeskCtx }) {
             <div className={`mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-[13px] ${open ? "bg-accent-50 text-accent-700" : "bg-amber-50 text-amber-900"}`}>
               <span className="font-semibold">{open ? "Open now: players can put their names in." : auction.status === "done" ? "Closed: the auction is finished." : "Closed now: the link takes no new names."}</span>
               {auction.status !== "done" && (
-                <a href="?tab=settings" className="inline-flex min-h-[32px] items-center font-semibold underline underline-offset-4">
+                <a data-same-page href="?tab=settings" className="inline-flex min-h-[32px] items-center font-semibold underline underline-offset-4">
                   {open ? "Close it in Settings" : "Open it in Settings"}
                 </a>
               )}
               {waiting > 0 && (
-                <a href="?tab=players" className="inline-flex min-h-[32px] items-center font-semibold underline underline-offset-4">
+                <a data-same-page href="?tab=players" className="inline-flex min-h-[32px] items-center font-semibold underline underline-offset-4">
                   {waiting} waiting for your yes
                 </a>
               )}
@@ -195,7 +195,7 @@ export function ShareTab({ desk }: { desk: DeskCtx }) {
         />
       </div>
 
-      <a href="?tab=teams" className="mt-3 flex min-h-[64px] items-center gap-3 rounded-2xl border border-primary-200 bg-white p-4 shadow-soft hover:border-primary-400">
+      <a data-same-page href="?tab=teams" className="mt-3 flex min-h-[64px] items-center gap-3 rounded-2xl border border-primary-200 bg-white p-4 shadow-soft hover:border-primary-400">
         <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary-100 text-primary-900">
           <Shield className="h-5 w-5" aria-hidden />
         </span>
