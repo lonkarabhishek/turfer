@@ -322,6 +322,23 @@ const SECTIONS: LegalSection[] = [
           kept: opening its page adds one to its view count (and, once a day per browser, to its count of
           viewers), which identifies nobody.
         </p>
+        <p id="player-auctions" className="scroll-mt-24">
+          <strong>Player auctions.</strong> If you run a player auction for your tournament, what you type
+          is sent to our server so the room can follow it: the auction&rsquo;s name and rules, each
+          team&rsquo;s name, colour, logo, purse and owner&rsquo;s name, each player&rsquo;s name, role, the
+          numbers and note you add, their base price and photo, and every bid, sale and undo with its time.
+          The purses are play money for the auction; nothing is paid on TapTurf. Starting one needs a
+          sign-in, and it is kept with your account so you can run it from another of your devices; your
+          account is never shown on its pages. Each team&rsquo;s owner gets a bidding link of their own:
+          whoever has that link can bid for that team, so send it only to its owner, and make a new one on
+          the Teams tab if it goes astray. If you open the player registration link, a player can put
+          their own name in (a name, a role, optional numbers, a short note and an optional photo; the
+          photo is made small on their phone first, so nothing else a camera stores in a picture is sent).
+          A registration is shown to nobody but you until you approve it; turned away, it is never shown.
+          To limit misuse we keep a one-way hash of the network a new auction or a registration came from
+          for up to 47 hours, and nothing else about who sent it. A photo is a picture of a person: add
+          one only of someone who would be happy to see it on the big screen.
+        </p>
         <p>
           A turf session&rsquo;s live link puts the team names and match results on a page of its own, public
           or private by the same choice as a tournament (you pick where you share the link); player names stay
@@ -492,6 +509,16 @@ const SECTIONS: LegalSection[] = [
           when a TapTurf turf is its venue, while it is on; a private one is listed nowhere on TapTurf. A
           tournament&rsquo;s own page is hidden from search engines; the Live page itself is not. Take it
           down from its page at any time, or email <Email /> and we will.
+        </p>
+        <p>
+          <strong>Player auctions.</strong> Anyone with an auction&rsquo;s link can watch it, with no account:
+          the teams, their owners&rsquo; names, purses and squads, every approved player with their role,
+          numbers, note and photo, the bids as they happen and the results, squads and history afterwards.
+          An auction held for a TapTurf tournament kept with the same account shows its squads on that
+          tournament&rsquo;s page too, and scoring one of its matches live starts with those players&rsquo;
+          names. An auction&rsquo;s pages are hidden from search engines and listed nowhere on TapTurf.
+          Take it down from its Settings at any time, or email <Email /> and we will; to have a player
+          taken off a list, ask its organiser or email us.
         </p>
         <p>
           <strong>Your profile.</strong> Once you keep the username we gave you or pick your own, your username, name, photo and join month are
@@ -672,8 +699,8 @@ const SECTIONS: LegalSection[] = [
         WhatsApp number you last gave players for a game, the matches and tournaments you score with our
         free tools, the team names you typed for a coin toss and the coin you picked, a note of your latest toss that lasts until you close the tab (so what you do next can be counted, as &ldquo;When you use our free tools&rdquo; says), what you tapped in the Umpire Counter (each ball, wide, no-ball, wicket and undo with the time you tapped it, and the rules you set, until you start a new match), the highest toss total the Cricket Toss page has shown you (until you close the tab, so the number never goes back after your own toss), the match expenses you are splitting in the Match Expense Splitter (until you start over), the turfs you marked as favourites and the last 12 turf pages you opened (each with its name, area and photo link, so the site can show them to you again; you can take a favourite out or clear the recently viewed list on the &ldquo;Favourites and recently viewed&rdquo; page), which finished matches it has already saved to your account (see &ldquo;Match history and player stats&rdquo;), which live scores and tournaments it opened in the last two days and when it last opened the map (so a reload is not counted as another view), and, so we can ask whether you got a slot without asking too often, the turf you last tapped Call or WhatsApp on (until you close the tab; it is sent to us only with your answer, if you give one) and when we last asked or you answered. If you asked a turf for a slot, the day and time you asked about are kept with that, and what you picked waits in the tab while you sign in (until you send it or close the tab). The same goes for a tournament you were setting up, and for whether you picked Public or Private for a live link, when turning it on sends you to sign in first. Only if you accept cookies does it also keep Google Analytics&rsquo; and Google AdSense&rsquo;s cookies, what Google AdSense&rsquo;s code keeps in your browser&rsquo;s storage, the short
         visit note described under &ldquo;When you sign up&rdquo; and the random tag described under
-        &ldquo;When you use our free tools&rdquo;; choosing Reject deletes them. For a live link or a live tournament it also keeps the key that lets only this browser update
-        it; our server stores just a one-way hash of the key. While you are signed in, your browser also runs
+        &ldquo;When you use our free tools&rdquo;; choosing Reject deletes them. For a live link, a live tournament or a player auction it also keeps the key that lets only this browser update
+        it; our server stores just a one-way hash of the key. A team owner&rsquo;s phone keeps that team&rsquo;s bidding link for the auction, so the page still works after a reload, and whether the auction&rsquo;s sounds are on; an auction you were setting up waits in the tab while you sign in. While you are signed in, your browser also runs
         a small TapTurf script (a service worker) whose only job is to show our notifications and open the page
         you tap; it keeps nothing and does not change how pages load. If you open the Umpire Counter, your browser also
         keeps a copy of that one page and the files it needs, with a small script of the same kind that shows the copy

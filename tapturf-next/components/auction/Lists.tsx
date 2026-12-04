@@ -1,0 +1,123 @@
+"use client";
+
+import { useMemo } from "react";
+import { qrMatrix, qrPath, qrSide } from "@/lib/qr/qr";
+import { squadOf, teamMoney } from "@/lib/auction/rules";
+import type { Auction, Player, Team } from "@/lib/auction/types";
+import { Amount, PlayerPhoto, RoleBadge, TeamMark, statsLine, teamOf } from "./ui";
+
+/** One player in a list: photo, name, role, and what became of them. On the dark stage. */
+export function PlayerRow({ auction, player, right, onPick }: { auction: Auction; player: Player; right?: React.ReactNode; onPick?: (p: Player) => void }) {
+  const team = teamOf(auction, player.team);
+  const stats = statsLine(player);
+  const body = (
+    <>
+      <PlayerPhoto code={auction.code} player={player} size={40} rounded="rounded-xl" />
+      <div className="min-w-0 flex-1 text-left">
+        <p className="flex items-center gap-2 text-[15px] font-bold leading-tight">
+          <span className="truncate">{player.name}</span>
+          <RoleBadge role={player.role} />
+        </p>
+        <p className="truncate text-[12px]" style={{ color: "var(--au-dim)" }}>
+          {[player.set, stats].filter(Boolean).join(" · ") || (player.stats.note ?? "")}
+        </p>
+      </div>
+      <div className="shrink-0 text-right text-[13px]">
+        {right ??
+          (player.status === "sold" && team ? (
+            <>
+              <p className="font-extrabold">
+                <Amount value={player.price} unit={auction.settings.unit} />
+              </p>
+              <p className="max-w-[9rem] truncate text-[11px] font-semibold" style={{ color: team.color }}>
+                {player.retained ? "Kept · " : ""}
+                {team.name}
+              </p>
+            </>
+          ) : player.status === "unsold" ? (
+            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white/60">Unsold</span>
+          ) : auction.lot?.player === player.id ? (
+            <span className="auction-gold-fill rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider">On the block</span>
+          ) : (
+            <>
+              <p className="font-semibold text-white/80">
+                <Amount value={player.base} unit={auction.settings.unit} />
+              </p>
+              <p className="text-[11px]" style={{ color: "var(--au-dim)" }}>
+                base
+              </p>
+            </>
+          ))}
+      </div>
+    </>
+  );
+  const cls = "flex w-full items-center gap-3 rounded-2xl px-2.5 py-2";
+  return onPick ? (
+    <button type="button" onClick={() => onPick(player)} className={`${cls} hover:bg-white/5 active:scale-[0.99]`}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+/** A team's squad: its money in one line, then its players, kept ones first. */
+export function SquadList({ auction, team, className = "" }: { auction: Auction; team: Team; className?: string }) {
+  const squad = squadOf(auction, team.id);
+  const m = teamMoney(team, auction.players, auction.settings);
+  const unit = auction.settings.unit;
+  return (
+    <div className={className}>
+      <div className="flex items-center gap-3">
+        <TeamMark code={auction.code} team={team} size={44} />
+        <div className="min-w-0">
+          <p className="truncate text-lg font-extrabold leading-tight">{team.name}</p>
+          <p className="text-[12px]" style={{ color: "var(--au-dim)" }}>
+            {m.squad}/{auction.settings.maxSquad} players · spent <Amount value={m.spent} unit={unit} /> · <Amount value={m.left} unit={unit} className="font-semibold text-white/90" /> left
+          </p>
+        </div>
+      </div>
+      {squad.length === 0 ? (
+        <p className="mt-3 text-sm" style={{ color: "var(--au-dim)" }}>
+          No players yet.
+        </p>
+      ) : (
+        <ol className="mt-2 divide-y divide-white/5">
+          {squad.map((p) => (
+            <li key={p.id}>
+              <PlayerRow
+                auction={auction}
+                player={p}
+                right={
+                  <>
+                    <p className="font-extrabold">
+                      <Amount value={p.price} unit={unit} />
+                    </p>
+                    {p.retained && (
+                      <p className="text-[11px]" style={{ color: "var(--au-dim)" }}>
+                        kept
+                      </p>
+                    )}
+                  </>
+                }
+              />
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+/** A link's QR code, drawn here: dark on white whatever is around it, so any camera reads it. */
+export function QrCode({ url, size = 120, className = "" }: { url: string; size?: number | string; className?: string }) {
+  const m = useMemo(() => qrMatrix(url), [url]);
+  if (!m) return null;
+  const side = qrSide(m);
+  return (
+    <svg viewBox={`0 0 ${side} ${side}`} role="img" aria-label="QR code" className={`rounded-lg bg-white ${className}`} style={{ width: size, height: "auto", aspectRatio: "1 / 1" }} shapeRendering="crispEdges">
+      <rect width={side} height={side} fill="#fff" />
+      <path d={qrPath(m)} fill="#0b0f1a" />
+    </svg>
+  );
+}

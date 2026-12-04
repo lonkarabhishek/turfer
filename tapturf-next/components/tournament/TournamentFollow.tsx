@@ -5,7 +5,7 @@ import { CERT_COPY, certWhen, certificatesReady } from "@/lib/tournament/certifi
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Award, CalendarDays, Crown, MapPin, Pencil, Plus, Radio, ScrollText, Settings2, Share2, ShieldCheck, Trash2, Trophy, Users } from "lucide-react";
+import { ArrowRight, Award, CalendarDays, Crown, Gavel, MapPin, Pencil, Plus, Radio, ScrollText, Settings2, Share2, ShieldCheck, Trash2, Trophy, Users } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
 import { CONTACT_EMAIL } from "@/lib/contact";
@@ -30,6 +30,8 @@ import { ShareSheet } from "./ShareSheet";
 import { TournamentActivity } from "./TournamentActivity";
 import { TournamentAbout } from "./TournamentAbout";
 import { TournamentAsk } from "./TournamentAsk";
+import { TournamentSquads, useTournamentAuction } from "./TournamentSquads";
+import { squadNames } from "@/lib/auction/squads";
 import { useTournamentViews } from "./useTournamentViews";
 
 const TOOL = "live_tournament";
@@ -263,8 +265,13 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
     return () => setTournamentActor(null);
   }, [organiser, t, code, send]);
 
+  // The player auction held for this tournament, if any (the same account's): its squads show under the table, and start the scorer's name lists.
+  const auction = useTournamentAuction(code);
+
   const scoreLive = (r: Resolved, title: string) => {
     if (r.home === null || r.away === null || !r.homeName || !r.awayName) return;
+    const playersA = auction ? squadNames(auction, r.homeName) : [];
+    const playersB = auction ? squadNames(auction, r.awayName) : [];
     saveHandoff({
       code,
       fixture: r.fixture.id,
@@ -277,6 +284,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       home: r.filled ? r.home : null,
       away: r.filled ? r.away : null,
       at: Date.now(),
+      ...(playersA.length ? { playersA } : {}),
+      ...(playersB.length ? { playersB } : {}),
     });
     trackTool("tool_cta_clicked", TOOL, { href: "/tools/cricket-live-scorer", action: "score_live" });
     router.push(`/tools/cricket-live-scorer?tournament=${code}&fixture=${r.fixture.id}`);
@@ -522,6 +531,13 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 <ManageRow icon={<Plus className="w-5 h-5" />} title="Add a match" sub="Any two teams, any round" onClick={() => setOpen({ kind: "fixture", r: null })} />
                 <ManageRow icon={<Settings2 className="w-5 h-5" />} title="Settings" sub="Name, overs, points, venue and dates" onClick={() => setOpen({ kind: "settings" })} />
                 <ManageRow icon={<Award className="w-5 h-5" />} title="Awards" sub={t.settings.awards ? "Which ones, and the winners' names" : "Player of the match, best batter and more"} onClick={() => setOpen({ kind: "awards" })} />
+                {/* A player auction for this tournament (/auction): the one already held, or a new one that knows this tournament. */}
+                <ManageRow
+                  icon={<Gavel className="w-5 h-5" />}
+                  title="Player auction"
+                  sub={auction ? "Open the auction held for this tournament" : "Pick the teams by auction: purses, bids and a big screen"}
+                  onClick={() => router.push(auction ? `/auction/${auction.code}` : `/auction/new?tournament=${code}`)}
+                />
                 {t.teams.map((team) => (
                   <ManageRow key={team.id} icon={<TeamMark team={team} size="sm" />} title={team.name} sub="Rename, or set its short code" onClick={() => setOpen({ kind: "team", team })} />
                 ))}
@@ -582,6 +598,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
           </div>
         </section>
       </div>
+
+      <TournamentSquads auction={auction} className={shown("table")} />
 
       <TournamentActivity code={code} data={data} res={res} now={now} className={shown("activity")} />
 

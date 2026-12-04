@@ -128,6 +128,9 @@ test("never on the admin, myTapturf, the owner's report or the email pages; the 
     assert.deepEqual(ask({ path: p }), { do: "wait", tap: tap(), why: "quiet_page" }, p);
   }
   for (const p of ["/", "/turfs", "/turf/kings-turf", "/mysore", "/myth", "/reports", "/administrator", "/emails", "/dashboard", "/games"]) assert.equal(quietPath(p), false, p);
+  // An auction's own pages (the hall's big screen among them) are quiet; the auction's front door and setup are ordinary pages.
+  for (const p of ["/auction/abc123def456", "/auction/abc123def456/screen", "/auction/abc123def456/bid"]) assert.equal(quietPath(p), true, p);
+  for (const p of ["/auction", "/auction/new", "/auctions"]) assert.equal(quietPath(p), false, p);
 });
 
 test("the bottom of the screen is taken (cookie card, Ask): not now, the tap waits", () => {

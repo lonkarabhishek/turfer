@@ -903,3 +903,78 @@ html[data-tt-ads="1"] .toss-ad { display: block; }
   .toss-ad-frame { min-height: 90px; }
   .toss-ad-unit { width: 728px; height: 90px; }
 }
+
+/* The auction room (components/auction): its own dark stage inside the light site, so a projector in a hall
+   and a phone in a hand both read at a glance. One accent, gold, for money and the highest bid; each team's
+   own colour for the team. Everything that moves stops under prefers-reduced-motion. */
+.auction-arena {
+  --au-bg: #05070f;
+  --au-ink: #f8fafc;
+  --au-dim: #94a3b8;
+  --au-line: rgba(255, 255, 255, 0.1);
+  --au-gold: #f5c451;
+  --au-gold-deep: #c98a1b;
+  --au-team: #f5c451;
+  color: var(--au-ink);
+  background:
+    radial-gradient(70% 55% at 50% -8%, rgba(245, 196, 81, 0.16), transparent 70%),
+    radial-gradient(45% 40% at 0% 100%, rgba(56, 189, 248, 0.08), transparent 70%),
+    radial-gradient(45% 40% at 100% 100%, rgba(244, 63, 94, 0.07), transparent 70%),
+    var(--au-bg);
+  color-scheme: dark;
+}
+.auction-panel {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--au-line);
+  border-radius: 1.25rem;
+}
+.auction-gold {
+  background: linear-gradient(180deg, #fff1c2 0%, #f5c451 42%, #c98a1b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.auction-gold-fill { background: linear-gradient(180deg, #ffe08a, #e8a91f); color: #1a1203; }
+.auction-num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; letter-spacing: -0.02em; }
+.auction-label { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--au-dim); }
+/* Two slow beams over the stage, behind everything. */
+.auction-beams { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.auction-beams::before,
+.auction-beams::after {
+  content: "";
+  position: absolute;
+  top: -30%;
+  width: 46%;
+  height: 160%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), transparent 72%);
+  filter: blur(18px);
+  transform-origin: 50% 0;
+  animation: auctionBeam 11s ease-in-out infinite alternate;
+}
+.auction-beams::before { left: 4%; transform: rotate(16deg); }
+.auction-beams::after { right: 4%; transform: rotate(-16deg); animation-delay: -5.5s; animation-direction: alternate-reverse; }
+@keyframes auctionBeam { from { transform: rotate(20deg); opacity: 0.55; } to { transform: rotate(-20deg); opacity: 1; } }
+@keyframes auctionRise { from { opacity: 0; transform: translateY(18px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes auctionPop { 0% { transform: scale(0.82); opacity: 0.4; } 55% { transform: scale(1.09); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes auctionStamp { 0% { transform: scale(3.2) rotate(-14deg); opacity: 0; } 55% { transform: scale(0.94) rotate(-7deg); opacity: 1; } 72% { transform: scale(1.05) rotate(-7deg); } 100% { transform: scale(1) rotate(-7deg); opacity: 1; } }
+@keyframes auctionFlash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+@keyframes auctionVeil { from { opacity: 0; } to { opacity: 1; } }
+@keyframes auctionPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--au-team) 55%, transparent); } 50% { box-shadow: 0 0 0 10px transparent; } }
+@keyframes auctionUrgent { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+@keyframes auctionSheen { from { background-position: 120% 0; } to { background-position: -20% 0; } }
+.auction-rise { animation: auctionRise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.auction-pop { animation: auctionPop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.auction-stamp { animation: auctionStamp 620ms cubic-bezier(0.2, 0.9, 0.25, 1) 120ms both; }
+.auction-flash { animation: auctionFlash 520ms ease-out both; }
+.auction-veil { animation: auctionVeil 220ms ease-out both; }
+.auction-leading { animation: auctionPulse 1.8s ease-out infinite; }
+.auction-urgent { animation: auctionUrgent 1s ease-in-out infinite; }
+.auction-sheen {
+  background-image: linear-gradient(100deg, transparent 40%, rgba(255, 255, 255, 0.22) 50%, transparent 60%);
+  background-size: 220% 100%;
+  animation: auctionSheen 2.6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .auction-beams::before, .auction-beams::after, .auction-leading, .auction-urgent, .auction-sheen { animation: none; }
+  .auction-rise, .auction-pop, .auction-stamp, .auction-flash, .auction-veil { animation-duration: 1ms; animation-delay: 0ms; }
+}

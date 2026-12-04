@@ -129,6 +129,8 @@ export function readMemory(text: string | null, now: number): Memory {
 /** Pages where the card never shows: the admin, myTapturf, the owner's report and the email pages. */
 export function quietPath(path: string): boolean {
   const p = path.toLowerCase();
+  // An auction's own pages are a room people are watching together (a hall's big screen among them): never asked there.
+  if (/^\/auction\/[a-z0-9]{12}(\/|$)/.test(p)) return true;
   return ["/admin", "/my", "/report", "/email"].some((x) => p === x || p.startsWith(`${x}/`));
 }
 

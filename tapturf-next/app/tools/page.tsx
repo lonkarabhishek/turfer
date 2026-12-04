@@ -77,6 +77,14 @@ export default function ToolsHub() {
       </ul>
       {/* Each sport's own scoreboard page, and cricket's scorer: one tap from the hub (lib/tools/sportBoards.ts). */}
       <SportBoardLinks />
+      {/* Live player auctions (/auction): one quiet line. */}
+      <p className="mt-4 text-[14px] text-primary-600">
+        Picking teams for a tournament?{" "}
+        <Link href="/auction" className="font-semibold text-accent-700 underline underline-offset-2">
+          Run a live player auction
+        </Link>{" "}
+        with purses, bids from the room or from owners&rsquo; phones, and a big screen for the hall.
+      </p>
       {/* TapTurf Arcade (lib/arcade/games.ts): one quiet line, the tools stay the page. */}
       <p className="mt-4 text-[14px] text-primary-600">
         Waiting for your turn to bat?{" "}

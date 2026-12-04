@@ -136,7 +136,7 @@ test("the privacy page says a sign-in is needed to start one", () => {
   const page = read("app/privacy/page.tsx").replace(/\s+/g, " ");
   assert.match(page, /From 29 November 2026 you need to be signed in to start one \(or to share a turf session&rsquo;s live link\), and it is kept with your account so you can manage it from another phone; one started before then without signing in still works from the phone that set it up\./);
   assert.doesNotMatch(page, /No login is needed to run one/);
-  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-04";/);
+  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-05";/);
 });
 
 test("a league's matches per team goes through the sign-in with the rest of the form, and the settings come from one place", () => {

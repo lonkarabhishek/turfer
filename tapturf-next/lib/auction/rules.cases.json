@@ -1,0 +1,25 @@
+{
+  "settings": { "purse": 10000, "minSquad": 3, "maxSquad": 4, "basePrice": 1000, "steps": [{ "upTo": 5000, "by": 500 }, { "upTo": null, "by": 1000 }], "timer": 30, "bidTimer": 15, "mode": "online", "autoSell": false, "autoNext": "off", "unit": "points", "registration": true, "tournament": null },
+  "cases": [
+    { "name": "the base price opens the bidding", "held": { "1": [], "2": [] }, "base": 1000, "bids": [], "team": 1, "amount": 1000, "want": "ok" },
+    { "name": "under the base price", "held": { "1": [], "2": [] }, "base": 1500, "bids": [], "team": 1, "amount": 1400, "want": "low" },
+    { "name": "one step over the highest bid", "held": { "1": [], "2": [] }, "base": 1000, "bids": [[2, 1000]], "team": 1, "amount": 1500, "want": "ok" },
+    { "name": "less than a step over", "held": { "1": [], "2": [] }, "base": 1000, "bids": [[2, 1000]], "team": 1, "amount": 1400, "want": "low" },
+    { "name": "the same amount as the highest bid", "held": { "1": [], "2": [] }, "base": 1000, "bids": [[2, 1000]], "team": 1, "amount": 1000, "want": "low" },
+    { "name": "the leader can't raise their own bid", "held": { "1": [], "2": [] }, "base": 1000, "bids": [[2, 1000]], "team": 2, "amount": 2000, "want": "leader" },
+    { "name": "a jump bid is fine", "held": { "1": [], "2": [] }, "base": 1000, "bids": [[2, 1000]], "team": 1, "amount": 4000, "want": "ok" },
+    { "name": "the bigger step from 5000", "held": { "1": [], "2": [] }, "base": 1000, "bids": [[2, 5000]], "team": 1, "amount": 5500, "want": "low" },
+    { "name": "the bigger step from 5000, met", "held": { "1": [], "2": [] }, "base": 1000, "bids": [[2, 5000]], "team": 1, "amount": 6000, "want": "ok" },
+    { "name": "under 5000 the small step still applies", "held": { "1": [], "2": [] }, "base": 1000, "bids": [[2, 4500]], "team": 1, "amount": 5000, "want": "ok" },
+    { "name": "an empty squad keeps two base prices back", "held": { "1": [], "2": [] }, "base": 1000, "bids": [[2, 7000]], "team": 1, "amount": 8000, "want": "ok" },
+    { "name": "more than the purse can spend and still fill the squad", "held": { "1": [], "2": [] }, "base": 1000, "bids": [[2, 7000]], "team": 1, "amount": 9000, "want": "purse" },
+    { "name": "two held: nothing kept back for the third", "held": { "1": [2000, 2000], "2": [] }, "base": 1000, "bids": [], "team": 1, "amount": 6000, "want": "ok" },
+    { "name": "two held: one over what is left", "held": { "1": [2000, 2000], "2": [] }, "base": 1000, "bids": [], "team": 1, "amount": 6500, "want": "purse" },
+    { "name": "one held: one base price kept back", "held": { "1": [3000], "2": [] }, "base": 1000, "bids": [], "team": 1, "amount": 6000, "want": "ok" },
+    { "name": "one held: into the money kept back", "held": { "1": [3000], "2": [] }, "base": 1000, "bids": [], "team": 1, "amount": 6500, "want": "purse" },
+    { "name": "at the minimum squad the whole purse is free", "held": { "1": [1000, 1000, 1000], "2": [] }, "base": 1000, "bids": [], "team": 1, "amount": 7000, "want": "ok" },
+    { "name": "a full squad can't bid", "held": { "1": [1000, 1000, 1000, 1000], "2": [] }, "base": 1000, "bids": [], "team": 1, "amount": 1000, "want": "squad" },
+    { "name": "a kept player at no price still fills a place", "held": { "1": [0, 0, 0, 0], "2": [] }, "base": 1000, "bids": [], "team": 1, "amount": 1000, "want": "squad" },
+    { "name": "the other team's spending doesn't count", "held": { "1": [], "2": [4000, 4000] }, "base": 1000, "bids": [], "team": 1, "amount": 8000, "want": "ok" }
+  ]
+}

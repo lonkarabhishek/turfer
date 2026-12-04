@@ -1,0 +1,93 @@
+"use client";
+
+import { teamMoney } from "@/lib/auction/rules";
+import type { Auction } from "@/lib/auction/types";
+import { Amount, TeamMark } from "./ui";
+
+/**
+ * Every team at a glance: what it has left, how many players it holds, and
+ * which one leads the bidding now. "strip" is the projector's row of
+ * cards, "list" a phone's rows. `me` marks the viewer's own team.
+ */
+export function TeamsRail({ auction, layout = "list", me = null, onPick, className = "" }: { auction: Auction; layout?: "strip" | "list"; me?: number | null; onPick?: (team: number) => void; className?: string }) {
+  const { settings, lot } = auction;
+  const rows = auction.teams.map((t) => ({ t, m: teamMoney(t, auction.players, settings) }));
+  if (layout === "strip") {
+    return (
+      <ul className={`grid gap-[clamp(0.4rem,0.8vw,0.9rem)] ${className}`} style={{ gridTemplateColumns: `repeat(${Math.min(rows.length, rows.length > 8 ? Math.ceil(rows.length / 2) : rows.length)}, minmax(0, 1fr))` }}>
+        {rows.map(({ t, m }) => {
+          const leads = lot?.team === t.id;
+          return (
+            <li key={t.id} className={`auction-panel relative min-w-0 overflow-hidden px-[clamp(0.5rem,0.9vw,1rem)] py-[clamp(0.4rem,0.8vw,0.9rem)] ${leads ? "auction-leading" : ""}`} style={{ ["--au-team" as string]: t.color, borderColor: leads ? t.color : undefined, background: leads ? `${t.color}2e` : undefined }}>
+              <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: t.color }} aria-hidden />
+              <div className="flex items-center gap-[0.5em] text-[clamp(0.7rem,1.05vw,1.15rem)]">
+                <TeamMark code={auction.code} team={t} size={28} className="!h-[2em] !w-[2em] !text-[0.7em]" />
+                <span className="truncate font-bold">{t.name}</span>
+              </div>
+              <p className="auction-num mt-[0.2em] text-[clamp(0.95rem,1.7vw,2rem)] font-extrabold leading-tight">
+                <Amount value={m.left} unit={settings.unit} />
+              </p>
+              <p className="text-[clamp(0.6rem,0.85vw,0.95rem)]" style={{ color: "var(--au-dim)" }}>
+                {m.squad}/{settings.maxSquad} players
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+  return (
+    <ul className={`space-y-2 ${className}`}>
+      {rows.map(({ t, m }) => {
+        const leads = lot?.team === t.id;
+        const mine = me === t.id;
+        const used = t.purse > 0 ? Math.min(100, Math.round((m.spent / t.purse) * 100)) : 0;
+        const body = (
+          <>
+            <TeamMark code={auction.code} team={t} size={38} />
+            <div className="min-w-0 flex-1 text-left">
+              <p className="flex items-center gap-2 truncate text-[15px] font-bold">
+                <span className="truncate">{t.name}</span>
+                {mine && <span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">You</span>}
+                {leads && (
+                  <span className="rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={{ background: t.color, color: "#fff" }}>
+                    Leading
+                  </span>
+                )}
+              </p>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden>
+                <div className="h-full rounded-full" style={{ width: `${used}%`, background: t.color }} />
+              </div>
+              <p className="mt-1 text-[12px]" style={{ color: "var(--au-dim)" }}>
+                {m.squad}/{settings.maxSquad} players{m.needed > 0 ? ` · needs ${m.needed} more` : ""}
+                {t.owner ? ` · ${t.owner}` : ""}
+              </p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-[15px] font-extrabold">
+                <Amount value={m.left} unit={settings.unit} />
+              </p>
+              <p className="text-[11px]" style={{ color: "var(--au-dim)" }}>
+                left
+              </p>
+            </div>
+          </>
+        );
+        const cls = `auction-panel flex w-full items-center gap-3 px-3 py-2.5 ${mine ? "ring-1 ring-white/40" : ""}`;
+        return (
+          <li key={t.id}>
+            {onPick ? (
+              <button type="button" onClick={() => onPick(t.id)} className={`${cls} text-left active:scale-[0.99]`} style={leads ? { borderColor: t.color } : undefined}>
+                {body}
+              </button>
+            ) : (
+              <div className={cls} style={leads ? { borderColor: t.color } : undefined}>
+                {body}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

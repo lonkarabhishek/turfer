@@ -1,0 +1,473 @@
+import { cache } from "react";
+import { revalidateTag, unstable_cache } from "next/cache";
+import { createReadOnlyClient } from "../supabase/server";
+import { liveWriteClient, liveWriteKey } from "../live/server";
+import { MAX_TRACKED, windowCounter } from "../limits";
+import { getTournament } from "../tournament/server";
+import { mintAuctionCode } from "./codes";
+import { opData } from "./payload";
+import { toAuction, toHistory, toManage, toMine } from "./read";
+import { AUCTION_EVENT, auctionTopic, type ActAnswer, type Auction, type AuctionError, type CreateBody, type HistoryItem, type Manage, type MineItem, type Op, type Role, type Stats } from "./types";
+
+/**
+ * Server side of live auctions: the read followers share (the data cache,
+ * purged by every change), the organiser's desk, a team owner's bid, the
+ * clock's settle, registrations, pictures, and the small "rev N" note sent
+ * to every open page after a change. Every database call carries the live
+ * write key (20261216_auctions.sql says why). Relative imports only.
+ */
+
+/** The key the auction functions check: the live write key. Unset means auctions are off. */
+export const auctionKey = (): string | null => liveWriteKey();
+
+/** PostgREST's (and Postgres's) "no such function": the migration is not applied yet. */
+export const missingFn = (code: string | undefined) => code === "PGRST202" || code === "42883";
+
+const ANSWERS: readonly ActAnswer[] = ["ok", "forbidden", "gone", "taken", "limit", "busy", "closed", "paused", "low", "leader", "purse", "squad", "none", "room", "other", "bad", "unavailable"];
+const asAnswer = (r: unknown): ActAnswer => (ANSWERS.includes(r as ActAnswer) ? (r as ActAnswer) : "unavailable");
+
+/** HTTP status per answer. */
+export function auctionStatus(r: AuctionError | "ok"): number {
+  const map: Record<AuctionError | "ok", number> = {
+    ok: 200,
+    forbidden: 403,
+    gone: 410,
+    taken: 409,
+    limit: 429,
+    slow: 429,
+    busy: 409,
+    closed: 409,
+    paused: 409,
+    low: 409,
+    leader: 409,
+    purse: 409,
+    squad: 409,
+    none: 409,
+    room: 409,
+    other: 403,
+    bad: 400,
+    login: 401,
+    unavailable: 503,
+  };
+  return map[r];
+}
+
+/* ------------------------------------------------------------------ */
+/* Ready                                                               */
+/* ------------------------------------------------------------------ */
+
+let readyAt = 0;
+let readyWas = false;
+
+/** Whether auctions can be used here: the key is set and the database has the functions. Remembered 5 minutes when yes, 1 when no. Never throws. */
+export async function auctionsReady(): Promise<boolean> {
+  const key = auctionKey();
+  if (!key) return false;
+  if (Date.now() < readyAt) return readyWas;
+  let yes = false;
+  try {
+    const { error } = await createReadOnlyClient().rpc("auction_get", { p_key: key, p_code: null });
+    yes = !error;
+    if (error && !missingFn(error.code)) console.warn("auction: ready check failed", error.code, error.message);
+  } catch (e) {
+    console.warn("auction: ready check threw", e);
+  }
+  readyWas = yes;
+  readyAt = Date.now() + (yes ? 5 : 1) * 60_000;
+  return yes;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reads                                                               */
+/* ------------------------------------------------------------------ */
+
+async function readAuction(code: string): Promise<Auction | null> {
+  const key = auctionKey();
+  if (!key) throw new Error("auction read: no key");
+  const { data, error } = await createReadOnlyClient().rpc("auction_get", { p_key: key, p_code: code });
+  // Thrown, so the data cache keeps its last copy instead of caching "not found".
+  if (error) throw new Error(`auction read failed: ${error.code} ${error.message}`);
+  if (data === null) return null;
+  const a = toAuction(data);
+  if (!a) throw new Error("auction read: an answer that is not an auction");
+  return a;
+}
+
+const inflight = new Map<string, Promise<Auction | null>>();
+
+/**
+ * One auction as followers see it, from Next's data cache: every change
+ * made through the routes purges its tag, so the database sees about one
+ * read per change however many people watch; 10 s caps how long a copy
+ * read just before a change can outlive the purge. Throws when it could
+ * not be read; null: no such auction.
+ */
+export function getAuction(code: string): Promise<Auction | null> {
+  let p = inflight.get(code);
+  if (!p) {
+    p = unstable_cache(() => readAuction(code), ["auction", code], { revalidate: 10, tags: [`auction:${code}`] })().finally(() => {
+      inflight.delete(code);
+    });
+    inflight.set(code, p);
+  }
+  return p;
+}
+
+export function purgeAuction(code: string): void {
+  try {
+    revalidateTag(`auction:${code}`, { expire: 0 });
+  } catch (e) {
+    console.warn(`revalidateTag(auction:${code}) failed`, e);
+  }
+}
+
+/** The tournament an auction is for, by name, when it can be read (its own cached copy). */
+async function withTournament(a: Auction | null): Promise<Auction | null> {
+  if (!a || a.status === "removed" || !a.settings.tournament) return a;
+  try {
+    const t = await getTournament(a.settings.tournament);
+    return { ...a, tournament: t && t.status !== "removed" ? { code: t.code, name: t.name } : null };
+  } catch {
+    return a;
+  }
+}
+
+/**
+ * The auction for a page or a poll. With `atLeast` (the rev a note
+ * promised) a shared copy older than that is passed over and the database
+ * is asked; `fresh` always asks it (the organiser's own read after a
+ * change). Throws when it could not be read.
+ */
+export async function auctionView(code: string, opts: { atLeast?: number; fresh?: boolean } = {}): Promise<Auction | null> {
+  if (opts.fresh) return withTournament(await readAuction(code));
+  const kept = await getAuction(code);
+  if (kept && opts.atLeast !== undefined && kept.rev < opts.atLeast) {
+    purgeAuction(code);
+    return withTournament(await readAuction(code));
+  }
+  return withTournament(kept);
+}
+
+/** The same, once per render: generateMetadata and the page share one call. */
+export const auctionViewForPage = cache((code: string) => auctionView(code));
+
+/** The whole trail, kept with the auction's shared copy (the same tag, so a change refreshes it). */
+export function getHistory(code: string): Promise<HistoryItem[] | null> {
+  return unstable_cache(
+    async () => {
+      const key = auctionKey();
+      if (!key) throw new Error("auction history: no key");
+      const { data, error } = await createReadOnlyClient().rpc("auction_history", { p_key: key, p_code: code });
+      if (error) throw new Error(`auction history failed: ${error.code} ${error.message}`);
+      return data === null ? null : toHistory(data);
+    },
+    ["auction-history", code],
+    { revalidate: 10, tags: [`auction:${code}`] },
+  )();
+}
+
+/* ------------------------------------------------------------------ */
+/* The note to every open page                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Tells every page watching this auction that it has moved to `rev`, over
+ * Supabase Realtime's broadcast (its HTTP side, so the server holds no
+ * socket). The note carries the number alone: a page that gets one reads
+ * the auction again from this server, so a note someone else made up can
+ * cause a read and nothing more. Best effort: a page that misses one
+ * catches up on its slow poll. Never throws.
+ */
+export async function pokeAuction(code: string, rev: number): Promise<void> {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!base || !anon) return;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 2_500);
+  try {
+    const res = await fetch(new URL("realtime/v1/api/broadcast", base.endsWith("/") ? base : `${base}/`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: anon, Authorization: `Bearer ${anon}` },
+      body: JSON.stringify({ messages: [{ topic: auctionTopic(code), event: AUCTION_EVENT, payload: { rev } }] }),
+      signal: ctrl.signal,
+      cache: "no-store",
+    });
+    if (!res.ok && !pokeWarned) {
+      pokeWarned = true;
+      console.warn("auction: the live note was refused", res.status);
+    }
+  } catch (e) {
+    if (!pokeWarned) {
+      pokeWarned = true;
+      console.warn("auction: the live note could not be sent", e instanceof Error ? e.message : e);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+let pokeWarned = false;
+
+/** After a change: the shared copy goes, and every page is told. */
+function moved(code: string, rev: number): Promise<void> {
+  purgeAuction(code);
+  return pokeAuction(code, rev);
+}
+
+/* ------------------------------------------------------------------ */
+/* Changes                                                             */
+/* ------------------------------------------------------------------ */
+
+type Changed = { rev: number; told: Promise<void> } | { error: AuctionError; rev?: number };
+
+function answer(code: string, data: unknown, what: string): Changed {
+  const d = (data ?? {}) as { r?: unknown; rev?: unknown };
+  const r = asAnswer(d.r);
+  const rev = Number.isSafeInteger(d.rev) ? (d.rev as number) : undefined;
+  if (r === "ok" && rev !== undefined) return { rev, told: moved(code, rev) };
+  if (r === "unavailable" || (r === "ok" && rev === undefined)) console.warn(`auction: unexpected ${what} answer`, code, data);
+  return { error: r === "ok" ? "unavailable" : r, ...(rev !== undefined ? { rev } : {}) };
+}
+
+/** A new auction: a code minted here, kept with the organiser's account. Never throws. */
+export async function createAuction(input: CreateBody, userId: string, ipHash: string): Promise<{ code: string } | { error: AuctionError }> {
+  const key = auctionKey();
+  if (!key) return { error: "unavailable" };
+  const data = { name: input.name, settings: input.settings, teams: input.teams };
+  for (let i = 0; i < 2; i++) {
+    const code = mintAuctionCode(key);
+    try {
+      const { data: out, error } = await liveWriteClient().rpc("auction_create", { p_key: key, p_code: code, p_secret: input.secret, p_user_id: userId, p_data: data, p_ip_hash: ipHash });
+      if (error) {
+        if (!missingFn(error.code)) console.warn("auction: create failed", error.code, error.message);
+        return { error: "unavailable" };
+      }
+      const r = asAnswer((out as { r?: unknown } | null)?.r);
+      if (r === "ok") return { code };
+      if (r === "taken") continue;
+      if (r === "busy") console.warn("auction: site-wide create cap reached");
+      return { error: r };
+    } catch (e) {
+      console.warn("auction: create threw", e);
+      return { error: "unavailable" };
+    }
+  }
+  return { error: "unavailable" };
+}
+
+/** One change from the organiser's desk. Never throws. */
+export async function actAuction(code: string, secret: string, op: Op): Promise<Changed> {
+  const key = auctionKey();
+  if (!key) return { error: "unavailable" };
+  try {
+    const { data, error } = await liveWriteClient().rpc("auction_act", { p_key: key, p_code: code, p_secret: secret, ...opData(op) });
+    if (error) {
+      if (!missingFn(error.code)) console.warn("auction: act failed", code, op.op, error.code, error.message);
+      return { error: "unavailable" };
+    }
+    return answer(code, data, op.op);
+  } catch (e) {
+    console.warn("auction: act threw", code, op.op, e);
+    return { error: "unavailable" };
+  }
+}
+
+/** A bid from a team owner's phone. A refusal can still have moved the auction (the clock closed the lot): its rev says so. */
+export async function bidAuction(code: string, token: string, player: number, amount: number): Promise<Changed> {
+  const key = auctionKey();
+  if (!key) return { error: "unavailable" };
+  try {
+    const before = await getAuction(code).catch(() => null);
+    const { data, error } = await liveWriteClient().rpc("auction_bid", { p_key: key, p_code: code, p_token: token, p_player: player, p_amount: amount });
+    if (error) {
+      if (!missingFn(error.code)) console.warn("auction: bid failed", code, error.code, error.message);
+      return { error: "unavailable" };
+    }
+    const out = answer(code, data, "bid");
+    // A refused bid that settled the clock on its way: everyone is told of that too.
+    if ("error" in out && out.rev !== undefined && before && out.rev > before.rev) void moved(code, out.rev);
+    return out;
+  } catch (e) {
+    console.warn("auction: bid threw", code, e);
+    return { error: "unavailable" };
+  }
+}
+
+/** Which team a link's token bids for. */
+export async function ownerTeam(code: string, token: string): Promise<{ team: number } | { error: AuctionError }> {
+  const key = auctionKey();
+  if (!key) return { error: "unavailable" };
+  try {
+    const { data, error } = await createReadOnlyClient().rpc("auction_owner", { p_key: key, p_code: code, p_token: token });
+    if (error) return { error: "unavailable" };
+    const d = (data ?? {}) as { r?: unknown; team?: unknown };
+    if (d.r === "ok" && typeof d.team === "number") return { team: d.team };
+    const r = asAnswer(d.r);
+    return { error: r === "ok" ? "unavailable" : r };
+  } catch {
+    return { error: "unavailable" };
+  }
+}
+
+/** Per instance: a settle for this auction asked a moment ago is not asked again. */
+const settled = new Map<string, { at: number; rev: number | null }>();
+const SETTLE_GAP_MS = 400;
+
+/**
+ * What the clock owes (a lot whose time ran out, the next player coming
+ * up). Any page may ask when its countdown reaches zero, so a room full
+ * of phones asks at once: one call per instance in 400 ms reaches the
+ * database, and the database closes a lot once whoever asks.
+ */
+export async function settleAuction(code: string, now = Date.now()): Promise<{ rev: number | null; moved: boolean }> {
+  const key = auctionKey();
+  if (!key) return { rev: null, moved: false };
+  const last = settled.get(code);
+  if (last && now - last.at < SETTLE_GAP_MS) return { rev: last.rev, moved: false };
+  if (settled.size >= MAX_TRACKED) settled.clear();
+  settled.set(code, { at: now, rev: last?.rev ?? null });
+  try {
+    const { data, error } = await liveWriteClient().rpc("auction_settle", { p_key: key, p_code: code });
+    if (error) return { rev: null, moved: false };
+    const d = (data ?? {}) as { r?: unknown; rev?: unknown };
+    const rev = Number.isSafeInteger(d.rev) ? (d.rev as number) : null;
+    settled.set(code, { at: now, rev });
+    if (d.r === "ok" && rev !== null) {
+      await moved(code, rev);
+      return { rev, moved: true };
+    }
+    return { rev, moved: false };
+  } catch {
+    return { rev: null, moved: false };
+  }
+}
+
+/** The organiser's own read: the view, each team's owner link, and who is waiting. */
+export async function manageAuction(code: string, secret: string): Promise<{ ok: Manage } | { error: AuctionError }> {
+  const key = auctionKey();
+  if (!key) return { error: "unavailable" };
+  try {
+    const { data, error } = await liveWriteClient().rpc("auction_manage_get", { p_key: key, p_code: code, p_secret: secret });
+    if (error) {
+      if (!missingFn(error.code)) console.warn("auction: manage read failed", code, error.code, error.message);
+      return { error: "unavailable" };
+    }
+    const m = toManage(data);
+    if (m) return { ok: { ...m, view: (await withTournament(m.view)) as Auction } };
+    const r = asAnswer((data as { r?: unknown } | null)?.r);
+    return { error: r === "ok" ? "unavailable" : r };
+  } catch (e) {
+    console.warn("auction: manage read threw", code, e);
+    return { error: "unavailable" };
+  }
+}
+
+/** A player's own registration. */
+export async function registerPlayer(code: string, input: { name: string; role: Role | null; stats: Stats; photo?: { mime: string; data: string } }, ipHash: string): Promise<"ok" | AuctionError> {
+  const key = auctionKey();
+  if (!key) return "unavailable";
+  try {
+    const { data, error } = await liveWriteClient().rpc("auction_register", { p_key: key, p_code: code, p_data: input, p_ip_hash: ipHash });
+    if (error) {
+      if (!missingFn(error.code)) console.warn("auction: register failed", code, error.code, error.message);
+      return "unavailable";
+    }
+    return asAnswer((data as { r?: unknown } | null)?.r);
+  } catch {
+    return "unavailable";
+  }
+}
+
+/** Another device of the organiser's account takes the desk. */
+export async function claimAuction(code: string, userId: string, secret: string): Promise<"ok" | AuctionError> {
+  const key = auctionKey();
+  if (!key) return "unavailable";
+  try {
+    const { data, error } = await liveWriteClient().rpc("auction_claim", { p_key: key, p_code: code, p_user_id: userId, p_secret: secret });
+    if (error) return "unavailable";
+    return asAnswer((data as { r?: unknown } | null)?.r);
+  } catch {
+    return "unavailable";
+  }
+}
+
+export async function myAuctions(userId: string): Promise<MineItem[] | null> {
+  const key = auctionKey();
+  if (!key) return null;
+  try {
+    const { data, error } = await createReadOnlyClient().rpc("auction_mine", { p_key: key, p_user_id: userId });
+    if (error) return null;
+    return toMine(data);
+  } catch {
+    return null;
+  }
+}
+
+/** A picture's bytes, or null. With the organiser's secret, one of a player still waiting too. */
+export async function auctionImage(code: string, kind: "p" | "t", id: number, secret: string | null = null): Promise<{ mime: string; bytes: Buffer } | null | "unavailable"> {
+  const key = auctionKey();
+  if (!key) return "unavailable";
+  try {
+    const { data, error } = await createReadOnlyClient().rpc("auction_image", { p_key: key, p_code: code, p_kind: kind, p_id: id, p_secret: secret });
+    if (error) return "unavailable";
+    const d = data as { mime?: unknown; data?: unknown } | null;
+    if (!d || typeof d.mime !== "string" || typeof d.data !== "string") return null;
+    return { mime: d.mime, bytes: Buffer.from(d.data, "base64") };
+  } catch {
+    return "unavailable";
+  }
+}
+
+/** Before 20261216_auctions.sql the function is not there: left alone a minute per instance. */
+let ofTournamentOffUntil = 0;
+
+/**
+ * The auction held for a tournament, or null: the newest one whose settings
+ * name it and that is kept with the same account (the database checks that,
+ * so nobody can put squads on someone else's tournament's page). Kept a
+ * minute in the data cache. Throws when it could not be asked.
+ */
+export function auctionOfTournament(tournament: string): Promise<string | null> {
+  return unstable_cache(
+    async () => {
+      const key = auctionKey();
+      if (!key || Date.now() < ofTournamentOffUntil) return null;
+      const { data, error } = await createReadOnlyClient().rpc("auction_of_tournament", { p_key: key, p_tournament: tournament });
+      if (error) {
+        if (missingFn(error.code)) {
+          ofTournamentOffUntil = Date.now() + 60_000;
+          return null;
+        }
+        throw new Error(`auction of tournament failed: ${error.code} ${error.message}`);
+      }
+      const code = (data as { code?: unknown } | null)?.code;
+      return typeof code === "string" ? code : null;
+    },
+    ["auction-of-tournament", tournament],
+    { revalidate: 60 },
+  )();
+}
+
+/* ------------------------------------------------------------------ */
+/* Per-instance limits                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Soft limits per instance, checked before any database call. A whole
+ * room is often on one Wi-Fi, so bids and reads are counted generously per
+ * network and tightly per team link; the real limits are in the database.
+ */
+export function createAuctionLimiter(now: () => number = Date.now) {
+  const creates = windowCounter(10, 10 * 60_000, now);
+  const acts = windowCounter(600, 60_000, now);
+  const bidsNet = windowCounter(1_200, 60_000, now);
+  const bidsLink = windowCounter(90, 60_000, now);
+  const registers = windowCounter(12, 10 * 60_000, now);
+  const settles = windowCounter(600, 60_000, now);
+  return {
+    create: (net: string) => creates(net),
+    act: (net: string) => acts(net),
+    bid: (net: string, token: string) => bidsLink(token) && bidsNet(net),
+    register: (net: string) => registers(net),
+    settle: (net: string) => settles(net),
+  };
+}

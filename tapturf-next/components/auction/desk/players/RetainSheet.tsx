@@ -1,0 +1,130 @@
+"use client";
+
+import { useId, useState, type FormEvent } from "react";
+import { Sheet } from "@/components/account/Sheet";
+import { money, teamMoney } from "@/lib/auction/rules";
+import type { Player } from "@/lib/auction/types";
+import { errorText } from "../../api";
+import { TeamMark } from "../../ui";
+import type { DeskCtx } from "../types";
+import { ErrorLine, SheetHead, fieldCls, hintCls, labelCls, primaryBtn, quietBtn, typedAmount } from "./bits";
+
+/**
+ * Keep a player for a team before (or outside) the bidding: the team and
+ * the price that comes off its purse. Nothing is offered that the server
+ * would refuse: a full squad can't be picked, a price over the purse left
+ * can't be sent.
+ */
+export function RetainSheet({ desk, player, onClose }: { desk: DeskCtx; player: Player; onClose: () => void }) {
+  const { auction } = desk.live;
+  const unit = auction.settings.unit;
+  const uid = useId();
+  const [team, setTeam] = useState<number | null>(null);
+  const [price, setPrice] = useState(String(player.base));
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState("");
+
+  const teams = auction.teams.map((t) => ({ t, m: teamMoney(t, auction.players, auction.settings) }));
+  const picked = teams.find((x) => x.t.id === team) ?? null;
+  const read = typedAmount(price);
+  const amount = read === null ? 0 : read;
+  const badPrice = amount === "bad";
+  const over = picked !== null && !badPrice && amount > picked.m.left;
+  const locked = sending || desk.busy;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (locked) return;
+    if (!picked) return setErr("Pick the team that keeps them.");
+    if (badPrice) return setErr("That price doesn't look right. Type a whole number, or 0.");
+    if (over) return;
+    setErr("");
+    setSending(true);
+    const r = await desk.run({ op: "retain", id: player.id, team: picked.t.id, price: amount }, { quiet: true });
+    setSending(false);
+    if (r.ok) {
+      desk.say(`${player.name} is kept by ${picked.t.name}${amount > 0 ? ` for ${money(amount, unit)}` : ""}.`, "ok");
+      return onClose();
+    }
+    setErr(
+      r.error === "purse"
+        ? `${picked.t.name} doesn't have that much left in its purse. Lower the price or pick another team.`
+        : r.error === "squad"
+          ? `${picked.t.name}'s squad is full (${auction.settings.maxSquad} players). Pick another team.`
+          : r.error === "bad"
+            ? `${player.name} can't be kept right now. They may be on the block or already with a team.`
+            : errorText(r.error, r.field),
+    );
+  };
+
+  const title = `${uid}-title`;
+  return (
+    <Sheet labelledBy={title} onClose={onClose} locked={sending}>
+      <SheetHead id={title} title={`Keep ${player.name} for a team`} sub="They join that team's squad without going on the block, and the price comes off its purse." onClose={onClose} locked={sending} />
+      <form onSubmit={submit} noValidate className="space-y-5">
+        <div>
+          <p id={`${uid}-team`} className={labelCls}>
+            Team
+          </p>
+          <div role="radiogroup" aria-labelledby={`${uid}-team`} className="space-y-2">
+            {teams.map(({ t, m }) => {
+              const full = m.slots === 0;
+              const on = team === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={full}
+                  onClick={() => {
+                    setTeam(t.id);
+                    setErr("");
+                  }}
+                  className={`flex min-h-[60px] w-full items-center gap-3 rounded-2xl border-2 px-3 py-2 text-left ${on ? "border-accent-500 bg-accent-50" : "border-primary-200 bg-white hover:border-primary-400"} ${full ? "opacity-55" : ""}`}
+                >
+                  <TeamMark code={auction.code} team={t} size={40} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-semibold text-primary-900">{t.name}</span>
+                    <span className="block text-[13px] text-primary-600">
+                      {money(m.left, unit)} left · {m.squad} of {auction.settings.maxSquad} players{full ? " · squad full" : ""}
+                    </span>
+                  </span>
+                  <span className={`h-5 w-5 shrink-0 rounded-full border-2 ${on ? "border-accent-600 bg-accent-600 shadow-[inset_0_0_0_3px_white]" : "border-primary-300"}`} aria-hidden />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor={`${uid}-price`} className={labelCls}>
+            Price off the purse
+          </label>
+          <input id={`${uid}-price`} value={price} onChange={(e) => setPrice(e.target.value)} inputMode="numeric" maxLength={16} autoComplete="off" placeholder="0" aria-describedby={`${uid}-price-hint`} aria-invalid={badPrice || over} className={fieldCls} />
+          <p id={`${uid}-price-hint`} className={`${hintCls} ${over || badPrice ? "!font-semibold !text-red-700" : ""}`}>
+            {badPrice
+              ? "Type a whole number, or 0."
+              : over && picked
+                ? `That is more than ${picked.t.name} has left (${money(picked.m.left, unit)}).`
+                : amount === 0
+                  ? "0 keeps them without touching the purse."
+                  : picked
+                    ? `${picked.t.name} will have ${money(picked.m.left - amount, unit)} left.`
+                    : `${money(amount, unit)} comes off the team's purse. Type 0 to keep them for nothing.`}
+          </p>
+        </div>
+
+        <ErrorLine>{err}</ErrorLine>
+        <div className="flex flex-col gap-2 min-[420px]:flex-row-reverse">
+          <button type="submit" disabled={locked || over || badPrice} className={`${primaryBtn} min-[420px]:flex-1`}>
+            {sending ? "Saving" : picked ? `Keep for ${picked.t.short ?? picked.t.name}` : "Keep for a team"}
+          </button>
+          <button type="button" disabled={sending} onClick={onClose} className={`${quietBtn} min-[420px]:flex-1`}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}

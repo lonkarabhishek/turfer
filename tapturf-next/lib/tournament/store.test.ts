@@ -34,6 +34,12 @@ test("the score hand-off: taken once, for its fixture, while fresh", () => {
   assert.equal(readHandoff(JSON.stringify({ ...h, teamA: "" })), null);
   assert.equal(readHandoff(JSON.stringify({ ...h, overs: 500 }))!.overs, 6);
   assert.equal(readHandoff(JSON.stringify({ ...h, linked: "abcdefghijkl", matchId: "m1" }))!.linked, "abcdefghijkl");
+  // The two sides' players, from the tournament's auction squads: names only, a few of them, never a list in one string.
+  const squads = readHandoff(JSON.stringify({ ...h, playersA: ["Rohan Patil", "Imran", "", "a,b", 7, "x".repeat(41)], playersB: Array.from({ length: 40 }, (_, i) => `P${i}`) }))!;
+  assert.deepEqual(squads.playersA, ["Rohan Patil", "Imran"]);
+  assert.equal(squads.playersB?.length, 30);
+  assert.equal(readHandoff(JSON.stringify({ ...h, playersA: "Rohan" }))!.playersA, undefined);
+  assert.equal(back.playersA, undefined, "a hand-off without squads has none");
 });
 
 test("the scorer's query: read once and taken out", () => {

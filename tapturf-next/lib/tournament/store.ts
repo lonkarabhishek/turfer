@@ -70,10 +70,20 @@ export type ScoreHandoff = {
   home: number | null;
   away: number | null;
   at: number;
+  /** The two sides' players, when the tournament has squads from its player auction (lib/auction/squads.ts): the scorer's name lists start with them. */
+  playersA?: string[];
+  playersB?: string[];
   /** Set by the scorer: the match it made for this fixture, and the live code once the fixture is linked to it. */
   matchId?: string;
   linked?: string;
 };
+
+/** A side's player names as handed over: up to 30, each a short line of text. */
+function readNames(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null;
+  const out = v.filter((x): x is string => typeof x === "string" && x.trim().length >= 1 && x.length <= 40 && !/[\r\n,]/.test(x)).slice(0, 30);
+  return out.length ? out : null;
+}
 
 export function readHandoff(raw: string | null): ScoreHandoff | null {
   if (!raw) return null;
@@ -99,6 +109,8 @@ export function readHandoff(raw: string | null): ScoreHandoff | null {
       home: team(o.home),
       away: team(o.away),
       at: o.at,
+      ...(readNames(o.playersA) ? { playersA: readNames(o.playersA) as string[] } : {}),
+      ...(readNames(o.playersB) ? { playersB: readNames(o.playersB) as string[] } : {}),
       ...(typeof o.matchId === "string" && o.matchId.length <= 40 ? { matchId: o.matchId } : {}),
       ...(typeof o.linked === "string" && /^[a-z0-9]{12}$/.test(o.linked) ? { linked: o.linked } : {}),
     };

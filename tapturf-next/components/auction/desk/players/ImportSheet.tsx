@@ -1,0 +1,280 @@
+"use client";
+
+import { useId, useRef, useState } from "react";
+import { ClipboardPaste, Download, FileSpreadsheet, Upload } from "lucide-react";
+import { Sheet } from "@/components/account/Sheet";
+import { money } from "@/lib/auction/rules";
+import { SAMPLE_ROWS, parseCsv, sheetPlayers, toCsv, type SheetRead } from "@/lib/auction/sheet";
+import { MAX_IMPORT, MAX_PLAYERS, ROLE_SHORT } from "@/lib/auction/types";
+import { readXlsx, writeXlsx, type Inflate } from "@/lib/auction/xlsx";
+import { errorText } from "../../api";
+import { statsLine } from "../../ui";
+import type { DeskCtx } from "../types";
+import { ErrorLine, SheetHead, fieldCls, hintCls, primaryBtn, quietBtn } from "./bits";
+
+/**
+ * Players from a sheet: a CSV or Excel file (or rows pasted from one),
+ * read here in the browser, shown before anything is added, then added
+ * all at once or not at all.
+ */
+
+const FILE_MAX = 5_000_000;
+const PREVIEW = 8;
+
+class NoInflate extends Error {}
+
+/** Excel's compression, undone by the browser itself. */
+const inflate: Inflate = async (data) => {
+  if (typeof DecompressionStream === "undefined") throw new NoInflate();
+  let stream: ReadableStream<Uint8Array>;
+  try {
+    stream = new Blob([data.slice()]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  } catch {
+    throw new NoInflate();
+  }
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+};
+
+function download(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4_000);
+}
+
+const sampleExcel = () => download("tapturf-auction-players.xlsx", new Blob([writeXlsx([{ name: "Players", rows: SAMPLE_ROWS, widths: [24, 14, 12, 12, 10, 10, 10, 28] }]).slice()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+const sampleCsv = () => download("tapturf-auction-players.csv", new Blob(["﻿", toCsv(SAMPLE_ROWS)], { type: "text/csv;charset=utf-8" }));
+
+type Read = SheetRead & { from: string };
+
+export function ImportSheet({ desk, onClose }: { desk: DeskCtx; onClose: () => void }) {
+  const { auction } = desk.live;
+  const unit = auction.settings.unit;
+  const uid = useId();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [read, setRead] = useState<Read | null>(null);
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState("");
+  const [working, setWorking] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState("");
+  const [allSkipped, setAllSkipped] = useState(false);
+
+  const waiting = (desk.manage?.pending ?? []).filter((w) => w.status === "pending");
+  const have = () => new Set([...auction.players.map((p) => p.name.toLowerCase()), ...waiting.map((w) => w.name.toLowerCase())]);
+  const room = Math.max(0, MAX_PLAYERS - auction.players.length - waiting.length);
+
+  const take = (rows: string[][], from: string) => {
+    if (rows.length === 0) return setErr("That sheet is empty.");
+    setErr("");
+    setAllSkipped(false);
+    setRead({ ...sheetPlayers(rows, have()), from });
+  };
+
+  const chooseFile = async (file: File | undefined) => {
+    if (fileRef.current) fileRef.current.value = "";
+    if (!file) return;
+    setErr("");
+    if (file.size > FILE_MAX) return setErr("That file is too big to read here. Keep the sheet to the players' rows and try again.");
+    setWorking(true);
+    try {
+      const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+      const zip = head[0] === 0x50 && head[1] === 0x4b;
+      if (zip || /\.xlsx$/i.test(file.name)) {
+        take(await readXlsx(new Uint8Array(await file.arrayBuffer()), inflate), file.name);
+      } else if (/\.xls$/i.test(file.name) || (head[0] === 0xd0 && head[1] === 0xcf)) {
+        setErr("Old .xls files can't be read here. Save the sheet as .xlsx or CSV and choose that.");
+      } else {
+        take(parseCsv(await file.text()), file.name);
+      }
+    } catch (e) {
+      setErr(e instanceof NoInflate ? "Excel files can't be read in this browser. Save the sheet as CSV and choose that." : "That file couldn't be read as a sheet. Save it as CSV and try again.");
+    }
+    setWorking(false);
+  };
+
+  const add = async () => {
+    if (!read || read.players.length === 0 || sending || desk.busy) return;
+    setErr("");
+    setSending(true);
+    const n = read.players.length;
+    const r = await desk.run({ op: "players_add", players: read.players }, { quiet: true });
+    setSending(false);
+    if (r.ok) {
+      desk.say(`${n} ${n === 1 ? "player" : "players"} added from the sheet.`, "ok");
+      return onClose();
+    }
+    setErr(
+      r.error === "bad"
+        ? "A row in the sheet was refused, so nothing was added. Check the sheet and try again."
+        : r.error === "limit"
+          ? `That would take the list past ${MAX_PLAYERS} players, so nothing was added.`
+          : r.error === "closed"
+            ? "The auction is over, so nobody can be added now."
+            : `${errorText(r.error, r.field)} Nothing was added.`,
+    );
+  };
+
+  const title = `${uid}-title`;
+  const count = read?.players.length ?? 0;
+  const tooMany = count > room;
+  const defaults = read?.players.slice(0, PREVIEW).some((p) => p.base === null) ?? false;
+  return (
+    <Sheet labelledBy={title} onClose={onClose} locked={sending}>
+      <SheetHead id={title} title="Import a sheet" sub={read ? undefined : "Add many players at once from a CSV or Excel file."} onClose={onClose} locked={sending} />
+
+      {!read ? (
+        <div className="space-y-4">
+          <input ref={fileRef} id={`${uid}-file`} type="file" accept=".csv,.xlsx,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => void chooseFile(e.target.files?.[0])} />
+          <label htmlFor={`${uid}-file`} className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-primary-300 bg-primary-50 px-4 py-7 text-center hover:border-accent-400 focus-within:border-accent-500">
+            <Upload className="h-7 w-7 text-accent-600" aria-hidden />
+            <span className="text-[16px] font-semibold text-primary-900">{working ? "Reading the sheet" : "Choose a file"}</span>
+            <span className="text-[13px] text-primary-500">.csv or .xlsx, up to {MAX_IMPORT} players</span>
+          </label>
+
+          <p className="text-[13px] leading-snug text-primary-600">
+            <span className="font-semibold text-primary-800">Columns it understands:</span> Name, Role, Base price, Set, Matches, Runs, Wickets, Note. Only the name is needed, and the headings can be in any order.
+          </p>
+
+          <div className="rounded-2xl border border-primary-200 p-3.5">
+            <p className="flex items-center gap-2 text-[14px] font-semibold text-primary-900">
+              <FileSpreadsheet className="h-4 w-4 text-accent-600" aria-hidden /> Start from a sample
+            </p>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <button type="button" onClick={sampleExcel} className={`${quietBtn} !min-h-[44px] px-4 text-[14px]`}>
+                <Download className="h-4 w-4" aria-hidden /> Download a sample (Excel)
+              </button>
+              <button type="button" onClick={sampleCsv} className={`${quietBtn} !min-h-[44px] px-4 text-[14px]`} aria-label="Download a sample (CSV)">
+                <Download className="h-4 w-4" aria-hidden /> CSV
+              </button>
+            </div>
+          </div>
+
+          {pasting ? (
+            <div>
+              <label htmlFor={`${uid}-paste`} className="mb-1.5 block text-[13px] font-semibold text-primary-800">
+                Paste rows copied from a spreadsheet
+              </label>
+              <textarea id={`${uid}-paste`} value={pasted} onChange={(e) => setPasted(e.target.value)} rows={5} spellCheck={false} autoCapitalize="off" placeholder={"Name\tRole\tBase price\tSet"} className={`${fieldCls} h-auto resize-y py-2.5 font-mono text-[16px] leading-snug`} />
+              <button type="button" disabled={!pasted.trim()} onClick={() => take(parseCsv(pasted), "the rows you pasted")} className={`${primaryBtn} mt-2 w-full`}>
+                Read these rows
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setPasting(true)} className="inline-flex min-h-[44px] items-center gap-2 text-[14px] font-semibold text-accent-700 hover:underline">
+              <ClipboardPaste className="h-4 w-4" aria-hidden /> Or paste rows copied from a spreadsheet
+            </button>
+          )}
+          <ErrorLine>{err}</ErrorLine>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className={`rounded-2xl px-4 py-3.5 ${count > 0 && !tooMany ? "bg-accent-50" : "bg-amber-50"}`} role="status">
+            <p className="text-[18px] font-bold leading-tight text-primary-900">{count === 0 ? "No players to add" : `${count} ${count === 1 ? "player" : "players"} will be added`}</p>
+            <p className="mt-1 break-words text-[13px] leading-snug text-primary-600">
+              From {read.from}. {read.headed ? "The first row was read as headings." : "No headings were found, so the columns were read as Name, Role, Base price, Set."}
+            </p>
+            {tooMany && (
+              <p className="mt-1.5 text-[13px] font-semibold leading-snug text-amber-900">
+                The list has room for {room} more ({MAX_PLAYERS} in all). Take some rows out of the sheet and choose it again.
+              </p>
+            )}
+          </div>
+
+          {count > 0 && (
+            <div className="overflow-hidden rounded-2xl border border-primary-200">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-0 border-collapse text-left text-[13px]">
+                  <caption className="sr-only">The first players in the sheet</caption>
+                  <thead>
+                    <tr className="bg-primary-50 text-[11px] font-bold uppercase tracking-wide text-primary-500">
+                      <th scope="col" className="px-3 py-2 font-bold">
+                        Player
+                      </th>
+                      <th scope="col" className="px-2 py-2 font-bold">
+                        Set
+                      </th>
+                      <th scope="col" className="px-3 py-2 text-right font-bold">
+                        Base
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-primary-100">
+                    {read.players.slice(0, PREVIEW).map((p, i) => (
+                      <tr key={i} className="align-top">
+                        <td className="px-3 py-2">
+                          <span className="block break-words font-semibold text-primary-900">
+                            {p.name}
+                            {p.role && <span className="ml-1.5 text-[11px] font-bold text-primary-500">{ROLE_SHORT[p.role]}</span>}
+                          </span>
+                          {(statsLine(p) || p.stats.note) && <span className="block break-words text-[12px] text-primary-500">{[statsLine(p), p.stats.note].filter(Boolean).join(" · ")}</span>}
+                        </td>
+                        <td className="break-words px-2 py-2 text-primary-700">{p.set ?? ""}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-primary-700">{p.base === null ? <span className="text-primary-400">{money(auction.settings.basePrice, unit)}</span> : money(p.base, unit)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {(count > PREVIEW || defaults) && (
+                <p className="border-t border-primary-100 bg-primary-50 px-3 py-2 text-[12px] text-primary-500">
+                  {count > PREVIEW ? `and ${count - PREVIEW} more. ` : ""}
+                  {defaults ? "A grey base price is the auction's own: the sheet gave none." : ""}
+                </p>
+              )}
+            </div>
+          )}
+
+          {read.skipped.length > 0 && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <p className="text-[14px] font-semibold text-amber-950">
+                {read.skipped.length} {read.skipped.length === 1 ? "row was" : "rows were"} left out
+              </p>
+              <ul className="mt-1.5 space-y-1 text-[13px] leading-snug text-amber-900">
+                {(allSkipped ? read.skipped : read.skipped.slice(0, 6)).map((s) => (
+                  <li key={s.row} className="break-words">
+                    <span className="font-semibold tabular-nums">Row {s.row}:</span> {s.why}
+                  </li>
+                ))}
+              </ul>
+              {read.skipped.length > 6 && !allSkipped && (
+                <button type="button" onClick={() => setAllSkipped(true)} className="mt-1 inline-flex min-h-[44px] items-center text-[13px] font-semibold text-amber-950 underline">
+                  Show all {read.skipped.length}
+                </button>
+              )}
+            </div>
+          )}
+
+          {read.over > 0 && (
+            <p className={`${hintCls} !mt-0`}>
+              {read.over} more {read.over === 1 ? "row was" : "rows were"} past the limit of {MAX_IMPORT} players in one sheet and {read.over === 1 ? "was" : "were"} not read. Import the rest as a second sheet.
+            </p>
+          )}
+
+          <ErrorLine>{err}</ErrorLine>
+          <div className="flex flex-col gap-2 min-[420px]:flex-row-reverse">
+            <button type="button" disabled={count === 0 || tooMany || sending || desk.busy} onClick={() => void add()} className={`${primaryBtn} min-[420px]:flex-1`}>
+              {sending ? "Adding" : count === 0 ? "Nothing to add" : `Add ${count} ${count === 1 ? "player" : "players"}`}
+            </button>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => {
+                setRead(null);
+                setErr("");
+              }}
+              className={`${quietBtn} min-[420px]:flex-1`}
+            >
+              Choose another sheet
+            </button>
+          </div>
+        </div>
+      )}
+    </Sheet>
+  );
+}

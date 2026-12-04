@@ -1,0 +1,274 @@
+"use client";
+
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import { AlertTriangle, History, MonitorPlay, Play, RotateCcw } from "lucide-react";
+import { money, totals } from "@/lib/auction/rules";
+import type { Auction } from "@/lib/auction/types";
+import { BidTicker, RecentSales } from "../Feed";
+import { Results } from "../Results";
+import { SoundButton } from "../SoundButton";
+import { Stage, useStageSounds } from "../Stage";
+import { TeamsRail } from "../TeamsRail";
+import { useSound } from "../sound";
+import { Arena, LiveDot, statusWord } from "../ui";
+import { useMoment, type LiveAuction } from "../useAuction";
+import { BidPad } from "./live/BidPad";
+import { ClockControls, HammerRow, UndoButton } from "./live/Hammer";
+import { HistorySheet } from "./live/HistorySheet";
+import { NextUp } from "./live/NextUp";
+import { startMissing, useControls, type Controls } from "./live/controls";
+import { Btn } from "./live/parts";
+import { SHORTCUTS, useShortcuts } from "./live/useShortcuts";
+import type { DeskCtx } from "./types";
+
+/**
+ * The auctioneer's live controls, the desk's Live tab: start the auction,
+ * bring a player up (from the list or by a random draw), record the bids
+ * called in the room, run the clock, bring the hammer down, and take a
+ * step back when a tap was wrong. On the dark stage, laid out for a
+ * laptop at the auctioneer's table (the player and the clock on the left,
+ * the controls in the middle, every purse on the right) and for a phone
+ * (one column, the controls used most first).
+ *
+ * The server is the authority: everything shown is worked out from
+ * desk.live.auction on each render, and every change is desk.run(op), so
+ * the desk reads right when an owner's phone bids or the clock closes a
+ * lot and brings the next one up by itself.
+ */
+
+/**
+ * The stage is a line and a half taller once a player has a bid (the team
+ * that leads, and the next bid). Until then this stands in for it, so the
+ * first bid moves nothing under the pointer.
+ */
+const NO_BID_YET_PX = 22;
+/**
+ * A player without a photo is drawn as their letters, sized for a phone's
+ * width; in the desk's narrow column on a laptop they would spill out of
+ * the picture. Held to the picture here.
+ */
+const STAGE_FIX = "[&_span.rounded-3xl]:!text-[2.25rem]";
+
+export function LiveDesk({ desk }: { desk: DeskCtx }) {
+  const { live } = desk;
+  const { auction } = live;
+  const sound = useSound();
+  const moment = useMoment(live);
+  useStageSounds(live, moment, sound.play);
+  const c = useControls(desk);
+  useShortcuts(c);
+  const [history, setHistory] = useState(false);
+  const { status } = auction;
+
+  return (
+    <>
+      <Arena className="rounded-3xl p-3 sm:p-4">
+        <StatusBar live={live} sound={sound} onHistory={() => setHistory(true)} />
+
+        {status === "setup" && <Setup c={c} />}
+
+        {status === "removed" && (
+          <section className="auction-panel mt-3 px-4 py-10 text-center">
+            <h2 className="text-2xl font-extrabold tracking-tight">This auction has been taken down</h2>
+            <p className="mt-2 text-[14px]" style={{ color: "var(--au-dim)" }}>
+              There is nothing left to run here.
+            </p>
+          </section>
+        )}
+
+        {status === "live" && (
+          <div className="@container mt-3">
+            <div className="grid grid-cols-1 items-start gap-3 @min-[46rem]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] @min-[62rem]:grid-cols-[20rem_minmax(0,1fr)_17.5rem] @min-[62rem]:gap-4">
+              {auction.lot ? <OnTheBlock c={c} live={live} /> : <Between c={c} live={live} />}
+              <Side auction={auction} />
+            </div>
+            <p className="mt-3 hidden flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[12px] lg:flex" style={{ color: "var(--au-dim)" }}>
+              <span className="font-bold text-white/80">Keyboard shortcuts</span>
+              {SHORTCUTS.map(([key, what]) => (
+                <span key={key} className="inline-flex items-center gap-1.5">
+                  <kbd className="rounded-md border border-white/20 bg-black/30 px-1.5 font-sans text-[11px] font-bold leading-[1.2rem] text-white/80">{key}</kbd>
+                  {what}
+                </span>
+              ))}
+            </p>
+          </div>
+        )}
+
+        {status === "done" && <Done c={c} />}
+        {status === "done" && (
+          <div className="mt-3">
+            <Results live={live} secret={desk.secret} />
+          </div>
+        )}
+      </Arena>
+      {history && createPortal(<HistorySheet auction={auction} onClose={() => setHistory(false)} />, document.body)}
+    </>
+  );
+}
+
+const COL = "contents @min-[46rem]:flex @min-[46rem]:min-w-0 @min-[46rem]:flex-col @min-[46rem]:gap-3";
+
+/** A player is on the block: the stage and the clock, the bids, the hammer. */
+function OnTheBlock({ c, live }: { c: Controls; live: LiveAuction }) {
+  const { auction, lot } = c;
+  const hasBids = !!lot && auction.feed.some((f) => f.k === "bid" && f.lot === lot.no);
+  return (
+    <>
+      <div className={COL}>
+        <div className={`order-1 min-w-0 ${STAGE_FIX}`}>
+          <Stage live={live} size="compact" foot={lot && lot.bid === null ? <div style={{ height: NO_BID_YET_PX }} aria-hidden /> : undefined} />
+        </div>
+        <div className="order-4 min-w-0">
+          <ClockControls c={c} />
+        </div>
+        {hasBids && (
+          <div className="order-5 min-w-0">
+            <p className="auction-label mb-1.5 px-1">Bids on this player</p>
+            <BidTicker auction={auction} limit={5} />
+          </div>
+        )}
+      </div>
+      <div className={`${COL} @container/col`}>
+        <div className="order-2 min-w-0">
+          <BidPad c={c} live={live} />
+        </div>
+        <div className="order-3 min-w-0">
+          <HammerRow c={c} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Nobody is on the block: the last result (and its moment), then who comes up next. */
+function Between({ c, live }: { c: Controls; live: LiveAuction }) {
+  return (
+    <>
+      <div className={COL}>
+        <div className="order-1 min-w-0">
+          <Stage live={live} size="compact" />
+        </div>
+        <div className="order-2 grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-2 @min-[46rem]:grid-cols-1">
+          <ClockControls c={c} />
+          <UndoButton c={c} className="h-12" />
+        </div>
+      </div>
+      <div className={COL}>
+        <div className="order-3 min-w-0">
+          <NextUp c={c} live={live} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Every purse and squad, and the latest results. On a wide screen it scrolls by itself, so it never makes the desk taller. */
+function Side({ auction }: { auction: Auction }) {
+  return (
+    <aside aria-label="Teams and results" className="relative order-6 min-w-0 @min-[46rem]:col-span-2 @min-[62rem]:col-span-1 @min-[62rem]:min-h-[26rem] @min-[62rem]:self-stretch">
+      <div className="space-y-4 @min-[62rem]:absolute @min-[62rem]:inset-0 @min-[62rem]:overflow-y-auto @min-[62rem]:pr-1">
+        <section>
+          <h3 className="auction-label mb-1.5 px-1">Purses and squads</h3>
+          <TeamsRail auction={auction} layout="list" />
+        </section>
+        <section className="auction-panel p-3">
+          <h3 className="auction-label mb-2">Latest results</h3>
+          <RecentSales auction={auction} limit={8} />
+        </section>
+      </div>
+    </aside>
+  );
+}
+
+function StatusBar({ live, sound, onHistory }: { live: LiveAuction; sound: { on: boolean; toggle: () => void }; onHistory: () => void }) {
+  const { auction } = live;
+  const all = totals(auction);
+  const quiet = "inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 text-[13px] font-semibold text-white/90 hover:bg-white/10";
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[13px]" style={{ color: "var(--au-dim)" }}>
+        {auction.status === "live" && <LiveDot joined={live.joined} stale={live.stale} />}
+        <span className="text-[15px] font-extrabold text-white" role="status">
+          {statusWord(auction)}
+        </span>
+        <span className="auction-num whitespace-nowrap">
+          <b className="font-bold text-white/90">{all.sold}</b> sold · <b className="font-bold text-white/90">{all.unsold}</b> unsold · <b className="font-bold text-white/90">{all.upcoming}</b> to come
+        </span>
+        <span className="whitespace-nowrap rounded-full border border-white/15 px-2 py-0.5 text-[12px] font-semibold text-white/80">{auction.settings.mode === "online" ? "Owners bid from phones" : "Bids at the desk"}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <SoundButton on={sound.on} toggle={sound.toggle} />
+        <button type="button" onClick={onHistory} className={quiet}>
+          <History className="h-4 w-4" aria-hidden />
+          History
+        </button>
+        <a href={`/auction/${auction.code}/screen`} target="_blank" rel="noopener" aria-label="Open the big screen in a new tab" className={quiet}>
+          <MonitorPlay className="h-4 w-4" aria-hidden />
+          <span className="sm:hidden">Big screen</span>
+          <span className="hidden sm:inline">Open the big screen</span>
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/** Not started yet: what is ready, what is missing, and the button that starts it. */
+function Setup({ c }: { c: Controls }) {
+  const { auction } = c;
+  const missing = startMissing(auction);
+  const teams = auction.teams.length;
+  const players = auction.players.filter((p) => p.status === "upcoming").length;
+  return (
+    <section className="auction-panel mt-3 flex flex-col items-center px-4 py-10 text-center sm:py-14">
+      <p className="auction-label">Before the first player</p>
+      <h2 className="auction-gold mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">The auction has not started yet</h2>
+      <p className="mt-3 text-[15px] text-white/85">
+        {teams} {teams === 1 ? "team" : "teams"} and {players} {players === 1 ? "player" : "players"} are on the list.
+      </p>
+      {missing && (
+        <p className="mt-2 inline-flex items-center gap-2 rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-1.5 text-[13px] font-semibold text-amber-100">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+          {missing}
+        </p>
+      )}
+      <Btn off={c.wait} onClick={c.start} className="auction-gold-fill mt-6 inline-flex h-16 items-center gap-2.5 rounded-full px-9 text-[19px] font-black tracking-tight hover:brightness-105 active:scale-[0.99]">
+        <Play className="h-5 w-5" aria-hidden />
+        Start the auction
+      </Btn>
+      <p className="mt-3 min-h-[1.25rem] text-[13px] font-semibold text-rose-200" role="status" aria-live="polite">
+        {c.note?.text ?? ""}
+      </p>
+      <p className="mt-2 max-w-md text-[13px]" style={{ color: "var(--au-dim)" }}>
+        Players are added and changed in the Players tab, and teams in the Teams tab. Once it starts, you bring players up one at a time from here.
+      </p>
+    </section>
+  );
+}
+
+/** Finished: say so, and offer the way back in. The results follow below. */
+function Done({ c }: { c: Controls }) {
+  const { auction, unit } = c;
+  const all = totals(auction);
+  return (
+    <section className="auction-panel mt-3 flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
+      <div className="min-w-0 flex-1">
+        <p className="auction-label">That&apos;s a wrap</p>
+        <h2 className="mt-1 text-2xl font-extrabold tracking-tight">The auction is finished</h2>
+        <p className="auction-num mt-1 text-[13px]" style={{ color: "var(--au-dim)" }}>
+          {all.sold} sold · {money(all.spent, unit)} spent{all.unsold ? ` · ${all.unsold} unsold` : ""}
+          {all.upcoming ? ` · ${all.upcoming} never came up` : ""}
+        </p>
+        {c.note && (
+          <p className="mt-1 text-[13px] font-semibold text-rose-200" role="status">
+            {c.note.text}
+          </p>
+        )}
+      </div>
+      <Btn off={c.wait} onClick={c.again} className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 text-[15px] font-extrabold text-white hover:bg-white/15">
+        <RotateCcw className="h-4 w-4" aria-hidden />
+        Open it again
+      </Btn>
+    </section>
+  );
+}

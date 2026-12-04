@@ -98,19 +98,20 @@ export function Setup({
   onStart: (m: Match, live: SetupLive) => void;
   initialVenue?: string;
   /** A live tournament's fixture ("Score live"): its teams, overs and title filled in. */
-  initial?: { teamA: string; teamB: string; overs: number; title: string; /** Who bats first, when the toss already decided it. */ first?: Side };
+  initial?: { teamA: string; teamB: string; overs: number; title: string; /** Who bats first, when the toss already decided it. */ first?: Side; /** Each side's players, from the tournament's auction squads: the name lists start with them. */ namesA?: string[]; namesB?: string[] };
   live?: { on: boolean; keepFrom: string | null; loginFirst?: boolean };
 }) {
   const [teamA, setTeamA] = useState(initial?.teamA ?? "Team A");
   const [teamB, setTeamB] = useState(initial?.teamB ?? "Team B");
   const [overs, setOvers] = useState(initial?.overs ?? 6);
-  const [players, setPlayers] = useState(8);
+  // With squads handed over, a side is as many as the bigger squad (within what the scorer takes).
+  const [players, setPlayers] = useState(() => Math.min(30, Math.max(8, initial?.namesA?.length ?? 0, initial?.namesB?.length ?? 0)));
   const [first, setFirst] = useState<Side>(initial?.first ?? "a");
   const [rules, setRules] = useState<Rules>(DEFAULT_RULES);
   const [showRules, setShowRules] = useState(false);
   const [showMore, setShowMore] = useState(false);
-  const [namesA, setNamesA] = useState("");
-  const [namesB, setNamesB] = useState("");
+  const [namesA, setNamesA] = useState(() => (initial?.namesA ?? []).join("\n"));
+  const [namesB, setNamesB] = useState(() => (initial?.namesB ?? []).join("\n"));
   const [title, setTitle] = useState(initial?.title ?? "");
   const [venue, setVenue] = useState(initialVenue);
   // Until they choose, follow the page: on from a game reminder, or when the last match's link is going.

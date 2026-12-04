@@ -11,6 +11,9 @@ import { DRAFT_KEY, SIGN_IN_COPY, draftSettings, readDraft, writeDraft, type Dra
 import { whenLabel } from "@/lib/tournament/format";
 import { readCreate, readShort, teamRange } from "@/lib/tournament/payload";
 import { newSecret, saveEntry } from "@/lib/tournament/store";
+import { act as actAuction, readAuction } from "@/components/auction/api";
+import { teamsForTournament } from "@/lib/auction/squads";
+import { deskSecret } from "@/lib/auction/store";
 import { DEFAULT_TOURNAMENT_POINTS, MAX_TEAMS, type Legs, type Playoffs, type Points, type Settings, type Venue } from "@/lib/tournament/types";
 import { Field, NumberInput, PrimaryButton, TextInput } from "@/components/tools/inputs";
 import { VisibilityChoice } from "@/components/live/VisibilityChoice";
@@ -33,6 +36,8 @@ const KINDS: { value: Kind; label: string; blurb: string }[] = [
   { value: "bilateral", label: "Bilateral series", blurb: "Two teams, a few matches." },
   { value: "tri", label: "Tri-series", blurb: "Three teams, a table, then a final for the top two." },
 ];
+/** The auction a tournament is being made from, kept in this tab across a sign-in (sessionStorage; the code only). */
+const FROM_AUCTION_KEY = "tapturf_tournament_from_auction_v1";
 const OVERS = [5, 6, 8, 10, 20];
 const PLACEHOLDERS = ["Titans", "Strikers", "Royals", "Kings", "Blasters", "Warriors", "Chargers", "Mavericks"];
 
@@ -115,6 +120,44 @@ export function TournamentCreate() {
     setStarts(d.starts);
     setEnds(d.ends);
   };
+
+  // From a player auction's results ("Take these teams into a tournament", /tournament/new?auction=<code>):
+  // its teams start the form, and once the tournament is made the auction is told which tournament it is for,
+  // so the tournament's page can show the squads. The code waits in this tab across a sign-in. Declared before
+  // the draft's effect below, so it still sees whether a draft is waiting: a draft is what the organiser last
+  // had on screen, and wins over the auction's teams.
+  const [fromAuction, setFromAuction] = useState<{ code: string; name: string; here: boolean } | null>(null);
+  useEffect(() => {
+    let code: string | null = null;
+    let hadDraft = false;
+    try {
+      code = new URLSearchParams(window.location.search).get("auction") ?? sessionStorage.getItem(FROM_AUCTION_KEY);
+      hadDraft = sessionStorage.getItem(DRAFT_KEY) !== null;
+    } catch {
+      /* storage blocked: the address alone */
+    }
+    if (!code || !/^[a-z0-9]{12}$/.test(code)) return;
+    const from = code;
+    let off = false;
+    void readAuction(from).then((a) => {
+      if (off || !a || a === "gone" || a.status === "removed" || a.teams.length < 2) return;
+      try {
+        sessionStorage.setItem(FROM_AUCTION_KEY, from);
+      } catch {
+        /* this visit only */
+      }
+      setFromAuction({ code: from, name: a.name, here: deskSecret(from) !== null });
+      if (hadDraft) return;
+      const rows = teamsForTournament(a);
+      const k: Kind = rows.length === 2 ? "bilateral" : rows.length === 3 ? "tri" : "playoffs";
+      setKind(k);
+      setTeams(teamsFor(k, rows));
+      setName((was) => was || a.name.slice(0, 60));
+    });
+    return () => {
+      off = true;
+    };
+  }, []);
 
   // What was filled in before a trip to the sign-in page (this tab only, 30 minutes), put back once.
   useEffect(() => {
@@ -203,7 +246,17 @@ export function TournamentCreate() {
     if (!("code" in res.body)) return setError(errorText(res.body.error, "field" in res.body ? (res.body as { field?: string }).field : undefined));
     const { code } = res.body;
     saveEntry(code, { secret, name: checked.ok.name, at: Date.now(), ...((res.body as { kept?: boolean }).kept && user ? { acct: user.id } : {}) });
-    trackTool("tool_used", TOOL, { action: "created", format: kind, teams: teams.length, matches: counts.league + counts.playoffs });
+    trackTool("tool_used", TOOL, { action: "created", format: kind, teams: teams.length, matches: counts.league + counts.playoffs, ...(fromAuction ? { from: "auction" } : {}) });
+    // Made from an auction's teams: the auction is told its tournament (only the device that runs the auction can), so the squads show on the tournament's page.
+    if (fromAuction) {
+      try {
+        sessionStorage.removeItem(FROM_AUCTION_KEY);
+      } catch {
+        /* nothing kept */
+      }
+      const desk = deskSecret(fromAuction.code);
+      if (desk) await actAuction(fromAuction.code, desk, { op: "link", tournament: code });
+    }
     router.push(`/tournament/${code}?new=1`);
   };
 
@@ -236,6 +289,12 @@ export function TournamentCreate() {
       {restored && user && (
         <p role="status" className="rounded-2xl bg-accent-50 px-4 py-3 text-[14px] font-semibold text-primary-900">
           {SIGN_IN_COPY.back}
+        </p>
+      )}
+      {fromAuction && (
+        <p role="status" className="rounded-2xl border border-primary-200 bg-primary-50 px-4 py-3 text-[14px] text-primary-700">
+          <span className="font-semibold text-primary-900">Teams from the {fromAuction.name} auction.</span>{" "}
+          {fromAuction.here ? "Its squads will show on this tournament's page, and fill in the players when you score a match live." : "To carry the squads over, create this on the phone that ran the auction."}
         </p>
       )}
       <TournamentAssist form={form()} userId={user?.id ?? null} onApply={applyAssisted} onSignIn={signInFirst} onBusy={setReading} disabled={busy} />
