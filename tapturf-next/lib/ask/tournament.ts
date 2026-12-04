@@ -9,6 +9,7 @@ import { formatLabel, placeLabel, resolve, type Resolved } from "../tournament/s
 import type { Format, Points, Stage, Tournament, TournamentGetResponse } from "../tournament/types";
 import { PREDICT, normAsk, type LiveOwnNames } from "./liveKind";
 import { tournamentHasOf } from "./tournamentHas";
+import { manageReply } from "./tournamentManage";
 import { SQUAD, matchRefOf, tournamentAskKind, tournamentGoesOn, type MatchRef, type TournamentAskKind, type TournamentHas } from "./tournamentKind";
 
 export {
@@ -895,6 +896,8 @@ const TEAM_KINDS: ReadonlySet<string> = new Set(["other", "result", "results", "
 export function tournamentAnswerKind(kind: TournamentAskKind | "other", f: TournamentFacts, q: string): TournamentAskKind | "other" {
   if (f.state !== "on") return kind;
   const t = normAsk(q);
+  // How to change the tournament: never turned into a question about the team, player or match it names.
+  if (kind === "manage") return kind;
   if (kind === "moments" || kind === "potm") return kind;
   // A named player's numbers, when the message is about what they did (or is little more than the name): "who coaches Amit" is not in any scorecard, so the model says so.
   if (playersNamed(f, q).length) return kind !== "other" || PLAYER_WORDS.test(t) || t.split(" ").length <= 2 ? "player" : "other";
@@ -1369,6 +1372,8 @@ export function tournamentReply(kind: TournamentAskKind, f: TournamentFacts, q =
       return hitsReply(f, kind, team);
     case "hello":
       return helloReply(f, q);
+    case "manage":
+      return manageReply({ overs: f.overs }, q);
     case "teamTotal":
       return teamTotalReply(f);
     case "bigWin":

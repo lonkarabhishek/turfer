@@ -38,6 +38,7 @@
     "lib/blog/priceMap.test.ts",
     "lib/listing/request.test.ts",
     "lib/ask/tournamentAwards.test.ts",
-    "lib/ai/tournamentDraft.test.ts"
+    "lib/ai/tournamentDraft.test.ts",
+    "lib/ask/tournamentManage.test.ts"
   ]
 }

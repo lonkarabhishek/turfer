@@ -62,7 +62,9 @@ export type TournamentAskKind =
   | "team"
   | "player"
   | "squad"
-  | "hello";
+  | "hello"
+  /** The organiser asking how to change something (lib/ask/tournamentManage.ts): where to tap, never an answer about the match it names. */
+  | "manage";
 
 // Points at this tournament, so never a search: "any matches tomorrow" is a fixture here, "games near me" is not.
 const THIS_TOURNAMENT = /\b(this|the|next|last|which|what|any|all|how many) (tournament|league|series|cup|table|final|semi[- ]?finals?|match|matches)\b|\b(fixtures?|points table|standings|nrr|net run ?rate)\b/;
@@ -96,6 +98,11 @@ const KINDS: [TournamentAskKind, RegExp][] = [
   ["table", /\b(points? table|table|standings|rankings?|ranks?|positions?|points|leaderboard)\b/],
   ["about", /\b(which teams|what teams|how many teams|list of teams|teams (are )?(playing|in it|in this)|who'?s playing|who is playing|who are playing|venue|where|ground|format|overs|dates?|when (does|did|is|was) (it|this|the (tournament|league|series|cup))|what is this|about (this|the) (tournament|league|series|cup))\b/],
 ];
+
+// An organiser's "how do I change it" (the words and the answers are lib/ask/tournamentManage.ts, which reads a match's name with matchRefOf below).
+const MANAGE_FRAME = /\b(i want|i need|i wanna|i would like|i'?d like|we want|we need|can i|can we|could i|could we|may i|how (do|can|to|should|could)( (i|we|you|one))?|is it possible|possible to|allowed to|let me|kaise|mujhe|hume|humein|karna hai|karni hai|karna h|chahiye|chahta|chahte)\b/;
+const MANAGE_VERB = /\b(change|changed|changing|modify|modified|modifying|edit|edited|editing|update|updated|updating|make|set|increase|decrease|reduce|add|remove|delete|rename|reschedule|postpone|prepone|move|shift|swap|replace|correct|undo|cancel|badal|badalna|badlo|badalni|hatana|hatao|jodna)\b/;
+const OVERS_PLAN = /\b(will|should|shall|must|has to|have to|needs? to|going to) be (of |a |an )?\d{1,2} ?overs?\b|\b(finals?|semi[- ]?finals?|playoffs?|qualifiers?|eliminator|match|matches|game|games) (is |are |of |with |in |ka |ke |me |mein )?\d{1,2} ?overs?\b/;
 
 /** Squad questions: "who plays for Titans", "Titans squad". Read once a team is known to be named (tournamentAnswerKind). */
 export const SQUAD = /\b(squad|line[- ]?up|players? (of|in|for)|who plays? for|who (is|are) in|team list|playing (xi|11|eleven)|team sheet)\b/;
@@ -131,6 +138,9 @@ export function matchRefOf(q: string): MatchRef | null {
  */
 export function tournamentAskKind(q: string, opts: { places?: RegExp | null } & LiveOwnNames = {}): TournamentAskKind | "search" | "other" {
   const t = normAsk(q);
+  // "I want to make the final 7 overs" is about changing the tournament: before anything reads "the final" as a question about the final.
+  if (MANAGE_FRAME.test(t) && MANAGE_VERB.test(t)) return "manage";
+  if (OVERS_PLAN.test(t)) return "manage";
   if (!THIS_TOURNAMENT.test(t) && liveAskKind(q, opts) === "search") return "search";
   for (const [kind, re] of KINDS) if (re.test(t)) return kind;
   return "other";
