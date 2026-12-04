@@ -87,7 +87,7 @@ import {
 } from "@/lib/ask/live";
 import { answerLive } from "@/lib/ai/liveAnswer";
 import { answerTournament } from "@/lib/ai/tournamentAnswer";
-import { manageAction } from "@/lib/ask/tournamentManage";
+import { tournamentChange } from "@/lib/ai/tournamentChange";
 import { tournamentAskChips, tournamentAskGate, tournamentCodeOf, tournamentFallback, tournamentFollowups, tournamentRead, tournamentReply } from "@/lib/ask/tournament";
 import { tournamentFactsFor } from "@/lib/ask/tournament.server";
 import { verifyLiveCode } from "@/lib/live/codes";
@@ -467,7 +467,8 @@ export async function GET(req: Request) {
         kind !== "other" || facts.state !== "on"
           ? { reply: kind === "other" ? tournamentFallback(facts, q) : tournamentReply(kind, facts, q), via: "keywords" }
           : await answerTournament(q, facts, history.map((h) => ({ user: h.user, reply: h.reply })), usage, started + LIVE_DEADLINE_MS);
-      const act = kind === "manage" && facts.state === "on" ? manageAction(facts, q) : null;
+      // A change the message asks for (lib/ai/tournamentChange.ts): overs in code, the rest read by the model and checked. The page makes it.
+      const act = kind === "manage" && facts.state === "on" ? await tournamentChange(q, facts, started, usage, started + LIVE_DEADLINE_MS) : null;
       ms.handler = Math.round(performance.now() - t0);
       ms.total = Date.now() - started;
       const source = said.via;

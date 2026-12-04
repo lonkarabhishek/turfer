@@ -10,9 +10,10 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { formatNrr, formatOvers } from "@/lib/cricket/overs";
-import { oversFor, ownOvers, withFixtureOvers } from "@/lib/tournament/overs";
+import { oversFor, ownOvers } from "@/lib/tournament/overs";
 import { setTournamentActor } from "@/lib/ask/pageActor";
 import { doneReply } from "@/lib/ask/tournamentManage";
+import { actionOp } from "@/lib/tournament/actionOp";
 import { viewsLabel } from "@/lib/live/views";
 import { turfPath } from "@/lib/utils/turfPath";
 import { aboutOf, scoredLiveCount } from "@/lib/tournament/about";
@@ -253,11 +254,10 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
   useEffect(() => {
     if (!organiser || t.status !== "on") return;
     setTournamentActor(async (a) => {
-      if (a.code !== code || a.do !== "overs") return null;
-      if (a.fixture !== null && !t.fixtures.some((f) => f.id === a.fixture)) return null;
-      const next = a.fixture === null ? { ...t.settings, overs: a.overs } : withFixtureOvers(t.settings, a.fixture, a.overs);
-      if (!next) return null;
-      const e = await send({ op: "settings", name: t.name, settings: next });
+      if (a.code !== code) return null;
+      const op = actionOp(a, t);
+      if (!op) return null;
+      const e = await send(op);
       return e ? `I could not save that: ${e}` : doneReply(a, t.settings.overs);
     });
     return () => setTournamentActor(null);

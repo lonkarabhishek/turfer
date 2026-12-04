@@ -1,3 +1,4 @@
+import { dayLabel, timeLabel } from "../tournament/format";
 import { normAsk } from "./liveKind";
 import { matchRefOf, tournamentAskKind } from "./tournamentKind";
 
@@ -97,8 +98,23 @@ export function manageReply(about: { overs: number | null }, q: string): string 
   }
 }
 
-/** A change Ask can make itself on the organiser's phone (lib/ask/pageActor.ts): the overs of one match, or of every match. */
-export type ManageAction = { do: "overs"; overs: number; /** The fixture, or null for the whole tournament. */ fixture: number | null; /** The match's name on the page. */ match: string | null };
+/**
+ * A change Ask can make itself on the organiser's phone (lib/ask/pageActor.ts; the site owner, 4 Dec 2026: "Should
+ * handle almost all requests of modifications"): overs for one match or all, the tournament's name, a team's name or
+ * short code, a match's day and time, a new match, the points, the dates, Public or Private, and the awards. Teams are
+ * named as the page names them; the page that makes the change finds their ids. Left to the organiser's own taps, and
+ * answered with where: taking a match or the tournament out, results, the venue, the format.
+ */
+export type ManageAction =
+  | { do: "overs"; overs: number; /** The fixture, or null for the whole tournament. */ fixture: number | null; /** The match's name on the page. */ match: string | null }
+  | { do: "name"; name: string }
+  | { do: "team"; team: string; name: string | null; short: string | null }
+  | { do: "when"; fixture: number; match: string; day: string | null; time: string | null }
+  | { do: "add"; home: string; away: string; day: string | null; time: string | null }
+  | { do: "points"; points: { win: number; tie: number; nr: number; loss: number } }
+  | { do: "dates"; starts: string | null; ends: string | null }
+  | { do: "listed"; listed: boolean }
+  | { do: "awards"; has: string[] };
 
 /**
  * What a message asks to be changed, when it is something Ask can do and
@@ -130,9 +146,129 @@ export function manageAction(about: { overs: number | null; matches: readonly { 
   return found && found.state === "scheduled" ? { do: "overs", overs, fixture: found.id, match: found.title } : null;
 }
 
+const AWARD_WORDS: Record<string, string> = { match: "player of the match", player: "player of the series or tournament", batter: "best batter", bowler: "best bowler", fielder: "best fielder" };
+export const AWARD_IDS = Object.keys(AWARD_WORDS);
+
+/** "Sat 12 Dec, 5 pm" from a day and a time, either of which may be missing. */
+const whenWords = (day: string | null, time: string | null) => [day ? dayLabel(day) : null, time ? timeLabel(time) : null].filter(Boolean).join(", ");
+
 /** What the page says after making the change. before: the tournament's overs a side until now. */
 export function doneReply(a: ManageAction, before: number | null): string {
-  if (a.fixture === null) return `Done. Every match is now ${a.overs} overs a side${before && before !== a.overs ? ` (it was ${before})` : ""}. A match that has overs of its own keeps them.`;
-  const name = a.match === "Final" ? "The final" : a.match === "Eliminator" ? "The Eliminator" : (a.match ?? "That match");
-  return `Done. ${name} is now ${a.overs} overs a side${before ? `, and every other match stays at ${before}` : ""}. Score live on it opens with ${a.overs} overs. To change it back, ask me or tap the pencil on the match.`;
+  switch (a.do) {
+    case "overs": {
+      if (a.fixture === null) return `Done. Every match is now ${a.overs} overs a side${before && before !== a.overs ? ` (it was ${before})` : ""}. A match that has overs of its own keeps them.`;
+      const name = a.match === "Final" ? "The final" : a.match === "Eliminator" ? "The Eliminator" : (a.match ?? "That match");
+      return `Done. ${name} is now ${a.overs} overs a side${before ? `, and every other match stays at ${before}` : ""}. Score live on it opens with ${a.overs} overs. To change it back, ask me or tap the pencil on the match.`;
+    }
+    case "name":
+      return `Done. The tournament is now called ${a.name}.`;
+    case "team":
+      return a.name ? `Done. ${a.team} is now called ${a.name}${a.short ? `, short code ${a.short}` : ""}.` : `Done. ${a.team}'s short code is now ${a.short}.`;
+    case "when":
+      return `Done. ${a.match === "Final" ? "The final" : a.match} is now set for ${whenWords(a.day, a.time)}.`;
+    case "add":
+      return `Done. ${a.home} v ${a.away} is added to the matches${a.day || a.time ? `, set for ${whenWords(a.day, a.time)}` : ""}. The pencil on it changes its round or its place in the order.`;
+    case "points":
+      return `Done. Points are now: win ${a.points.win}, tie ${a.points.tie}, no result ${a.points.nr}, loss ${a.points.loss}.`;
+    case "dates":
+      return `Done. The tournament's dates are now ${a.starts && a.ends && a.ends !== a.starts ? `${dayLabel(a.starts)} to ${dayLabel(a.ends)}` : a.starts ? dayLabel(a.starts) : `until ${dayLabel(a.ends ?? "")}`}.`;
+    case "listed":
+      return a.listed ? "Done. The tournament is public now: it shows on TapTurf's Live page." : "Done. The tournament is private now: only people with its link can see it.";
+    case "awards":
+      return a.has.length ? `Done. The tournament now gives: ${a.has.map((k) => AWARD_WORDS[k]).join(", ")}.` : "Done. The tournament gives no awards now.";
+  }
+}
+
+/** What the model read in a message asking for a change (lib/ai/tournamentChange.ts). null: not said. */
+export type ChangeRead = {
+  do: string;
+  /** A fixture's id, from the list it was given. */
+  match: number | null;
+  /** A team's name, as in the list. */
+  team: string | null;
+  team2: string | null;
+  /** A new name, or a short code. */
+  text: string | null;
+  number: number | null;
+  /** YYYY-MM-DD; day2 is a last day. */
+  day: string | null;
+  day2: string | null;
+  /** HH:MM, 24-hour. */
+  time: string | null;
+  points: { win: number; tie: number; no_result: number; loss: number } | null;
+  awards: string[] | null;
+};
+
+export type ChangeAbout = { overs: number | null; teams: readonly string[]; matches: readonly { id: number; title: string; stage: string; state: string }[] };
+
+const clean = (x: unknown, max: number) => (typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max).trim() : "");
+const realDay = (x: unknown, today: string): string | null => {
+  if (typeof x !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return null;
+  const d = new Date(`${x}T00:00:00Z`);
+  const horizon = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === x && x >= today && x <= horizon ? x : null;
+};
+
+/**
+ * The model's reading as a change the page can make, or null: every value checked against the tournament as the page
+ * has it (a team it names, a match it lists that is not played yet, whole numbers in range, real days from today on).
+ * Nothing the model writes is shown; the page's own words say what was done (doneReply).
+ */
+export function changeOf(r: ChangeRead, about: ChangeAbout, today: string): ManageAction | null {
+  const team = (x: string | null) => about.teams.find((t) => t.toLowerCase() === clean(x, 60).toLowerCase()) ?? null;
+  const match = r.match === null ? null : (about.matches.find((m) => m.id === r.match) ?? null);
+  const whole = (x: unknown, lo: number, hi: number) => (typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi ? x : null);
+  const time = typeof r.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time) ? r.time : null;
+  switch (r.do) {
+    case "overs": {
+      const overs = whole(r.number, 1, 50);
+      if (overs === null) return null;
+      if (r.match === null) return { do: "overs", overs, fixture: null, match: null };
+      return match && match.state === "scheduled" ? { do: "overs", overs, fixture: match.id, match: match.title } : null;
+    }
+    case "rename_tournament": {
+      const name = clean(r.text, 60);
+      return name ? { do: "name", name } : null;
+    }
+    case "rename_team": {
+      const t = team(r.team);
+      const name = clean(r.text, 30);
+      if (!t || !name || about.teams.some((x) => x !== t && x.toLowerCase() === name.toLowerCase())) return null;
+      return { do: "team", team: t, name, short: null };
+    }
+    case "team_code": {
+      const t = team(r.team);
+      const short = clean(r.text, 12).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+      return t && short ? { do: "team", team: t, name: null, short } : null;
+    }
+    case "match_when": {
+      const day = realDay(r.day, today);
+      if (!match || match.state === "done" || (!day && !time)) return null;
+      return { do: "when", fixture: match.id, match: match.title, day, time };
+    }
+    case "add_match": {
+      const home = team(r.team);
+      const away = team(r.team2);
+      return home && away && home !== away ? { do: "add", home, away, day: realDay(r.day, today), time } : null;
+    }
+    case "points": {
+      const p = r.points;
+      const all = p ? [whole(p.win, 0, 99), whole(p.tie, 0, 99), whole(p.no_result, 0, 99), whole(p.loss, 0, 99)] : [];
+      return p && all.every((x) => x !== null) ? { do: "points", points: { win: all[0]!, tie: all[1]!, nr: all[2]!, loss: all[3]! } } : null;
+    }
+    case "dates": {
+      const starts = realDay(r.day, today);
+      const ends = realDay(r.day2, today);
+      if (!starts && !ends) return null;
+      return { do: "dates", starts, ends: ends && (!starts || ends >= starts) ? ends : null };
+    }
+    case "private":
+      return { do: "listed", listed: false };
+    case "public":
+      return { do: "listed", listed: true };
+    case "awards":
+      return Array.isArray(r.awards) ? { do: "awards", has: AWARD_IDS.filter((k) => (r.awards as string[]).includes(k)) } : null;
+    default:
+      return null;
+  }
 }
