@@ -69,17 +69,17 @@ export function Results({ live, secret }: { live: LiveAuction; secret?: string |
           </button>
         </div>
 
-        <dl className="relative mt-4 grid grid-cols-3 gap-2 @3xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,2.1fr)]">
+        <dl className="relative mt-4 grid grid-cols-2 gap-2 @xl:grid-cols-3 @3xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,2.1fr)]">
           <Tile label="Players sold">
             <span className="auction-num text-[26px] font-black leading-none @xl:text-3xl">{all.sold}</span>
           </Tile>
           <Tile label="Unsold">
             <span className="auction-num text-[26px] font-black leading-none @xl:text-3xl">{all.unsold}</span>
           </Tile>
-          <Tile label="Spent in all">
-            <BigAmount value={all.spent} unit={unit} className="text-[22px] @xl:text-3xl" />
+          <Tile label="Spent in all" wide>
+            <BigAmount value={all.spent} unit={unit} className="text-[26px] @xl:text-3xl" />
           </Tile>
-          <div className="col-span-3 rounded-2xl border border-white/10 bg-white/[0.045] p-3 @3xl:col-span-1">
+          <div className="col-span-2 rounded-2xl border border-white/10 bg-white/[0.045] p-3 @xl:col-span-3 @3xl:col-span-1">
             <dt className="auction-label">Dearest buy</dt>
             <dd className="mt-1.5">
               {top ? (
@@ -136,7 +136,7 @@ export function Results({ live, secret }: { live: LiveAuction; secret?: string |
             )}
           </section>
 
-          {(unsold.length > 0 || (!done && all.upcoming > 0)) && <Unsold auction={auction} unsold={unsold} upcoming={done ? 0 : all.upcoming} />}
+          {(unsold.length > 0 || all.upcoming > 0) && <Unsold auction={auction} unsold={unsold} upcoming={all.upcoming} done={done} />}
 
           <Downloads auction={auction} history={history} />
         </div>
@@ -149,11 +149,12 @@ export function Results({ live, secret }: { live: LiveAuction; secret?: string |
   );
 }
 
-function Tile({ label, children }: { label: string; children: React.ReactNode }) {
+/** One headline number. `wide` takes the whole row on a phone, its number beside its label. */
+function Tile({ label, wide = false, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.045] px-3 py-3">
-      <dt className="auction-label truncate !tracking-[0.1em]">{label}</dt>
-      <dd className="mt-2 min-w-0">{children}</dd>
+    <div className={`min-w-0 rounded-2xl border border-white/10 bg-white/[0.045] px-3 py-3 ${wide ? "col-span-2 flex items-center justify-between gap-3 @xl:col-span-1 @xl:block" : ""}`}>
+      <dt className="auction-label">{label}</dt>
+      <dd className={`min-w-0 ${wide ? "@xl:mt-2" : "mt-2"}`}>{children}</dd>
     </div>
   );
 }
@@ -335,16 +336,12 @@ function TopBuy({ auction, player, rank }: { auction: Auction; player: Player; r
       <span className={`auction-num inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold ${rank === 1 ? "auction-gold-fill" : rank <= 3 ? "bg-white/15 text-white" : "text-white/55"}`}>{rank}</span>
       <PlayerPhoto code={auction.code} player={player} size={40} rounded="rounded-full" />
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-bold leading-tight">
-          <span className="min-w-0 break-words">{player.name}</span>
-          <RoleBadge role={player.role} />
+        <p className="break-words text-[15px] font-bold leading-tight">{player.name}</p>
+        <p className="mt-1 flex items-center gap-1.5 text-[12.5px] font-semibold text-white/75">
+          {team && <TeamMark code={auction.code} team={team} size={16} className="!text-[7px]" />}
+          {team && <span className="min-w-0 truncate">{team.name}</span>}
+          <RoleBadge role={player.role} className="shrink-0" />
         </p>
-        {team && (
-          <p className="mt-1 flex items-center gap-1.5 text-[12.5px] font-semibold text-white/75">
-            <TeamMark code={auction.code} team={team} size={16} className="!text-[7px]" />
-            <span className="min-w-0 truncate">{team.name}</span>
-          </p>
-        )}
       </div>
       <div className="shrink-0 text-right">
         <p className={`text-[15px] font-extrabold ${rank === 1 ? "auction-gold" : ""}`}>
@@ -364,12 +361,13 @@ function TopBuy({ auction, player, rank }: { auction: Auction; player: Player; r
 
 const UNSOLD_SHOWN = 10;
 
-function Unsold({ auction, unsold, upcoming }: { auction: Auction; unsold: Player[]; upcoming: number }) {
+/** Who went unsold, and how many never came up: still to come while the auction runs, "not put up" once it is over. */
+function Unsold({ auction, unsold, upcoming, done }: { auction: Auction; unsold: Player[]; upcoming: number; done: boolean }) {
   const [all, setAll] = useState(false);
   const shown = all || unsold.length <= UNSOLD_SHOWN ? unsold : unsold.slice(0, UNSOLD_SHOWN - 1);
   return (
     <section aria-labelledby="au-unsold-title" className="auction-panel p-4">
-      <SectionHead id="au-unsold-title" title={unsold.length > 0 ? "Unsold players" : "Still to come"} note={unsold.length > 0 ? String(unsold.length) : ""} inside />
+      <SectionHead id="au-unsold-title" title={unsold.length > 0 ? "Unsold players" : done ? "Not put up" : "Still to come"} note={unsold.length > 0 ? String(unsold.length) : ""} inside />
       {unsold.length > 0 && (
         <ul className="divide-y divide-white/5">
           {shown.map((p) => (
@@ -393,7 +391,7 @@ function Unsold({ auction, unsold, upcoming }: { auction: Auction; unsold: Playe
       )}
       {upcoming > 0 && (
         <p className={`text-[13.5px] text-white/80 ${unsold.length > 0 ? "mt-2 border-t border-white/10 pt-3" : ""}`}>
-          <span className="auction-num font-extrabold text-white">{upcoming}</span> {upcoming === 1 ? "player is" : "players are"} still to come.
+          <span className="auction-num font-extrabold text-white">{upcoming}</span> {done ? (upcoming === 1 ? "player was not put up for bidding." : "players were not put up for bidding.") : upcoming === 1 ? "player is still to come." : "players are still to come."}
         </p>
       )}
     </section>

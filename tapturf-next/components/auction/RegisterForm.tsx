@@ -47,11 +47,15 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
   /** The organiser closed registration while this page was open. */
   const [shut, setShut] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const problemRef = useRef<HTMLParagraphElement>(null);
   const sentRef = useRef<HTMLHeadingElement>(null);
 
+  // A refusal takes the focus: the name field for a name that won't do, else the message over the button.
   useEffect(() => {
-    if (problem) problemRef.current?.focus();
+    if (!problem) return;
+    if (problem.field === "name") nameRef.current?.focus();
+    else problemRef.current?.focus();
   }, [problem]);
   useEffect(() => {
     if (sent) sentRef.current?.focus();
@@ -103,7 +107,7 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
     setProblem({ text: errorText(res.error, res.field) });
   };
 
-  const shell = "mx-auto w-full max-w-md px-4 pb-28 pt-5 sm:px-6 md:pb-12 md:pt-10";
+  const shell = "mx-auto w-full max-w-md px-4 pb-28 pt-4 sm:px-6 md:pb-12 md:pt-10";
   const kicker = <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-accent-600">Player auction</p>;
 
   if (closed) {
@@ -142,43 +146,75 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
   }
 
   const nameOff = problem?.field === "name";
+  const noteOff = problem?.field === "note";
+  const chip = (on: boolean) => `press-tight min-h-[48px] rounded-xl border-2 px-1 text-[13px] font-semibold leading-tight min-[360px]:text-[14.5px] ${on ? "border-primary-900 bg-primary-900 text-white" : "border-primary-200 bg-white text-primary-800 hover:border-accent-400"}`;
   return (
     <article className={shell}>
       <header className="mb-4">
-        {kicker}
-        <h1 className="mt-1 break-words font-display text-[26px] leading-[1.1] tracking-tight text-primary-900 sm:text-3xl">Put your name in for {initial.name}</h1>
-        <p className="mt-1.5 text-[14px] leading-snug text-primary-600">The organiser approves each name before it shows, then teams bid for you on auction day.</p>
+        <h1 className="break-words font-display text-[25px] leading-[1.1] tracking-tight text-primary-900 sm:text-3xl">Put your name in for {initial.name}</h1>
+        <p className="mt-1.5 text-[14px] leading-snug text-primary-600">The organiser approves each name before it shows. Then the teams bid for you.</p>
       </header>
 
       <form
         noValidate
-        className="space-y-4"
+        className="space-y-3.5"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
         <div>
-          <label htmlFor="rg-name" className={LABEL}>
-            Your name
-          </label>
-          <input id="rg-name" type="text" value={name} onChange={(e) => setName(e.target.value.slice(0, PLAYER_MAX))} maxLength={PLAYER_MAX} autoComplete="name" autoCapitalize="words" enterKeyHint="next" placeholder="Rohan Patil" aria-invalid={nameOff || undefined} aria-describedby="rg-name-hint" className={`${INPUT} ${nameOff ? "!border-red-400" : ""}`} />
-          <p id="rg-name-hint" className={`mt-1 text-[12px] ${nameOff ? "font-medium text-red-700" : "text-primary-500"}`}>
-            {NAME_HINT}.
-          </p>
+          <div className="flex items-end gap-3">
+            <input ref={fileRef} id="rg-photo" type="file" accept="image/*" className="peer sr-only" onChange={(e) => void pick(e.target.files?.[0])} />
+            <label htmlFor="rg-photo" className="press-tight relative flex h-[76px] w-[76px] shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 overflow-hidden rounded-2xl border border-dashed border-primary-300 bg-primary-50 text-primary-500 hover:border-accent-400 peer-focus-visible:ring-2 peer-focus-visible:ring-accent-500/60">
+              {photo ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo.url} alt="" width={76} height={76} className="absolute inset-0 h-full w-full object-cover" />
+                  <span className="absolute inset-x-0 bottom-0 bg-black/60 py-0.5 text-center text-[11px] font-semibold text-white">Change</span>
+                  <span className="sr-only">Your photo is added. Change it</span>
+                </>
+              ) : (
+                <>
+                  {reading ? <Loader2 className="h-5 w-5 motion-safe:animate-spin" aria-hidden /> : <Camera className="h-5 w-5" aria-hidden />}
+                  <span className="text-[11px] font-semibold leading-tight">Add photo</span>
+                  <span className="sr-only">, optional</span>
+                </>
+              )}
+            </label>
+            <div className="min-w-0 flex-1">
+              <label htmlFor="rg-name" className={LABEL}>
+                Your name
+              </label>
+              <input ref={nameRef} id="rg-name" type="text" value={name} onChange={(e) => setName(e.target.value.slice(0, PLAYER_MAX))} maxLength={PLAYER_MAX} autoComplete="name" autoCapitalize="words" enterKeyHint="next" placeholder="Rohan Patil" aria-invalid={nameOff || undefined} aria-describedby={nameOff ? "rg-name-hint" : undefined} className={`${INPUT} ${nameOff ? "!border-red-400" : ""}`} />
+            </div>
+          </div>
+          {nameOff && (
+            <p id="rg-name-hint" role="alert" className="mt-1.5 text-[13px] font-medium text-red-700">
+              {problem?.text}
+            </p>
+          )}
+          {photo && (
+            <p className="flex items-center gap-3 text-[13px] text-primary-600">
+              Photo added, cropped square.
+              <button type="button" onClick={() => setPhoto(null)} className="inline-flex min-h-[44px] items-center font-semibold text-primary-800 underline decoration-primary-300 underline-offset-4 hover:text-red-700">
+                Remove
+              </button>
+            </p>
+          )}
         </div>
 
         <div>
           <p id="rg-role" className={LABEL}>
             What you play as
           </p>
-          <div role="radiogroup" aria-labelledby="rg-role" className="grid grid-cols-2 gap-2">
+          <div role="radiogroup" aria-labelledby="rg-role" className="grid grid-cols-3 gap-2">
             {ROLES.map((r) => (
-              <button key={r} type="button" role="radio" aria-checked={role === r} onClick={() => setRole(r)} className={`press-tight min-h-[48px] rounded-xl border-2 px-2 text-[15px] font-semibold leading-tight ${role === r ? "border-primary-900 bg-primary-900 text-white" : "border-primary-200 bg-white text-primary-800 hover:border-accent-400"}`}>
+              <button key={r} type="button" role="radio" aria-checked={role === r} onClick={() => setRole(r)} className={chip(role === r)}>
                 {ROLE_LABEL[r]}
               </button>
             ))}
-            <button type="button" role="radio" aria-checked={role === null} onClick={() => setRole(null)} className={`press-tight col-span-2 min-h-[44px] rounded-xl border-2 px-2 text-[14px] font-semibold ${role === null ? "border-primary-900 bg-primary-100 text-primary-900" : "border-primary-200 bg-white text-primary-600 hover:border-accent-400"}`}>
+            <button type="button" role="radio" aria-checked={role === null} onClick={() => setRole(null)} className={`col-span-2 ${chip(false)} ${role === null ? "!border-primary-900 !bg-primary-100" : "!text-primary-600"}`}>
               Not sure
             </button>
           </div>
@@ -202,38 +238,11 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
           <label htmlFor="rg-note" className={LABEL}>
             Anything the captains should know <span className="font-normal text-primary-500">(optional)</span>
           </label>
-          <input id="rg-note" type="text" value={note} onChange={(e) => setNote(e.target.value.slice(0, NOTE_MAX))} maxLength={NOTE_MAX} autoComplete="off" placeholder="Opening bat, left-arm spin..." aria-invalid={problem?.field === "note" || undefined} className={`${INPUT} ${problem?.field === "note" ? "!border-red-400" : ""}`} />
-        </div>
-
-        <div className="flex items-center gap-3">
-          {photo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={photo.url} alt="Your photo" width={64} height={64} className="h-16 w-16 shrink-0 rounded-2xl border border-primary-200 object-cover" />
-          ) : (
-            <span aria-hidden className="inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-dashed border-primary-300 bg-primary-50 text-primary-400">
-              {reading ? <Loader2 className="h-5 w-5 motion-safe:animate-spin" /> : <Camera className="h-5 w-5" />}
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold text-primary-800">
-              Photo <span className="font-normal text-primary-500">(optional)</span>
-            </p>
-            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
-              <input ref={fileRef} id="rg-photo" type="file" accept="image/*" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} />
-              <label htmlFor="rg-photo" className="press-tight inline-flex min-h-[44px] cursor-pointer items-center rounded-full border border-primary-200 px-4 text-[14px] font-semibold text-primary-800 hover:border-accent-400 has-[:focus-visible]:ring-2">
-                {photo ? "Change photo" : "Add a photo"}
-              </label>
-              {photo && (
-                <button type="button" onClick={() => setPhoto(null)} className="inline-flex min-h-[44px] items-center text-[14px] font-semibold text-primary-600 underline decoration-primary-300 underline-offset-4 hover:text-red-700">
-                  Remove
-                </button>
-              )}
-            </div>
-          </div>
+          <input id="rg-note" type="text" value={note} onChange={(e) => setNote(e.target.value.slice(0, NOTE_MAX))} maxLength={NOTE_MAX} autoComplete="off" placeholder="Opening bat, left-arm spin..." aria-invalid={noteOff || undefined} className={`${INPUT} ${noteOff ? "!border-red-400" : ""}`} />
         </div>
 
         <div>
-          {problem && (
+          {problem && !nameOff && (
             <p ref={problemRef} tabIndex={-1} role="alert" className="mb-3 rounded-2xl bg-red-50 px-4 py-3 text-[14px] font-medium leading-snug text-red-800 focus:outline-none focus:ring-2 focus:ring-red-300">
               {problem.text}
             </p>

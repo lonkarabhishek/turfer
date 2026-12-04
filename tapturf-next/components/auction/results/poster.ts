@@ -421,10 +421,12 @@ function nameLines(c: Ctx, text: string, max: number, px: number, min: number, w
 }
 
 /** "Made on TapTurf" and the auction's address, the last line of every poster. */
-function footLine(c: Ctx, code: string): void {
+function footLine(c: Ctx, code: string, rule: boolean): void {
   const y = H - 50;
-  c.fillStyle = "rgba(255, 255, 255, 0.12)";
-  c.fillRect(M, y - 52, W - 2 * M, 1.5);
+  if (rule) {
+    c.fillStyle = "rgba(255, 255, 255, 0.12)";
+    c.fillRect(M, y - 52, W - 2 * M, 1.5);
+  }
   const a = line(c, "Made on ", M, y, { px: 27, weight: 500, color: DIM });
   line(c, "TapTurf", M + a.w, y, { px: 27, weight: 800, color: INK });
   line(c, posterAddress(code), W - M, y, { px: 27, weight: 600, color: SOFT, align: "right", max: W - 2 * M - 300 });
@@ -613,7 +615,7 @@ export function drawSquadPoster(canvas: HTMLCanvasElement, a: Auction, team: Tea
       value(x + 26, fy + 95, fw - 52);
     });
 
-    footLine(c, a.code);
+    footLine(c, a.code, false);
     return true;
   } catch {
     return false;
@@ -652,9 +654,19 @@ export function drawTeamsPoster(canvas: HTMLCanvasElement, a: Auction, images: P
     line(c, facts, M, y, { px: 29, weight: 600, color: SOFT, max: W - 2 * M, min: 18 });
     y += 34;
 
+    // The teams' grid is sized first: room it can't use goes to the headline, so the poster is never half empty.
+    const bottom = 1236;
+    const n = a.teams.length;
+    const cols = n <= 3 ? 1 : 2;
+    const rows = Math.max(1, Math.ceil(n / cols));
+    const gap = rows > 6 ? 10 : 16;
+    const cap = cols === 1 ? 236 : 320;
+    const spare = (from: number) => Math.max(0, bottom - from + gap - rows * cap);
+
     // The dearest buy of the whole auction.
     if (top) {
-      const ch = 196;
+      const k = 1 + Math.min(0.42, spare(y + 196 + 24) / 196);
+      const ch = Math.round(196 * k);
       panel(c, M, y, W - 2 * M, ch, 30, true);
       c.save();
       box(c, M, y, W - 2 * M, ch, 30);
@@ -666,40 +678,39 @@ export function drawTeamsPoster(canvas: HTMLCanvasElement, a: Auction, images: P
       c.fillStyle = tint;
       c.fillRect(M, y, W - 2 * M, ch);
       c.restore();
-      const d = 132;
-      const px0 = M + 30;
-      playerMark(c, top, images.players.get(top.id), px0 + d / 2, y + ch / 2, d);
+      const d = 132 * k;
+      const px0 = M + 30 * k;
+      const mid = y + ch / 2;
+      playerMark(c, top, images.players.get(top.id), px0 + d / 2, mid, d);
       const price = money(top.price ?? 0, unit);
-      const priceW = Math.min(moneyWidth(c, price, 78), 330);
-      const tx = px0 + d + 28;
+      const pricePx = 78 * k;
+      const priceMax = 330 * k;
+      const priceW = Math.min(moneyWidth(c, price, pricePx), priceMax);
+      const tx = px0 + d + 28 * k;
       const tw = W - M - 34 - priceW - 28 - tx;
-      spaced(c, "Dearest buy", tx, y + 56, 21, 5, gold(c, y + 56, 21));
-      line(c, top.name, tx, y + 112, { px: 48, weight: 800, max: tw, min: 26 });
+      spaced(c, "Dearest buy", tx, mid - 42 * k, 21 * k, 5, gold(c, mid - 42 * k, 21 * k));
+      line(c, top.name, tx, mid + 14 * k, { px: 48 * k, weight: 800, max: tw, min: 26 });
       if (topTeam) {
+        const r = 11 * k;
         c.fillStyle = topTeam.color;
         c.beginPath();
-        c.arc(tx + 11, y + 150, 11, 0, Math.PI * 2);
+        c.arc(tx + r, mid + 52 * k, r, 0, Math.PI * 2);
         c.fill();
         c.lineWidth = 1.5;
         c.strokeStyle = "rgba(255, 255, 255, 0.8)";
         c.stroke();
-        line(c, topTeam.name, tx + 34, y + 160, { px: 29, weight: 700, color: SOFT, max: tw - 34, min: 18 });
+        line(c, topTeam.name, tx + r * 2 + 12, mid + 62 * k, { px: 29 * k, weight: 700, color: SOFT, max: tw - r * 2 - 12, min: 18 });
       }
-      drawMoney(c, price, W - M - 34, y + ch / 2 + 27, 78, { max: 330 });
+      drawMoney(c, price, W - M - 34, mid + pricePx * 0.35, pricePx, { max: priceMax });
       y += ch + 24;
     } else {
       y += 6;
     }
 
     // The teams.
-    const bottom = 1236;
-    const n = a.teams.length;
     if (n > 0) {
-      const cols = n <= 3 ? 1 : 2;
-      const rows = Math.ceil(n / cols);
-      const gap = rows > 6 ? 10 : 16;
       const colW = (W - 2 * M - (cols - 1) * gap) / cols;
-      const pitch = Math.min(cols === 1 ? 236 : 320, (bottom - y + gap) / rows);
+      const pitch = Math.min(cap, (bottom - y + gap) / rows);
       const h = pitch - gap;
       const y0 = y + Math.max(0, (bottom - y + gap - rows * pitch) / 2);
       a.teams.forEach((t, i) => {
@@ -709,7 +720,7 @@ export function drawTeamsPoster(canvas: HTMLCanvasElement, a: Auction, images: P
       });
     }
 
-    footLine(c, a.code);
+    footLine(c, a.code, true);
     return true;
   } catch {
     return false;
@@ -750,16 +761,16 @@ function teamTile(c: Ctx, a: Auction, t: Team, pic: Pic | undefined, x: number, 
     const nm = nameLines(c, t.name, x + w - pad - nx, 36, 27, 800);
     if (nm.lines.length === 1) line(c, nm.lines[0], nx, topY + d / 2 + nm.px * 0.35, { px: nm.px, weight: 800 });
     else nm.lines.forEach((l, i) => line(c, l, nx, topY + d / 2 - nm.px * 0.2 + i * nm.px * 1.1, { px: nm.px, weight: 800 }));
-    const rest = y + h - pad - (topY + d);
-    const sy = topY + d + rest * 0.3;
-    const half = (inner - 2 * pad) / 2;
-    const big = line(c, String(m.squad), left + pad, sy + 10, { px: 38, weight: 800 });
-    line(c, `of ${a.settings.maxSquad} players`, left + pad + big.w + 9, sy + 10, { px: 22, weight: 600, color: DIM, max: half - big.w - 18, min: 14 });
-    const sw = drawMoney(c, money(m.spent, unit), left + pad + half, sy + 10, 36, { align: "left", color: INK, max: half - 80 });
-    line(c, "spent", left + pad + half + sw + 9, sy + 10, { px: 22, weight: 600, color: DIM });
     const dy = y + h - pad - 4;
+    const ruleY = dy - 46;
+    const sy = (topY + d + ruleY) / 2 + 14;
+    const half = (inner - 2 * pad) / 2;
+    const big = line(c, String(m.squad), left + pad, sy, { px: 40, weight: 800 });
+    line(c, `of ${a.settings.maxSquad} players`, left + pad + big.w + 9, sy, { px: 22, weight: 600, color: DIM, max: half - big.w - 18, min: 14 });
+    const sw = drawMoney(c, money(m.spent, unit), left + pad + half, sy, 38, { align: "left", color: INK, max: half - 80 });
+    line(c, "spent", left + pad + half + sw + 9, sy, { px: 22, weight: 600, color: DIM });
     c.fillStyle = "rgba(255, 255, 255, 0.1)";
-    c.fillRect(left + pad, dy - 44, inner - 2 * pad, 1.5);
+    c.fillRect(left + pad, ruleY, inner - 2 * pad, 1.5);
     if (best) {
       const price = money(best.price ?? 0, unit);
       const pw = moneyWidth(c, price, 28);

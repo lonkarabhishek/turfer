@@ -117,10 +117,10 @@ function ScreenPreview() {
           </div>
         </div>
 
-        <ul className="mt-2 grid grid-cols-4 gap-1.5 sm:gap-2">
-          {/* The owner's phone below sits over its own team's card. */}
+        {/* The owner's phone below sits over its own team's card; a narrow screen has room for two more. */}
+        <ul className="mt-2 grid grid-cols-[9.25rem_minmax(0,1fr)_minmax(0,1fr)] gap-1.5 sm:grid-cols-4 sm:gap-2">
           {[other, lead, ...DEMO_TEAMS.slice(2)].map((t) => (
-            <li key={t.id} className="auction-panel relative min-w-0 overflow-hidden !rounded-xl px-2 pb-1.5 pt-2" style={t.id === lead.id ? { borderColor: t.color, background: `${t.color}2e` } : undefined}>
+            <li key={t.id} className={`auction-panel relative min-w-0 overflow-hidden !rounded-xl px-2 pb-1.5 pt-2 ${t.id === other.id ? "max-sm:invisible" : t.id === 4 ? "max-sm:hidden" : ""}`} style={t.id === lead.id ? { borderColor: t.color, background: `${t.color}2e` } : undefined}>
               <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: t.color }} />
               <p className="flex items-center gap-1.5 text-[11px] font-bold sm:text-[12px]">
                 <TeamMark code="" team={t} size={18} className="!text-[8px]" />
