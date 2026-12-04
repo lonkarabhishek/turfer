@@ -115,7 +115,7 @@ function RoomBody({ live, me, token, lost, sound }: { live: LiveAuction; me: Tea
             <p className="auction-label">
               <span className="auction-gold">TapTurf</span> player auction
             </p>
-            <h1 className="mt-0.5 break-words text-[19px] font-extrabold leading-tight tracking-tight sm:text-2xl">{auction.name}</h1>
+            <h1 className="mt-0.5 line-clamp-2 break-words text-[19px] font-extrabold leading-tight tracking-tight sm:text-2xl">{auction.name}</h1>
           </div>
           <SoundButton on={sound.on} toggle={sound.toggle} className="shrink-0" />
         </header>

@@ -81,11 +81,10 @@ export function MyTeam({ live, me, won, className = "" }: { live: LiveAuction; m
       <span className="absolute inset-y-3 left-0 w-1 rounded-r-full" style={{ background: me.color }} aria-hidden />
       <div className="flex h-10 items-center gap-2.5" aria-live="polite">
         {won && wonPlayer ? (
-          <p key={won.id} className="auction-gold-fill auction-rise flex h-full min-w-0 flex-1 items-center gap-2 rounded-xl px-3 text-[15px] font-extrabold leading-tight" role="status">
+          <p key={won.id} className="auction-gold-fill auction-rise flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-xl px-3 text-[15px] font-extrabold leading-tight" role="status">
             <Trophy className="h-5 w-5 shrink-0" aria-hidden />
-            <span className="min-w-0 truncate">
-              You got {wonPlayer.name} for {money(won.amount, unit)}
-            </span>
+            <span className="min-w-0 truncate">You got {wonPlayer.name}</span>
+            <span className="auction-num shrink-0">for {money(won.amount, unit)}</span>
           </p>
         ) : (
           <>

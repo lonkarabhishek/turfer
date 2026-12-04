@@ -70,7 +70,8 @@ export function Watch({ initial, serverNow }: { initial: Auction; serverNow: num
   const openTeam = teamOf(auction, open);
   return (
     <Arena className="-mb-px min-h-[100dvh] pb-28 md:pb-12">
-      <div className="mx-auto w-full max-w-3xl px-3 pt-4 sm:px-5 sm:pt-6">
+      {/* Wider once it is over: the results lay squads out beside the top buys when they have the room. */}
+      <div className={`mx-auto w-full ${done ? "max-w-6xl" : "max-w-3xl"} px-3 pt-4 sm:px-5 sm:pt-6`}>
         <header className="mb-3 flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className="auction-label">

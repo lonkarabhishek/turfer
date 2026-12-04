@@ -175,7 +175,7 @@ export function ImportSheet({ desk, onClose }: { desk: DeskCtx; onClose: () => v
       ) : (
         <div className="space-y-4">
           <div className={`rounded-2xl px-4 py-3.5 ${count > 0 && !tooMany ? "bg-accent-50" : "bg-amber-50"}`} role="status">
-            <p className="text-[18px] font-bold leading-tight text-primary-900">{count === 0 ? "No players to add" : `${count} ${count === 1 ? "player" : "players"} will be added`}</p>
+            <p className="text-[18px] font-bold leading-tight text-primary-900">{count === 0 ? "No players to add" : tooMany ? `${count} players are too many for the list` : `${count} ${count === 1 ? "player" : "players"} will be added`}</p>
             <p className="mt-1 break-words text-[13px] leading-snug text-primary-600">
               From {read.from}. {read.headed ? "The first row was read as headings." : "No headings were found, so the columns were read as Name, Role, Base price, Set."}
             </p>

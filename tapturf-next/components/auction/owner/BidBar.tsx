@@ -25,7 +25,7 @@ const FLASH_TONE: Record<Flash["tone"], { bg: string; line: string; ink: string 
   bad: { bg: "rgba(244,63,94,0.16)", line: "rgba(251,113,133,0.6)", ink: "#fecdd3" },
 };
 
-type Note = { tone?: "plain" | "good" | "gold"; icon: ReactNode; title: string; sub?: ReactNode; href?: string };
+type Note = { tone?: "plain" | "good" | "gold"; icon: ReactNode; title: string; sub?: ReactNode; href?: string; oneLine?: boolean };
 
 function NotePanel({ note }: { note: Note }) {
   const tone = note.tone ?? "plain";
@@ -39,13 +39,13 @@ function NotePanel({ note }: { note: Note }) {
     <>
       <span className={`shrink-0 ${tone === "good" ? "text-emerald-300" : tone === "gold" ? "" : "text-white/70"}`}>{note.icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[16px] font-extrabold leading-tight sm:text-[17px]">{note.title}</span>
+        <span className={`block text-[15px] font-extrabold leading-tight min-[360px]:text-[16px] sm:text-[17px] ${note.oneLine ? "truncate" : ""}`}>{note.title}</span>
         {note.sub && <span className={`mt-0.5 block truncate text-[13px] leading-tight ${tone === "gold" ? "font-bold" : tone === "good" ? "text-emerald-100/80" : "text-white/65"}`}>{note.sub}</span>}
       </span>
       {note.href && <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />}
     </>
   );
-  const cls = `flex h-14 w-full items-center gap-3 rounded-2xl border px-3.5 text-left ${tone === "gold" ? "auction-gold-fill auction-rise border-transparent" : ""}`;
+  const cls = `flex h-14 w-full items-center gap-3 overflow-hidden rounded-2xl border px-3.5 text-left ${tone === "gold" ? "auction-gold-fill auction-rise border-transparent" : ""}`;
   return note.href ? (
     <Link href={note.href} prefetch={false} className={`${cls} active:scale-[0.99]`} style={style}>
       {inner}
@@ -95,7 +95,7 @@ export function BidBar({ live, me, bidding, won, className = "" }: { live: LiveA
   } else if (!lot || !player) {
     const wonPlayer = won ? playerOf(auction, won.player) : null;
     const upcoming = totals(auction).upcoming;
-    if (won && wonPlayer) note = { tone: "gold", icon: <Trophy className="h-6 w-6" aria-hidden />, title: `You got ${wonPlayer.name}`, sub: `for ${money(won.amount, unit)}` };
+    if (won && wonPlayer) note = { tone: "gold", icon: <Trophy className="h-6 w-6" aria-hidden />, title: `You got ${wonPlayer.name}`, sub: `for ${money(won.amount, unit)}`, oneLine: true };
     else if (auction.paused) note = { icon: <Pause className="h-6 w-6" aria-hidden />, title: "Paused", sub: "Back in a moment." };
     else note = { icon: <Hourglass className="h-6 w-6" aria-hidden />, title: "Waiting for the next player", sub: clock.until !== null ? `Next player in ${Math.ceil(clock.until / 1000)}` : `${upcoming} ${upcoming === 1 ? "player" : "players"} still to come` };
   } else if (why === "paused") {
@@ -108,7 +108,7 @@ export function BidBar({ live, me, bidding, won, className = "" }: { live: LiveA
     note = { icon: <Users className="h-6 w-6" aria-hidden />, title: "Your squad is full", sub: `${m.squad} of ${settings.maxSquad} players` };
   } else if (room) {
     // Bids are called in the room and the desk records them: this page follows along.
-    if (why === "purse") note = { icon: <AlertTriangle className="h-6 w-6" aria-hidden />, title: "The next bid is over your limit", sub: `Your limit is ${money(m.maxBid, unit)}` };
+    if (why === "purse") note = { icon: <AlertTriangle className="h-6 w-6" aria-hidden />, title: "Next bid is over your limit", sub: `Your limit is ${money(m.maxBid, unit)}` };
     else note = { icon: <Hand className="h-6 w-6" aria-hidden />, title: "Raise your paddle", sub: "The desk is taking bids." };
   } else if (why === "purse") {
     over = true;
@@ -179,17 +179,20 @@ export function BidBar({ live, me, bidding, won, className = "" }: { live: LiveA
                 </>
               ) : (
                 <>
-                  <p className="auction-label truncate !text-[10.5px] !tracking-[0.12em]">{last && lastPlayer ? "Last player" : "On the block"}</p>
-                  <p className="mt-0.5 truncate text-[14px] font-semibold leading-tight text-white/80">
+                  <p className="auction-label truncate !text-[10.5px] !tracking-[0.12em]">{last && lastPlayer ? `Last: ${lastPlayer.name}` : "On the block"}</p>
+                  <p className="mt-0.5 flex items-baseline gap-1.5 text-[15px] font-semibold leading-tight text-white/80">
                     {last && lastPlayer ? (
                       last.k === "sold" && lastTeam ? (
                         <>
-                          <span className="font-bold text-white">{lastPlayer.name}</span> to {lastTeam.id === me.id ? "you" : lastTeam.name} for <Amount value={last.amount} unit={unit} className="font-bold text-white" />
+                          <span className="truncate">
+                            Sold to <span className={lastTeam.id === me.id ? "font-extrabold text-emerald-300" : "font-bold text-white"}>{lastTeam.id === me.id ? "you" : lastTeam.name}</span>
+                          </span>
+                          <span className="shrink-0">
+                            for <Amount value={last.amount} unit={unit} className="font-bold text-white" />
+                          </span>
                         </>
                       ) : (
-                        <>
-                          <span className="font-bold text-white">{lastPlayer.name}</span> went unsold
-                        </>
+                        "Went unsold"
                       )
                     ) : (
                       "Nobody yet"
