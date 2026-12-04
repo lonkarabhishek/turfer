@@ -18,7 +18,8 @@ export function BidPad({ c, live }: { c: Controls; live: LiveAuction }) {
   // An auction whose clock closes lots: the buttons go off the moment time is up, so this ticks with the clock.
   useClock(live);
   if (!lot) return null;
-  const many = auction.teams.length > 9;
+  // More than a dozen teams: four to a row where three would be, each drawn tighter, so the hammer stays in reach.
+  const many = auction.teams.length > 12;
   const hint = amount !== null ? `Tap a team to record ${money(amount, unit)} for it.` : "Pick an amount, then tap the team.";
   return (
     <section aria-label="Record a bid" className="@container/pad">
@@ -57,7 +58,7 @@ export function BidPad({ c, live }: { c: Controls; live: LiveAuction }) {
       <ul aria-label="Teams" className={`mt-3 grid grid-cols-2 gap-2 @min-[30rem]/pad:grid-cols-3 ${many ? "@min-[30rem]/pad:grid-cols-4" : "@min-[52rem]/pad:grid-cols-4"}`}>
         {auction.teams.map((t, i) => (
           <li key={t.id} className="min-w-0">
-            <TeamButton c={c} team={t} n={i + 1} small={many} />
+            <TeamButton c={c} team={t} n={i + 1} tight={many} />
           </li>
         ))}
       </ul>
@@ -65,7 +66,11 @@ export function BidPad({ c, live }: { c: Controls; live: LiveAuction }) {
   );
 }
 
-function TeamButton({ c, team, n, small }: { c: Controls; team: Team; n: number; small: boolean }) {
+/** Only where a tight button is narrow (four to a row in the desk's middle column): shown, or hidden, there. */
+const TIGHT_ONLY = "hidden @min-[30rem]/pad:inline-block @min-[44rem]/pad:hidden";
+const NOT_TIGHT = "@min-[30rem]/pad:hidden @min-[44rem]/pad:inline-flex";
+
+function TeamButton({ c, team, n, tight }: { c: Controls; team: Team; n: number; tight: boolean }) {
   const { auction, unit, amount } = c;
   const s = c.teamState(team);
   const max = auction.settings.maxSquad;
@@ -76,18 +81,23 @@ function TeamButton({ c, team, n, small }: { c: Controls; team: Team; n: number;
   return (
     <Btn off={!s.ok || c.wait} onClick={() => c.bid(team)} onOffClick={() => c.bid(team)} aria-label={label} title={s.ok ? team.name : s.why} className={`relative flex h-[92px] w-full flex-col overflow-hidden rounded-2xl border text-left transition-colors ${s.ok ? "hover:brightness-125 active:scale-[0.985]" : ""} ${s.lead ? "auction-leading" : ""}`} style={frame}>
       <span className={`flex min-h-0 flex-1 items-center gap-2 px-2 ${s.ok || s.lead ? "" : "opacity-55"}`}>
-        <TeamMark code={auction.code} team={team} size={small ? 24 : 30} />
+        <span className={`inline-flex shrink-0 ${tight ? NOT_TIGHT : ""}`}>
+          <TeamMark code={auction.code} team={team} size={30} />
+        </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14.5px] font-extrabold leading-tight">{team.name}</span>
+          <span className={`flex items-center gap-1.5 text-[14.5px] font-extrabold leading-tight ${tight ? "@min-[30rem]/pad:text-[13px] @min-[44rem]/pad:text-[14.5px]" : ""}`}>
+            {tight && <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${TIGHT_ONLY}`} style={{ background: team.color }} />}
+            <span className="truncate">{team.name}</span>
+          </span>
           <span className="auction-num block truncate text-[12.5px] font-semibold leading-snug text-white/90">{money(s.m.left, unit)} left</span>
           <span className="auction-num block truncate text-[11.5px] leading-snug" style={{ color: "var(--au-dim)" }}>
             Max {money(s.m.maxBid, unit)}
           </span>
         </span>
       </span>
-      <span className="auction-num flex h-[22px] shrink-0 items-center gap-1.5 px-1.5 text-[11px] font-extrabold uppercase tracking-[0.06em]" style={strip}>
+      <span className={`auction-num flex h-[22px] shrink-0 items-center gap-1.5 px-1.5 text-[11px] font-extrabold uppercase tracking-[0.06em] ${tight ? "@min-[30rem]/pad:text-[10px] @min-[30rem]/pad:tracking-normal @min-[44rem]/pad:text-[11px]" : ""}`} style={strip}>
         {n <= 9 && (
-          <kbd aria-hidden className="hidden min-w-[1.1rem] rounded border border-current/40 px-1 text-center font-sans text-[10px] font-bold leading-[0.95rem] opacity-80 lg:block">
+          <kbd aria-hidden className={`hidden min-w-[1.1rem] rounded border border-current/40 px-1 text-center font-sans text-[10px] font-bold leading-[0.95rem] opacity-80 lg:block ${tight ? "@min-[30rem]/pad:!hidden @min-[44rem]/pad:!block" : ""}`}>
             {n}
           </kbd>
         )}

@@ -155,15 +155,16 @@ export function useControls(desk: DeskCtx): Controls {
   const lotNo = lot?.no ?? null;
   const [noted, setNoted] = useState<{ text: string; lot: number } | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** `at`: the lot it is about (null for nobody on the block); the lot on screen unless an answer says otherwise. */
   const say = useCallback(
-    (text: string | null) => {
+    (text: string | null, at: number | null = lotNo) => {
       if (noteTimer.current) clearTimeout(noteTimer.current);
-      if (text === null || lotNo === null) setNoted(null);
+      if (text === null || at === null) setNoted(null);
       else {
-        setNoted({ text, lot: lotNo });
+        setNoted({ text, lot: at });
         noteTimer.current = setTimeout(() => setNoted(null), NOTE_MS);
       }
-      if (text !== null && lotNo === null) deskSay(text, "error");
+      if (text !== null && at === null) deskSay(text, "error");
     },
     [lotNo, deskSay],
   );
@@ -196,13 +197,14 @@ export function useControls(desk: DeskCtx): Controls {
         // Quiet, so the refusal can be said in this tab's own words where it has better ones.
         const r = await run(op, { quiet: true });
         if (r.ok) say(null);
-        else if (r.error !== "forbidden") say(words?.[r.error] ?? errorText(r.error, r.field));
+        // A refusal can come with a view in which the lot is gone (the clock closed it): then the line over the bid buttons is gone too.
+        else if (r.error !== "forbidden") say(words?.[r.error] ?? errorText(r.error, r.field), r.view ? (r.view.lot?.no ?? null) : lotNo);
         return r;
       } finally {
         flying.current = false;
       }
     },
-    [run, say, wait],
+    [run, say, wait, lotNo],
   );
 
   /* The amount a tap records: the next valid bid unless another is picked, and the next valid bid again whenever the lot's bid changes. */

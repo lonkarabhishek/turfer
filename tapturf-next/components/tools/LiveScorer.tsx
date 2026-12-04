@@ -450,6 +450,7 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
               <Trophy className="w-4 h-4 mt-0.5 shrink-0 text-accent-700" aria-hidden />
               <span>
                 Scoring <strong>{fixtureAsk.title}</strong>. With the live link on, the tournament page shows the score as you go and the result when it ends.
+                {(fixtureAsk.playersA || fixtureAsk.playersB) && " Both squads from the player auction are filled in under Player names: change who is playing there."}
               </span>
             </p>
           )}

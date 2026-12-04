@@ -96,16 +96,30 @@ async function readAuction(code: string): Promise<Auction | null> {
 const inflight = new Map<string, Promise<Auction | null>>();
 
 /**
+ * The newest rev this instance has seen for an auction (from its own
+ * writes and reads). A read that began just before a change can finish
+ * after the change's purge and put the older copy back in the shared
+ * cache; a copy behind this number is never served from here.
+ */
+const newest = new Map<string, number>();
+function sawRev(code: string, rev: number): void {
+  if ((newest.get(code) ?? 0) >= rev) return;
+  if (newest.size >= MAX_TRACKED) newest.clear();
+  newest.set(code, rev);
+}
+
+/**
  * One auction as followers see it, from Next's data cache: every change
  * made through the routes purges its tag, so the database sees about one
- * read per change however many people watch; 10 s caps how long a copy
- * read just before a change can outlive the purge. Throws when it could
- * not be read; null: no such auction.
+ * read per change however many people watch. 3 s caps how long a copy
+ * read just before a change (and stored just after its purge) can stay:
+ * a page that follows by polling alone is never further behind than that.
+ * Throws when it could not be read; null: no such auction.
  */
 export function getAuction(code: string): Promise<Auction | null> {
   let p = inflight.get(code);
   if (!p) {
-    p = unstable_cache(() => readAuction(code), ["auction", code], { revalidate: 10, tags: [`auction:${code}`] })().finally(() => {
+    p = unstable_cache(() => readAuction(code), ["auction", code], { revalidate: 3, tags: [`auction:${code}`] })().finally(() => {
       inflight.delete(code);
     });
     inflight.set(code, p);
@@ -139,12 +153,19 @@ async function withTournament(a: Auction | null): Promise<Auction | null> {
  * change). Throws when it could not be read.
  */
 export async function auctionView(code: string, opts: { atLeast?: number; fresh?: boolean } = {}): Promise<Auction | null> {
-  if (opts.fresh) return withTournament(await readAuction(code));
+  const direct = async () => {
+    const a = await readAuction(code);
+    if (a) sawRev(code, a.rev);
+    return withTournament(a);
+  };
+  if (opts.fresh) return direct();
   const kept = await getAuction(code);
-  if (kept && opts.atLeast !== undefined && kept.rev < opts.atLeast) {
+  // A copy behind what was asked for, or behind what this instance already knows, is passed over (and cleared).
+  if (kept && kept.rev < Math.max(opts.atLeast ?? 0, newest.get(code) ?? 0)) {
     purgeAuction(code);
-    return withTournament(await readAuction(code));
+    return direct();
   }
+  if (kept) sawRev(code, kept.rev);
   return withTournament(kept);
 }
 
@@ -162,7 +183,7 @@ export function getHistory(code: string): Promise<HistoryItem[] | null> {
       return data === null ? null : toHistory(data);
     },
     ["auction-history", code],
-    { revalidate: 10, tags: [`auction:${code}`] },
+    { revalidate: 5, tags: [`auction:${code}`] },
   )();
 }
 
@@ -209,6 +230,7 @@ let pokeWarned = false;
 
 /** After a change: the shared copy goes, and every page is told. */
 function moved(code: string, rev: number): Promise<void> {
+  sawRev(code, rev);
   purgeAuction(code);
   return pokeAuction(code, rev);
 }

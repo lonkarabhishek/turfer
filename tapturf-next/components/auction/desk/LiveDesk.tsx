@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, History, MonitorPlay, Play, RotateCcw } from "lucide-react";
 import { money, totals } from "@/lib/auction/rules";
@@ -38,23 +38,11 @@ import type { DeskCtx } from "./types";
  */
 
 /**
- * The stage is a line and a half taller once a player has a bid (the team
- * that leads, and the next bid). Until then this stands in for it, so the
- * first bid moves nothing under the pointer.
- */
-const NO_BID_YET_PX = 22;
-/**
- * A player without a photo is drawn as their letters, sized for a phone's
- * width; in the desk's narrow column on a laptop they would spill out of
- * the picture. Held to the picture here.
- */
-const STAGE_FIX = "[&_span.rounded-3xl]:!text-[2.25rem]";
-/**
  * Between players the stage keeps one height, whether it is showing the
  * hammer's moment or waiting: the list under it (on a phone) must not jump
  * a few seconds after a sale, just as someone reaches for "Bring up".
  */
-const BETWEEN_STAGE = "grid !min-h-[18.5rem]";
+const BETWEEN_STAGE = "grid !min-h-[17rem] @min-[44rem]:!min-h-[18.5rem]";
 
 export function LiveDesk({ desk }: { desk: DeskCtx }) {
   const { live } = desk;
@@ -67,8 +55,22 @@ export function LiveDesk({ desk }: { desk: DeskCtx }) {
   const [history, setHistory] = useState(false);
   const { status } = auction;
 
+  // When a player comes up or the hammer falls the desk changes whole: if its top is scrolled out of sight
+  // (a phone, most of the time), bring it back, so what happened and what to do next are what is on screen.
+  const top = useRef<HTMLDivElement>(null);
+  const mode = status === "live" ? (auction.lot ? "lot" : "between") : status;
+  const modeWas = useRef(mode);
+  useEffect(() => {
+    if (modeWas.current === mode) return;
+    modeWas.current = mode;
+    const el = top.current;
+    if (el && el.getBoundingClientRect().top < 96) el.scrollIntoView({ block: "start" });
+  }, [mode]);
+
   return (
     <>
+      {/* Where the desk starts, under the site's header and the desk's own tabs. */}
+      <div ref={top} aria-hidden className="scroll-mt-[6.75rem] md:scroll-mt-[8.5rem]" />
       <Arena className="p-3 sm:rounded-3xl">
         <StatusBar live={live} sound={sound} onHistory={() => setHistory(true)} />
 
@@ -127,8 +129,8 @@ function Running({ c, live }: { c: Controls; live: LiveAuction }) {
   return (
     <>
       <div className={COL}>
-        <div className={`order-1 min-w-0 ${STAGE_FIX}`}>
-          <Stage live={live} size="compact" className={lot ? "" : BETWEEN_STAGE} foot={lot && lot.bid === null ? <div style={{ height: NO_BID_YET_PX }} aria-hidden /> : undefined} />
+        <div className="order-1 min-w-0">
+          <Stage live={live} size="compact" className={lot ? "" : BETWEEN_STAGE} />
         </div>
         {lot ? (
           <div className="order-4 min-w-0">
@@ -191,7 +193,7 @@ function StatusBar({ live, sound, onHistory }: { live: LiveAuction; sound: { on:
   const quiet = "inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 text-[13px] font-semibold text-white/90 hover:bg-white/10";
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[13px]" style={{ color: "var(--au-dim)" }}>
+      <div className="flex min-w-[min(100%,18rem)] flex-1 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[13px]" style={{ color: "var(--au-dim)" }}>
         {auction.status === "live" && <LiveDot joined={live.joined} stale={live.stale} />}
         <span className="text-[15px] font-extrabold text-white" role="status">
           {statusWord(auction)}

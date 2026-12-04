@@ -123,7 +123,7 @@ function OnBlock({ live, size }: { live: LiveAuction; size: Size }) {
           </div>
           <ClockRing left={left} total={total} paused={auction.paused} size={screen ? "min(11vw, 22cqw)" : t.clock} />
         </div>
-        <div className={`flex min-h-[2.75rem] items-center rounded-2xl ${screen ? "mt-[clamp(0.6rem,2vh,1.5rem)] gap-[clamp(0.6rem,1.2vw,1.25rem)] px-[clamp(0.75rem,1.2vw,1.5rem)] py-[clamp(0.5rem,1vw,1.1rem)]" : "mt-3 gap-3 px-3 py-2"} ${leader ? "auction-leading" : ""}`} style={{ background: leader ? `${leader.color}26` : "rgba(255,255,255,0.05)", border: `1px solid ${leader ? `${leader.color}88` : "var(--au-line)"}` }} aria-live="polite">
+        <div className={`flex min-h-[3.5rem] items-center rounded-2xl ${screen ? "mt-[clamp(0.6rem,2vh,1.5rem)] gap-[clamp(0.6rem,1.2vw,1.25rem)] px-[clamp(0.75rem,1.2vw,1.5rem)] py-[clamp(0.5rem,1vw,1.1rem)]" : "mt-3 gap-3 px-3 py-2"} ${leader ? "auction-leading" : ""}`} style={{ background: leader ? `${leader.color}26` : "rgba(255,255,255,0.05)", border: `1px solid ${leader ? `${leader.color}88` : "var(--au-line)"}` }} aria-live="polite">
           {leader ? (
             <>
               <TeamMark code={auction.code} team={leader} size={screen ? 56 : t.mark} />
@@ -137,7 +137,7 @@ function OnBlock({ live, size }: { live: LiveAuction; size: Size }) {
             </>
           ) : (
             <p className={`${t.meta}`} style={{ color: "var(--au-dim)" }}>
-              {auction.paused ? "Paused. Bidding opens again in a moment." : "Waiting for the first bid."}
+              {auction.paused ? "Paused." : "Waiting for the first bid."}
             </p>
           )}
         </div>

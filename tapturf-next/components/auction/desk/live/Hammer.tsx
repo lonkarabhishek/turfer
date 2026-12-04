@@ -82,7 +82,7 @@ export function UndoButton({ c, className = "", lines = 2 }: { c: Controls; clas
       className={`relative flex min-w-0 items-center justify-center gap-2 overflow-hidden rounded-2xl px-2.5 text-left ${armed ? "bg-amber-400 text-amber-950 shadow-[0_0_0_4px_rgba(251,191,36,0.3)]" : u.can ? "border border-white/20 bg-white/[0.06] text-white hover:bg-white/10 active:scale-[0.99]" : "border border-white/10 bg-white/[0.03] text-white/35"} ${className}`}
     >
       <Undo2 className="h-4 w-4 shrink-0" aria-hidden />
-      <span className={`${lines === 3 ? "line-clamp-3 text-[12.5px] leading-[1.15]" : "line-clamp-2 text-[13px] leading-tight"} min-w-0 font-bold`}>{armed ? u.confirm : u.label}</span>
+      <span className={`${lines === 3 ? "line-clamp-3 text-[12.5px] leading-[1.15] lg:pr-4" : "line-clamp-2 text-[13px] leading-tight"} min-w-0 font-bold`}>{armed ? u.confirm : u.label}</span>
       <Key className={`${lines === 3 ? "absolute right-1.5 top-1.5" : ""} ${armed ? "!border-black/25 !bg-black/10 !text-black/70" : ""}`}>Z</Key>
       {armed && <ArmBar ready={c.armReady} />}
     </Btn>

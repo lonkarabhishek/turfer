@@ -283,7 +283,7 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
       )}
 
       {/* The desk's one message line: over everything (a sheet too), gone by itself. */}
-      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[4.25rem] z-[80] flex justify-center px-3 md:bottom-6 md:top-auto">
+      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[4.25rem] z-[80] flex justify-center px-3 md:top-[7.75rem]">
         {note && (
           <p key={note.id} className={`auction-rise flex max-w-md items-start gap-2 rounded-2xl px-4 py-3 text-[14px] font-semibold leading-snug shadow-elevated ${note.kind === "error" ? "bg-red-600 text-white" : "bg-primary-900 text-white"}`}>
             {note.kind === "error" ? <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> : <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}

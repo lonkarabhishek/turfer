@@ -109,7 +109,8 @@ export function Setup({
   const [first, setFirst] = useState<Side>(initial?.first ?? "a");
   const [rules, setRules] = useState<Rules>(DEFAULT_RULES);
   const [showRules, setShowRules] = useState(false);
-  const [showMore, setShowMore] = useState(false);
+  // Open when squads were handed over, so the names that were filled in are seen.
+  const [showMore, setShowMore] = useState(() => !!(initial?.namesA?.length || initial?.namesB?.length));
   const [namesA, setNamesA] = useState(() => (initial?.namesA ?? []).join("\n"));
   const [namesB, setNamesB] = useState(() => (initial?.namesB ?? []).join("\n"));
   const [title, setTitle] = useState(initial?.title ?? "");

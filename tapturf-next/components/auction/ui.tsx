@@ -94,9 +94,10 @@ export function PlayerPhoto({ code, player, size = 56, className = "", rounded =
     <span
       aria-hidden
       className={`inline-flex items-center justify-center ${rounded} font-extrabold shrink-0 ${className}`}
-      style={{ ...box, background: "linear-gradient(145deg, #334155, #0f172a)", color: "#e2e8f0", fontSize: size === "fill" ? "clamp(2.5rem, 12vw, 9rem)" : Math.max(11, Math.round(size * 0.36)), containerType: "size" }}
+      style={{ ...box, background: "linear-gradient(145deg, #334155, #0f172a)", color: "#e2e8f0", ...(size === "fill" ? { containerType: "size" as const } : { fontSize: Math.max(11, Math.round(size * 0.36)) }) }}
     >
-      {initials(player.name)}
+      {/* Filling a box of any size: the letters are sized by the box itself (cqw), never by the window. */}
+      {size === "fill" ? <span style={{ fontSize: "36cqw", lineHeight: 1 }}>{initials(player.name)}</span> : initials(player.name)}
     </span>
   );
 }
