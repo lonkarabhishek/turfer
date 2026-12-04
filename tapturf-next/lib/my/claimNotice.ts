@@ -92,6 +92,13 @@ export const TOURNAMENT_HOST_SHOWN = "tournament_host_shown";
 export const TOURNAMENT_ON_TURF_PAGE = "tournament_on_turf_page";
 
 /**
+ * A note from TapTurf to a tournament's organiser about their tournament, sent by hand (the site owner, 4 Dec 2026,
+ * of an organiser who had asked Ask for a 7 over final: "send a notification on tapturf to intellinum for this";
+ * metadata {code}: the tournament it opens). No job sends these.
+ */
+export const TOURNAMENT_NOTE = "tournament_note";
+
+/**
  * A host is told once that their match or tournament, started before the Live page, now shows on it
  * (20261207_live_public_notice.sql; metadata {kind, code} and, for a match, the tool that scored it: the choice of
  * Private is under Manage, Settings on a tournament's page, and where a match is shared in its scorer).
@@ -132,6 +139,7 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   if (type === TOURNAMENT_HOST_SHOWN) return { href: "/dashboard?tab=profile#find-and-tag", label: "Open that switch" };
   // The way to take it off the turf's page is the tournament's own venue, under Manage on its page.
   if (type === TOURNAMENT_ON_TURF_PAGE) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}`, label: "Open the tournament" } : null;
+  if (type === TOURNAMENT_NOTE) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}`, label: "Open the tournament" } : null;
   if (type === LISTING_REQUEST_NEW) return { href: "/admin#turfs-sent-in", label: "Open Turfs sent in" };
   // The way to make it private is the tournament's own settings, or the scorer that scored the match.
   if (type === LIVE_NOW_PUBLIC) {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, TAG_PLAYED_ASK, TOURNAMENT_HOST_SHOWN, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
+import { BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, TAG_PLAYED_ASK, TOURNAMENT_HOST_SHOWN, TOURNAMENT_NOTE, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
 import { BOOKINGS_LINE, claimCopyProblem } from "../turfPage/claimPrompts";
 
 test("approved: their turf is on myTapturf now", () => {
@@ -143,4 +143,12 @@ test("notificationLink: a username TapTurf gave goes to the Profile section's ca
   for (const meta of [{ username: "asha_rao" }, {}, null, { gameId: "11111111-2222-3333-4444-555555555555" }]) {
     assert.deepEqual(notificationLink(USERNAME_ASSIGNED, meta), { href: "/dashboard?tab=profile#username", label: "Open Profile" });
   }
+});
+
+test("a note to an organiser about their tournament opens that tournament", () => {
+  // The site owner, 4 Dec 2026: "send a notification on tapturf to intellinum for this".
+  assert.equal(TOURNAMENT_NOTE, "tournament_note");
+  assert.deepEqual(notificationLink(TOURNAMENT_NOTE, { code: "x1m3t4krhy27" }), { href: "/tournament/x1m3t4krhy27", label: "Open the tournament" });
+  assert.equal(notificationLink(TOURNAMENT_NOTE, { code: "../admin" }), null);
+  assert.equal(notificationLink(TOURNAMENT_NOTE, {}), null);
 });
