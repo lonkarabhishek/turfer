@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, Check, ChevronRight, CircleAlert, Eye, Gavel, Loader2, MonitorPlay, Settings as SettingsIcon, Share2, Shield, Users, type LucideIcon } from "lucide-react";
@@ -158,6 +158,16 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
     go(asked);
   };
 
+  /** Left and right move along the tab row, as a tab row should. */
+  const onTabKey = (e: KeyboardEvent<HTMLElement>) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = TABS[(TABS.findIndex(([k]) => k === shown) + step + TABS.length) % TABS.length][0];
+    go(next);
+    document.getElementById(`desk-tab-${next}`)?.focus();
+  };
+
   const waiting = manage?.pending.filter((w) => w.status === "pending").length ?? 0;
   const [pill, pillTone] = auction.status === "setup" ? ["Setup", "bg-amber-100 text-amber-900"] : auction.status === "done" ? ["Finished", "bg-primary-900 text-white"] : auction.paused ? ["Paused", "bg-orange-100 text-orange-900"] : ["Live", "bg-accent-600 text-white"];
 
@@ -232,11 +242,11 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
 
           <div ref={top} className="mt-4 scroll-mt-14 md:scroll-mt-16" />
           <div className="sticky top-14 z-20 border-y border-primary-200 bg-white/90 backdrop-blur md:top-16">
-            <div role="tablist" aria-label="Desk" className="mx-auto flex w-full max-w-6xl gap-1 overflow-x-auto px-1.5 [scrollbar-width:none] sm:px-4 [&::-webkit-scrollbar]:hidden">
+            <div role="tablist" aria-label="Desk" onKeyDown={onTabKey} className="mx-auto flex w-full max-w-6xl gap-1 overflow-x-auto px-1.5 [scrollbar-width:none] sm:px-4 [&::-webkit-scrollbar]:hidden">
               {TABS.map(([k, label, Icon]) => {
                 const on = shown === k;
                 return (
-                  <button key={k} type="button" role="tab" id={`desk-tab-${k}`} aria-selected={on} aria-controls="desk-panel" onClick={() => go(k)} className={`relative inline-flex min-h-[48px] shrink-0 items-center gap-1.5 px-2.5 text-[14px] font-semibold min-[400px]:px-3 sm:px-4 sm:text-[15px] ${on ? "text-primary-900" : "text-primary-500 hover:text-primary-900"}`}>
+                  <button key={k} type="button" role="tab" id={`desk-tab-${k}`} aria-selected={on} aria-controls="desk-panel" tabIndex={on ? 0 : -1} onClick={() => go(k)} className={`relative inline-flex min-h-[48px] shrink-0 items-center gap-1.5 px-2.5 text-[14px] font-semibold min-[400px]:px-3 sm:px-4 sm:text-[15px] ${on ? "text-primary-900" : "text-primary-500 hover:text-primary-900"}`}>
                     <Icon className="hidden h-4 w-4 sm:block" aria-hidden />
                     {label}
                     {k === "players" && waiting > 0 && (
@@ -275,7 +285,7 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
       {/* The desk's one message line: over everything (a sheet too), gone by itself. */}
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[4.25rem] z-[80] flex justify-center px-3 md:bottom-6 md:top-auto">
         {note && (
-          <p key={note.id} className={`auction-rise pointer-events-auto flex max-w-md items-start gap-2 rounded-2xl px-4 py-3 text-[14px] font-semibold leading-snug shadow-elevated ${note.kind === "error" ? "bg-red-600 text-white" : "bg-primary-900 text-white"}`}>
+          <p key={note.id} className={`auction-rise flex max-w-md items-start gap-2 rounded-2xl px-4 py-3 text-[14px] font-semibold leading-snug shadow-elevated ${note.kind === "error" ? "bg-red-600 text-white" : "bg-primary-900 text-white"}`}>
             {note.kind === "error" ? <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> : <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}
             {note.text}
           </p>

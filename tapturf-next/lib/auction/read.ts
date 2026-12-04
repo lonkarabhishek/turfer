@@ -1,5 +1,5 @@
 import { settingsWhy } from "./rules";
-import { AUCTION_CODE_RE, OWNER_TOKEN_RE, ROLES, type Auction, type FeedItem, type HistoryItem, type Last, type Lot, type Manage, type MineItem, type Player, type Role, type Settings, type Stats, type Step, type Team, type Waiting } from "./types";
+import { AUCTION_CODE_RE, OWNER_TOKEN_RE, ROLES, defaultSettings, type Auction, type FeedItem, type HistoryItem, type Last, type Lot, type Manage, type MineItem, type Player, type Role, type Settings, type Stats, type Step, type Team, type Waiting } from "./types";
 
 /**
  * What the database answered, read into the shapes the pages use. Anything
@@ -138,7 +138,8 @@ export function toAuction(v: unknown): Auction | null {
   const rev = int(v.rev, 1);
   if (code === null || name === null || rev === null) return null;
   if (v.status === "removed") {
-    return { code, name, status: "removed", paused: false, rev, now: 0, settings: null as unknown as Settings, lot: null, nextAt: null, last: null, teams: [], players: [], feed: [], created: 0, updated: 0 };
+    // Nothing of a taken-down auction is served; the settings are the defaults only so no screen reads a hole.
+    return { code, name, status: "removed", paused: false, rev, now: 0, settings: defaultSettings(), lot: null, nextAt: null, last: null, teams: [], players: [], feed: [], created: 0, updated: 0 };
   }
   const status = v.status === "setup" || v.status === "live" || v.status === "done" ? v.status : null;
   const settings = toSettings(v.settings);
@@ -165,6 +166,8 @@ export function toAuction(v: unknown): Auction | null {
     feed: toFeed(v.feed),
     created: int(v.created, 0) ?? 0,
     updated: int(v.updated, 0) ?? 0,
+    // Added by the server to what the database answered: the tournament it is for, by name.
+    ...(isObj(v.tournament) && typeof v.tournament.code === "string" && AUCTION_CODE_RE.test(v.tournament.code) && str(v.tournament.name, 60) ? { tournament: { code: v.tournament.code, name: v.tournament.name as string } } : {}),
   };
 }
 

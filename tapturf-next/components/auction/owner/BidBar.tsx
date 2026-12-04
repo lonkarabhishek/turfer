@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, ChevronRight, CircleAlert, Clock3, Flag, Gavel, Hand, Hourglass, Loader2, Pause, Trophy, Users, WifiOff } from "lucide-react";
 import { bidCheck, bidChoices, money, teamMoney, totals } from "@/lib/auction/rules";
@@ -73,15 +73,6 @@ export function BidBar({ live, me, bidding, won, className = "" }: { live: LiveA
   const why = lot && player ? bidCheck(auction, me, choices[0], now) : null;
   const room = settings.mode === "room";
 
-  // The site's Ask button floats where this bar is on a phone: it sits above the bar while this page is open.
-  useEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty("--ask-lift", isLive ? "7.5rem" : "4.25rem");
-    return () => {
-      root.style.removeProperty("--ask-lift");
-    };
-  }, [isLive]);
-
   // What the bar says when there is no button to offer.
   let note: Note | null = null;
   let canBid = false;
@@ -97,10 +88,11 @@ export function BidBar({ live, me, bidding, won, className = "" }: { live: LiveA
     const upcoming = totals(auction).upcoming;
     if (won && wonPlayer) note = { tone: "gold", icon: <Trophy className="h-6 w-6" aria-hidden />, title: `You got ${wonPlayer.name}`, sub: `for ${money(won.amount, unit)}`, oneLine: true };
     else if (auction.paused) note = { icon: <Pause className="h-6 w-6" aria-hidden />, title: "Paused", sub: "Back in a moment." };
-    else note = { icon: <Hourglass className="h-6 w-6" aria-hidden />, title: "Waiting for the next player", sub: clock.until !== null ? `Next player in ${Math.ceil(clock.until / 1000)}` : `${upcoming} ${upcoming === 1 ? "player" : "players"} still to come` };
+    else note = { icon: <Hourglass className="h-6 w-6" aria-hidden />, title: "Waiting for the next player", sub: clock.until !== null ? <span aria-live="off">Next player in {Math.ceil(clock.until / 1000)}</span> : `${upcoming} ${upcoming === 1 ? "player" : "players"} still to come` };
   } else if (why === "paused") {
     note = { icon: <Pause className="h-6 w-6" aria-hidden />, title: "Paused", sub: "Bidding opens again in a moment." };
-  } else if (why === "leader") {
+  } else if (why === "leader" || (mine && why === "closed")) {
+    // Also in the instant between the clock running out and the hammer: the bid still stands.
     note = { tone: "good", icon: <CheckCircle2 className="h-7 w-7" aria-hidden />, title: "You have the highest bid", sub: <Amount value={lot.bid} unit={unit} className="text-[15px] font-extrabold text-white" /> };
   } else if (why === "closed" || why === "bad" || why === "low") {
     note = { icon: <Gavel className="h-6 w-6" aria-hidden />, title: "Bidding on this player has closed" };
@@ -138,7 +130,7 @@ export function BidBar({ live, me, bidding, won, className = "" }: { live: LiveA
         </p>
       )}
       {/* Two rows; side by side on a screen too short for both (a phone on its side). */}
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-3 pb-2.5 pt-3 sm:px-5 md:max-lg:pr-40 lg:px-3 max-lg:[@media(max-height:480px)]:flex-row max-lg:[@media(max-height:480px)]:items-center max-lg:[@media(max-height:480px)]:gap-3 max-lg:[@media(max-height:480px)]:pb-2 max-lg:[@media(max-height:480px)]:pt-2.5">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-3 pb-2.5 pt-3 sm:px-5 lg:px-3 max-lg:[@media(max-height:480px)]:flex-row max-lg:[@media(max-height:480px)]:items-center max-lg:[@media(max-height:480px)]:gap-3 max-lg:[@media(max-height:480px)]:pb-2 max-lg:[@media(max-height:480px)]:pt-2.5">
         {isLive && (
           <div className="flex h-11 min-w-0 items-center gap-2 max-lg:[@media(max-height:480px)]:flex-1">
             <div className="min-w-0 flex-1" role="status" aria-live="polite">

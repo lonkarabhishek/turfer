@@ -145,7 +145,7 @@ function TeamCard({ desk, team, link, onEdit, onRemove, onNewLink }: { desk: Des
   return (
     <li className="min-w-0 overflow-hidden rounded-2xl border border-primary-200 bg-white shadow-soft">
       <div aria-hidden className="h-1.5" style={{ background: team.color }} />
-      <div className="p-4">
+      <div className="p-4 pb-2.5">
         <div className="flex items-start gap-3">
           <TeamMark code={auction.code} team={team} size={52} className="ring-1 ring-primary-200" />
           <div className="min-w-0 flex-1">

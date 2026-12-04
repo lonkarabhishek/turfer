@@ -48,7 +48,7 @@ export function NextUp({ c, live }: { c: Controls; live: LiveAuction }) {
       <Waiting c={c} live={live} />
 
       {upcoming.length > 0 ? (
-        <div className="mt-3 grid gap-2 @min-[32rem]/next:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="mt-3 grid gap-2 @min-[28rem]/next:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <Btn off={!next || c.wait} onClick={() => next && c.open(next.id)} className={`flex h-[68px] min-w-0 items-center gap-3 rounded-2xl px-3 text-left ${next ? "auction-gold-fill hover:brightness-105 active:scale-[0.99]" : "border border-white/10 bg-white/[0.04] text-white/40"}`}>
             {next ? <PlayerPhoto code={auction.code} player={next} size={44} rounded="rounded-xl" className="ring-1 ring-black/20" /> : null}
             <span className="min-w-0 flex-1">
@@ -56,15 +56,15 @@ export function NextUp({ c, live }: { c: Controls; live: LiveAuction }) {
               <span className="block truncate text-[19px] font-black leading-tight tracking-tight">{next ? next.name : "No player matches"}</span>
             </span>
           </Btn>
-          <Btn off={c.wait} onClick={c.draw} className="flex h-[68px] min-w-0 items-center gap-3 rounded-2xl border border-white/25 bg-white/10 px-3 text-left text-white hover:bg-white/15 active:scale-[0.99]">
-            <Shuffle className="h-6 w-6 shrink-0 text-[var(--au-gold)]" aria-hidden />
+          <Btn off={c.wait} onClick={c.draw} className="relative flex h-[68px] min-w-0 items-center gap-2.5 rounded-2xl border border-white/25 bg-white/10 px-3 text-left text-white hover:bg-white/15 active:scale-[0.99]">
+            <Shuffle className="h-5 w-5 shrink-0 text-[var(--au-gold)]" aria-hidden />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[17px] font-extrabold leading-tight">Random draw</span>
               <span className="block truncate text-[12.5px] leading-tight" style={{ color: "var(--au-dim)" }}>
                 {inSet ? `from ${inSet}` : `from all ${upcoming.length} to come`}
               </span>
             </span>
-            <Key>N</Key>
+            <Key className="absolute right-1.5 top-1.5">N</Key>
           </Btn>
         </div>
       ) : (
@@ -73,7 +73,7 @@ export function NextUp({ c, live }: { c: Controls; live: LiveAuction }) {
           <p className="mt-0.5 text-[13px]" style={{ color: "var(--au-dim)" }}>
             {unsold.length > 0 ? `${unsold.length} unsold ${unsold.length === 1 ? "player" : "players"} can come back for another go, or you can finish the auction.` : "Every player has been through. You can finish the auction."}
           </p>
-          <div className="mt-3 grid gap-2 @min-[32rem]/next:grid-cols-2">
+          <div className="mt-3 grid gap-2 @min-[28rem]/next:grid-cols-2">
             {unsold.length > 0 && (
               <Btn off={c.wait} onClick={c.back} className="auction-gold-fill flex h-14 items-center justify-center gap-2 rounded-2xl px-3 text-[15px] font-extrabold">
                 <RotateCcw className="h-4 w-4" aria-hidden />
@@ -88,14 +88,14 @@ export function NextUp({ c, live }: { c: Controls; live: LiveAuction }) {
       {upcoming.length > 0 && (
         <>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <label className="flex min-w-[11rem] flex-1 items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3">
+            <label className="flex min-w-[8.5rem] flex-1 items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3">
               <Search className="h-4 w-4 shrink-0 text-white/50" aria-hidden />
               <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a player" aria-label="Find a player" className="min-h-[44px] w-full min-w-0 bg-transparent text-[16px] text-white placeholder:text-white/40 focus:outline-none" />
             </label>
             {sets.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Set">
                 {["", ...sets].map((s) => (
-                  <button key={s || "all"} type="button" aria-pressed={inSet === s} onClick={() => c.setSet(s)} className={`min-h-[44px] rounded-full px-3.5 text-[13px] font-bold ${inSet === s ? "bg-white text-slate-900" : "bg-white/5 text-white/80 hover:bg-white/10"}`}>
+                  <button key={s || "all"} type="button" aria-pressed={inSet === s} onClick={() => c.setSet(s)} className={`min-h-[44px] rounded-full px-3 text-[13px] font-bold ${inSet === s ? "bg-white text-slate-900" : "bg-white/5 text-white/80 hover:bg-white/10"}`}>
                     {s || "All sets"}
                   </button>
                 ))}
@@ -108,16 +108,16 @@ export function NextUp({ c, live }: { c: Controls; live: LiveAuction }) {
               No player matches. Clear the search or pick another set.
             </p>
           ) : (
-            <ul className="mt-2 divide-y divide-white/5 @min-[32rem]/next:max-h-[17.5rem] @min-[32rem]/next:overflow-y-auto @min-[32rem]/next:pr-1" aria-label="Players to come">
+            <ul className="mt-2 divide-y divide-white/5 @min-[28rem]/next:max-h-[17.5rem] @min-[28rem]/next:overflow-y-auto @min-[28rem]/next:pr-1" aria-label="Players to come">
               {list.slice(0, SHOWN).map((p, i) => (
-                <li key={p.id} className={i >= FEW && !more && !searching ? "hidden @min-[32rem]/next:block" : ""}>
+                <li key={p.id} className={i >= FEW && !more && !searching ? "hidden @min-[28rem]/next:block" : ""}>
                   <Row auction={auction} player={p} action="Bring up" off={c.wait} onGo={() => c.open(p.id)} sub={[p.set, `Base ${money(p.base, unit)}`, statsLine(p)].filter(Boolean).join(" · ")} />
                 </li>
               ))}
             </ul>
           )}
           {list.length > FEW && !more && !searching && (
-            <button type="button" onClick={() => setMore(true)} className="mt-2 min-h-[44px] w-full rounded-full border border-white/15 bg-white/5 text-[13px] font-bold text-white/90 hover:bg-white/10 @min-[32rem]/next:hidden">
+            <button type="button" onClick={() => setMore(true)} className="mt-2 min-h-[44px] w-full rounded-full border border-white/15 bg-white/5 text-[13px] font-bold text-white/90 hover:bg-white/10 @min-[28rem]/next:hidden">
               Show all {list.length} players
             </button>
           )}

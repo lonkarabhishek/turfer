@@ -28,18 +28,18 @@ export function BidPad({ c, live }: { c: Controls; live: LiveAuction }) {
         <p className="auction-label" id="au-amount-label">
           Amount to record
         </p>
-        <div className="mt-1.5 grid grid-cols-3 gap-2 @min-[34rem]/pad:grid-cols-[1fr_1fr_1fr_minmax(9.5rem,1.1fr)]" role="group" aria-labelledby="au-amount-label">
+        <div className="mt-1.5 grid grid-cols-3 gap-2 @min-[30rem]/pad:grid-cols-4" role="group" aria-labelledby="au-amount-label">
           {choices.map((n, i) => {
             const on = pick === i;
             return (
               <button key={i} type="button" aria-pressed={on} onClick={() => c.choose(i)} className={`flex h-[56px] min-w-0 flex-col items-center justify-center rounded-2xl border px-1 ${on ? "auction-gold-fill border-transparent shadow-[0_0_0_3px_rgba(245,196,81,0.25)]" : "border-white/15 bg-white/5 text-white hover:bg-white/10"}`}>
-                <span className={`text-[10px] font-bold uppercase tracking-[0.14em] ${on ? "text-black/60" : "text-white/50"}`}>{i === 0 ? "Next bid" : i === 1 ? "One raise" : "Two raises"}</span>
+                <span className={`text-[10px] font-bold uppercase whitespace-nowrap tracking-[0.1em] ${on ? "text-black/60" : "text-white/50"}`}>{i === 0 ? "Next bid" : i === 1 ? "One raise" : "Two raises"}</span>
                 <span className="auction-num max-w-full truncate text-[17px] font-extrabold leading-tight">{money(n, unit)}</span>
               </button>
             );
           })}
-          <label className={`col-span-3 flex h-[56px] min-w-0 flex-col justify-center rounded-2xl border px-3 @min-[34rem]/pad:col-span-1 ${pick === "other" ? "border-[var(--au-gold)] bg-[rgba(245,196,81,0.1)] shadow-[0_0_0_3px_rgba(245,196,81,0.2)]" : "border-white/15 bg-white/5"}`}>
-            <span className={`text-[10px] font-bold uppercase tracking-[0.14em] ${pick === "other" ? "text-[var(--au-gold)]" : "text-white/50"}`}>Other amount</span>
+          <label className={`col-span-3 flex h-[56px] min-w-0 flex-col justify-center rounded-2xl border px-2.5 @min-[30rem]/pad:col-span-1 ${pick === "other" ? "border-[var(--au-gold)] bg-[rgba(245,196,81,0.1)] shadow-[0_0_0_3px_rgba(245,196,81,0.2)]" : "border-white/15 bg-white/5"}`}>
+            <span className={`text-[10px] font-bold uppercase whitespace-nowrap tracking-[0.1em] ${pick === "other" ? "text-[var(--au-gold)]" : "text-white/50"}`}>Other amount</span>
             <input
               value={c.other}
               onChange={(e) => c.typeOther(e.target.value)}
@@ -47,18 +47,17 @@ export function BidPad({ c, live }: { c: Controls; live: LiveAuction }) {
               inputMode="numeric"
               autoComplete="off"
               enterKeyHint="done"
-              placeholder={`${choices[0]?.toLocaleString("en-IN") ?? ""} or more`}
-              aria-describedby="au-amount-label"
+              placeholder={`${choices[0]?.toLocaleString("en-IN") ?? ""}+`}
               className="auction-num w-full min-w-0 bg-transparent text-[17px] font-extrabold leading-tight text-white placeholder:font-semibold placeholder:text-white/30 focus:outline-none"
             />
           </label>
         </div>
       </div>
 
-      <ul aria-label="Teams" className={`mt-3 grid grid-cols-2 gap-2 @min-[30rem]/pad:grid-cols-3 ${many ? "@min-[34rem]/pad:grid-cols-4" : "@min-[52rem]/pad:grid-cols-4"}`}>
+      <ul aria-label="Teams" className={`mt-3 grid grid-cols-2 gap-2 @min-[30rem]/pad:grid-cols-3 ${many ? "@min-[30rem]/pad:grid-cols-4" : "@min-[52rem]/pad:grid-cols-4"}`}>
         {auction.teams.map((t, i) => (
           <li key={t.id} className="min-w-0">
-            <TeamButton c={c} team={t} n={i + 1} />
+            <TeamButton c={c} team={t} n={i + 1} small={many} />
           </li>
         ))}
       </ul>
@@ -66,32 +65,36 @@ export function BidPad({ c, live }: { c: Controls; live: LiveAuction }) {
   );
 }
 
-function TeamButton({ c, team, n }: { c: Controls; team: Team; n: number }) {
+function TeamButton({ c, team, n, small }: { c: Controls; team: Team; n: number; small: boolean }) {
   const { auction, unit, amount } = c;
   const s = c.teamState(team);
   const max = auction.settings.maxSquad;
-  const label = s.ok ? `${team.name}: record ${money(amount, unit)}` : `${team.name}: ${s.tag ?? "not now"}. ${s.why}`;
+  const has = `${money(s.m.left, unit)} left, ${s.m.squad} of ${max} players`;
+  const label = s.ok ? `${team.name}: record ${money(amount, unit)}. ${has}` : `${team.name}: ${s.tag ?? "not now"}. ${s.why} ${has}`;
   const frame = s.lead ? { borderColor: team.color, background: `${team.color}38`, ["--au-team" as string]: team.color } : s.ok ? { borderColor: `${team.color}99`, background: "rgba(255,255,255,0.07)" } : { borderColor: "var(--au-line)", background: "rgba(255,255,255,0.025)" };
   const strip = s.lead ? { background: team.color, color: inkOn(team.color) } : s.ok ? { background: "rgba(245,196,81,0.14)", color: "#f8d98a" } : { background: "rgba(255,255,255,0.06)", color: s.tag === "Paused" || s.tag === "Set an amount" ? "#cbd5e1" : "#fda4af" };
   return (
     <Btn off={!s.ok || c.wait} onClick={() => c.bid(team)} onOffClick={() => c.bid(team)} aria-label={label} title={s.ok ? team.name : s.why} className={`relative flex h-[92px] w-full flex-col overflow-hidden rounded-2xl border text-left transition-colors ${s.ok ? "hover:brightness-125 active:scale-[0.985]" : ""} ${s.lead ? "auction-leading" : ""}`} style={frame}>
       <span className={`flex min-h-0 flex-1 items-center gap-2 px-2 ${s.ok || s.lead ? "" : "opacity-55"}`}>
-        <TeamMark code={auction.code} team={team} size={32} />
+        <TeamMark code={auction.code} team={team} size={small ? 24 : 30} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[14.5px] font-extrabold leading-tight">{team.name}</span>
           <span className="auction-num block truncate text-[12.5px] font-semibold leading-snug text-white/90">{money(s.m.left, unit)} left</span>
           <span className="auction-num block truncate text-[11.5px] leading-snug" style={{ color: "var(--au-dim)" }}>
-            Max {money(s.m.maxBid, unit)} · {s.m.squad}/{max}
+            Max {money(s.m.maxBid, unit)}
           </span>
         </span>
       </span>
-      <span className="auction-num relative flex h-[22px] shrink-0 items-center justify-center px-7 text-[11px] font-extrabold uppercase tracking-[0.1em]" style={strip}>
+      <span className="auction-num flex h-[22px] shrink-0 items-center gap-1.5 px-1.5 text-[11px] font-extrabold uppercase tracking-[0.06em]" style={strip}>
         {n <= 9 && (
-          <kbd aria-hidden className="absolute left-1.5 top-1/2 hidden min-w-[1.1rem] -translate-y-1/2 rounded border border-current/40 px-1 text-center font-sans text-[10px] font-bold leading-[0.95rem] opacity-80 lg:block">
+          <kbd aria-hidden className="hidden min-w-[1.1rem] rounded border border-current/40 px-1 text-center font-sans text-[10px] font-bold leading-[0.95rem] opacity-80 lg:block">
             {n}
           </kbd>
         )}
-        <span className="truncate">{s.lead ? "Leading" : s.ok ? `Bid ${money(amount, unit)}` : (s.tag ?? "")}</span>
+        <span className="min-w-0 flex-1 truncate text-center">{s.lead ? "Leading" : s.ok ? `Bid ${money(amount, unit)}` : (s.tag ?? "")}</span>
+        <span className="shrink-0 font-bold normal-case tracking-normal opacity-80" title={`${s.m.squad} of ${max} players`}>
+          {s.m.squad}/{max}
+        </span>
       </span>
     </Btn>
   );

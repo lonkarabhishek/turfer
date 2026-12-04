@@ -41,10 +41,10 @@ export function useOwnerLink(code: string): { link: OwnerLink; lost: () => void;
       if (fromLink) {
         const had = held.current ?? ownerToken(code);
         if (had && had !== fromLink) before.current = had;
-        saveOwner(code, fromLink);
+        const kept = saveOwner(code, fromLink);
         held.current = fromLink;
-        // The same page without the token; the router's own state is kept.
-        window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+        // The same page without the token; the router's own state is kept. Where the phone can't keep it (storage blocked), the address is all there is, so it stays for a reload.
+        if (kept) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
       }
       const token = held.current ?? ownerToken(code);
       if (!token) {

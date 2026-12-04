@@ -269,6 +269,9 @@ test("reading the database's answer", () => {
   assert.equal(toAuction({ ...VIEW, settings: { ...VIEW.settings, steps: [] } }), null);
   assert.equal(toAuction(null), null);
   assert.equal(toAuction({ code: "a00000000001", name: "League", status: "removed", rev: 3 })?.status, "removed");
+  assert.equal(toAuction({ code: "a00000000001", name: "League", status: "removed", rev: 3 })?.settings.purse, 100_000, "a taken-down auction still reads with settings, so no screen trips on a hole");
+  assert.deepEqual(toAuction({ ...VIEW, tournament: { code: "t00000000001", name: "Sunday Cup" } })?.tournament, { code: "t00000000001", name: "Sunday Cup" }, "the tournament the server named is kept");
+  assert.equal(toAuction({ ...VIEW, tournament: { code: "nope", name: "x" } })?.tournament, undefined);
   const m = toManage({ r: "ok", view: VIEW, tokens: { "1": "0".repeat(32), "2": "nope" }, pending: [{ id: 3, name: "Walk In", role: "bowl", base: 1000, stats: {}, photo: 1, status: "pending", at: 5 }, { id: 4 }], writes: 12 });
   assert.deepEqual(Object.keys(m?.tokens ?? {}), ["1"]);
   assert.equal(m?.pending.length, 1);
