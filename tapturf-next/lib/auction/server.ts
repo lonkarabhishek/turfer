@@ -23,7 +23,7 @@ export const auctionKey = (): string | null => liveWriteKey();
 /** PostgREST's (and Postgres's) "no such function": the migration is not applied yet. */
 export const missingFn = (code: string | undefined) => code === "PGRST202" || code === "42883";
 
-const ANSWERS: readonly ActAnswer[] = ["ok", "forbidden", "gone", "taken", "limit", "busy", "closed", "paused", "low", "leader", "purse", "squad", "none", "moved", "room", "other", "bad", "unavailable"];
+const ANSWERS: readonly ActAnswer[] = ["ok", "forbidden", "gone", "taken", "limit", "busy", "closed", "paused", "low", "leader", "purse", "squad", "none", "moved", "week", "mine", "room", "other", "bad", "unavailable"];
 const asAnswer = (r: unknown): ActAnswer => (ANSWERS.includes(r as ActAnswer) ? (r as ActAnswer) : "unavailable");
 
 /** HTTP status per answer. */
@@ -44,6 +44,8 @@ export function auctionStatus(r: AuctionError | "ok"): number {
     squad: 409,
     none: 409,
     moved: 409,
+    week: 429,
+    mine: 429,
     room: 409,
     other: 403,
     bad: 400,
@@ -284,7 +286,7 @@ function answer(code: string, data: unknown, what: string): Changed {
 }
 
 /** A new auction: a code minted here, kept with the organiser's account. Never throws. */
-export async function createAuction(input: CreateBody, userId: string, ipHash: string): Promise<{ code: string } | { error: AuctionError }> {
+export async function createAuction(input: CreateBody, userId: string, ipHash: string): Promise<{ code: string } | { error: AuctionError; next?: number }> {
   const key = auctionKey();
   if (!key) return { error: "unavailable" };
   const data = { name: input.name, settings: input.settings, teams: input.teams };
@@ -300,7 +302,9 @@ export async function createAuction(input: CreateBody, userId: string, ipHash: s
       if (r === "ok") return { code };
       if (r === "taken") continue;
       if (r === "busy") console.warn("auction: site-wide create cap reached");
-      return { error: r };
+      // 2 auctions an account in 7 days: the answer says when the next may be started.
+      const next = (out as { next?: unknown } | null)?.next;
+      return { error: r, ...(r === "week" && typeof next === "number" && Number.isSafeInteger(next) ? { next } : {}) };
     } catch (e) {
       console.warn("auction: create threw", e);
       return { error: "unavailable" };
@@ -413,10 +417,25 @@ export async function manageAuction(code: string, secret: string): Promise<{ ok:
 }
 
 /** A player's own registration. */
-export async function registerPlayer(code: string, input: { name: string; role: Role | null; stats: Stats; photo?: { mime: string; data: string } }, ipHash: string): Promise<"ok" | AuctionError> {
+/**
+ * A signed-in player puts their own name in. The account goes with the registration (one account, 5 names an
+ * auction; it is served to nobody). Before 20261217_auction_guardrails.sql the function that takes an account is
+ * not there: the registration is then made without one (the route has still verified the sign-in), and the
+ * database is asked for the new function again after a minute.
+ */
+export async function registerPlayer(code: string, input: { name: string; role: Role | null; stats: Stats; photo?: { mime: string; data: string } }, ipHash: string, userId: string, now = Date.now()): Promise<"ok" | AuctionError> {
   const key = auctionKey();
   if (!key) return "unavailable";
   try {
+    if (now >= registerAsOffUntil) {
+      const { data, error } = await liveWriteClient().rpc("auction_register_as", { p_key: key, p_code: code, p_user_id: userId, p_data: input, p_ip_hash: ipHash });
+      if (!error) return asAnswer((data as { r?: unknown } | null)?.r);
+      if (!missingFn(error.code)) {
+        console.warn("auction: register failed", code, error.code, error.message);
+        return "unavailable";
+      }
+      registerAsOffUntil = now + 60_000;
+    }
     const { data, error } = await liveWriteClient().rpc("auction_register", { p_key: key, p_code: code, p_data: input, p_ip_hash: ipHash });
     if (error) {
       if (!missingFn(error.code)) console.warn("auction: register failed", code, error.code, error.message);
@@ -427,6 +446,7 @@ export async function registerPlayer(code: string, input: { name: string; role: 
     return "unavailable";
   }
 }
+let registerAsOffUntil = 0;
 
 /** Another device of the organiser's account takes the desk. */
 export async function claimAuction(code: string, userId: string, secret: string): Promise<"ok" | AuctionError> {

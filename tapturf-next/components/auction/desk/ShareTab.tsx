@@ -175,7 +175,7 @@ export function ShareTab({ desk }: { desk: DeskCtx }) {
         <LinkCard
           icon={<ClipboardList className="h-5 w-5" aria-hidden />}
           title="Player registration"
-          blurb="Players put their own names in. They show only after you approve them on Players."
+          blurb="Players sign in and put their own names in. They show only after you approve them on Players."
           url={base && `${base}/register`}
           what="player registration link"
           shareText={`Put your name in for the ${auction.name} auction`}

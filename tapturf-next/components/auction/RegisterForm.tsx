@@ -2,16 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Camera, CheckCircle2, Loader2, UserPlus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Camera, CheckCircle2, Loader2, LogIn, UserPlus } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { NOTE_MAX, PLAYER_MAX, ROLES, ROLE_LABEL, type Auction, type Role, type Stats } from "@/lib/auction/types";
 import { errorText, register } from "./api";
 import { smallImage } from "./imageFile";
 
 /**
  * A player puts their own name in for an auction (/auction/<code>/register):
- * no sign-in, one screen on a phone. Name, role, a few numbers, a note and
- * a photo, all but the name optional. The organiser approves each name
- * before anyone else sees it. The photo is made small in the browser
+ * signed in first (the site owner, 5 Dec 2026: "for player registration
+ * ask for sign in first"), then one screen on a phone. Name, role, a few
+ * numbers, a note and a photo, all but the name optional. The organiser
+ * approves each name before anyone else sees it, and never sees the
+ * account: it goes with the registration only so one account puts in at
+ * most 5 names for an auction. The photo is made small in the browser
  * (imageFile.ts), so the original never leaves the phone. Closed when the
  * organiser turned registration off, or the auction is over.
  */
@@ -34,7 +39,19 @@ const looksWrong = (name: string) => /https?:|www\.|\.com|\.in\b/i.test(name) ||
 export function RegisterForm({ initial, serverNow }: { initial: Auction; serverNow: number }) {
   void serverNow;
   const { code } = initial;
+  const router = useRouter();
+  const { user, settled } = useAuth();
+  /** The server would not take this device's sign-in (it ran out): asked again. */
+  const [expired, setExpired] = useState(false);
+  const signedOut = (settled && !user) || expired;
+  const signIn = () => router.push(`/login?next=${encodeURIComponent(`/auction/${code}/register`)}`);
   const [name, setName] = useState("");
+  // The account's own name is offered once, for the player to keep or change.
+  const [offered, setOffered] = useState(false);
+  if (!offered && user?.name && name === "") {
+    setOffered(true);
+    setName(user.name.replace(/\s+/g, " ").trim().slice(0, PLAYER_MAX));
+  }
   const [role, setRole] = useState<Role | null>(null);
   const [nums, setNums] = useState({ matches: "", runs: "", wickets: "" });
   const [note, setNote] = useState("");
@@ -99,7 +116,9 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
     const res = await register(code, { name: clean, role, stats, ...(photo ? { photo: { mime: photo.mime, data: photo.data } } : {}) });
     setBusy(false);
     if ("ok" in res) return setSent(clean);
+    if (res.error === "login") return setExpired(true);
     if (res.error === "closed") return setShut(true);
+    if (res.error === "mine") return setProblem({ text: "You've put in 5 names for this auction, the most one account can. Ask the organiser to add anyone else." });
     if (res.error === "limit") return setProblem({ text: "That's the limit from this network for today, or the list is full. Ask the organiser to add you." });
     if (res.error === "bad" && res.field === "name") return setProblem({ text: `${NAME_HINT}.`, field: "name" });
     if (res.error === "bad" && res.field === "note") return setProblem({ text: "Keep the note to cricket: no phone number or link.", field: "note" });
@@ -117,6 +136,23 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
         <h1 className="mt-1 break-words font-display text-[26px] leading-[1.1] tracking-tight text-primary-900 sm:text-3xl">Registration is closed for {initial.name}</h1>
         <p className="mt-2 text-[15px] leading-relaxed text-primary-600">{initial.status === "done" ? "This auction is over, so no new names are being taken." : "The organiser isn't taking new names on this link right now. Ask them to add you."}</p>
         <Link href={page} prefetch={false} className="press-tight mt-5 inline-flex min-h-[48px] items-center justify-center rounded-full bg-primary-600 px-6 text-[15px] font-semibold text-white hover:bg-primary-900">
+          See the auction
+        </Link>
+      </article>
+    );
+  }
+
+  if (signedOut) {
+    return (
+      <article className={shell}>
+        {kicker}
+        <h1 className="mt-1 break-words font-display text-[26px] leading-[1.1] tracking-tight text-primary-900 sm:text-3xl">Put your name in for {initial.name}</h1>
+        <p className="mt-2 text-[15px] leading-relaxed text-primary-600">Sign in first, then add your name, role and a photo. It takes a minute, and you come straight back here.</p>
+        <button type="button" onClick={signIn} className="press-tight mt-5 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-primary-600 px-6 text-[16px] font-semibold text-white hover:bg-primary-900">
+          <LogIn className="h-4 w-4" aria-hidden /> Sign in to register
+        </button>
+        <p className="mt-3 text-[13px] leading-snug text-primary-500">The organiser sees only the name and details you type, never your account or your number.</p>
+        <Link href={page} prefetch={false} className="mt-4 inline-flex min-h-[44px] items-center text-[14px] font-semibold text-primary-700 underline underline-offset-4">
           See the auction
         </Link>
       </article>

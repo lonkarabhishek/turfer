@@ -10,7 +10,7 @@ import { DRAFT_KEY, LIMITS, PURSE_CHIPS, SIGN_IN_COPY, amountOf, autoSellOf, dig
 import { money, shortAmount } from "@/lib/auction/rules";
 import { newSecret, saveDesk } from "@/lib/auction/store";
 import { MIN_TIMER, NAME_MAX, OWNER_MAX, TEAM_COLORS, TEAM_MAX, type AutoNext, type Mode, type Unit } from "@/lib/auction/types";
-import { auctionsReady, createAuction, errorText, signedInNow } from "./api";
+import { auctionsReady, createAuction, errorText, signedInNow, weekText } from "./api";
 import { initials, inkOn } from "./ui";
 
 /**
@@ -217,6 +217,7 @@ export function AuctionCreate() {
     setBusy(false);
     // The server would not take this device's sign-in (it ran out): sign in again, the form kept.
     if (res.status === 401 || res.body.error === "login") return signInFirst();
+    if (res.body.error === "week") return fail(weekText("next" in res.body ? res.body.next : undefined));
     fail(errorText(res.body.error, res.body.field));
   };
 

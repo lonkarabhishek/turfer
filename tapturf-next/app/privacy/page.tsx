@@ -329,14 +329,17 @@ const SECTIONS: LegalSection[] = [
           numbers and note you add, their base price and photo, and every bid, sale and undo with its time.
           The purses are play money for the auction; nothing is paid on TapTurf. Starting one needs a
           sign-in, and it is kept with your account so you can run it from another of your devices; your
-          account is never shown on its pages. Each team&rsquo;s owner gets a bidding link of their own:
+          account is never shown on its pages. One account can start 2 auctions in any 7 days. Each team&rsquo;s owner gets a bidding link of their own:
           whoever has that link can bid for that team, so send it only to its owner, and make a new one on
-          the Teams tab if it goes astray. If you open the player registration link, a player can put
-          their own name in (a name, a role, optional numbers, a short note and an optional photo; the
-          photo is made small on their phone first, so nothing else a camera stores in a picture is sent).
-          A registration is shown to nobody but you until you approve it; turned away, it is never shown.
-          To limit misuse we keep a one-way hash of the network a new auction or a registration came from
-          for up to 48 hours, and nothing else about who sent it. A photo is a picture of a person: add
+          the Teams tab if it goes astray. If you open the player registration link, a signed-in player
+          can put their own name in (a name, a role, optional numbers, a short note and an optional photo;
+          the photo is made small on their phone first, so nothing else a camera stores in a picture is
+          sent). A registration is shown to nobody but you until you approve it; turned away, it is never
+          shown. If you are the player: registering needs a sign-in, and your registration is kept with
+          your account so that one account can put in at most 5 names for an auction. The organiser sees
+          only what you typed, never your account, your number or your email, and neither does anyone
+          else. To limit misuse we also keep a one-way hash of the network a new auction or a
+          registration came from for up to 48 hours. A photo is a picture of a person: add
           one only of someone who would be happy to see it on the big screen. A photo or logo you take
           off, and the photo of a player you remove or turn away, is cleared from our server at once; a
           copy a browser already loaded can stay there for up to 10 minutes.

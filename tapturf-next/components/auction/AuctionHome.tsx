@@ -41,7 +41,7 @@ const FAQ: { q: string; a: string }[] = [
   { q: "Is real money involved?", a: "No. Purses are play money to keep the auction fair. Nothing is paid on TapTurf." },
   { q: "Do owners need an account?", a: "No, just their link. Each owner opens their own link on their phone and bids for their team. Only the organiser signs in, to start the auction." },
   { q: "Can we run it in a hall with paddles?", a: "Yes. Pick \"In the room\" when you set it up: owners raise a paddle or a hand and your desk records each bid. Put the big screen on a projector so the whole hall sees the highest bid and the clock." },
-  { q: "Can players register themselves?", a: "Yes. Share the registration link and players put in their name, role, numbers and a photo. Each one waits for your yes before it shows. You can also add players by hand or from a sheet." },
+  { q: "Can players register themselves?", a: "Yes. Share the registration link: players sign in, then put in their name, role, numbers and a photo. Each one waits for your yes before it shows. You can also add players by hand or from a sheet." },
   { q: "What do we get at the end?", a: "Every team's final squad with what each player went for, reports you can download, and posters to share." },
 ];
 

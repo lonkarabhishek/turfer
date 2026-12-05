@@ -198,6 +198,10 @@ export type ActAnswer =
   | "squad"
   | "none"
   | "moved"
+  /** This account started 2 auctions in the last 7 days (20261217_auction_guardrails.sql). */
+  | "week"
+  /** This account has put in 5 names for this auction already. */
+  | "mine"
   | "room"
   | "other"
   | "bad"
@@ -238,7 +242,8 @@ export type Op =
 export type OpName = Op["op"];
 
 export type CreateBody = { secret: string; name: string; settings: Settings; teams: TeamInput[] };
-export type CreateResponse = { code: string; rev: number } | { error: AuctionError; field?: string };
+/** next: with "week", when this account may start its next auction (server ms). */
+export type CreateResponse = { code: string; rev: number } | { error: AuctionError; field?: string; next?: number };
 export type GetResponse = Auction | { error: "not_found" | "unavailable" };
 export type ActResponse = { ok: true; rev: number; view: Auction | null; manage?: Manage | null } | { error: AuctionError; field?: string; rev?: number; view?: Auction | null };
 export type BidResponse = { ok: true; rev: number; view: Auction | null } | { error: AuctionError; rev?: number; view?: Auction | null };

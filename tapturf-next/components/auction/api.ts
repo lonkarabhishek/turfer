@@ -102,7 +102,7 @@ export async function settle(code: string): Promise<{ rev: number | null; moved:
 
 export type RegisterBody = { name: string; role: Role | null; stats: Stats; photo?: { mime: string; data: string } };
 export async function register(code: string, body: RegisterBody): Promise<{ ok: true } | { error: AuctionError; field?: string }> {
-  const r = await call<{ ok?: boolean }>(`/api/auction/${code}/register`, { method: "POST", body: JSON.stringify(body) });
+  const r = await call<{ ok?: boolean }>(`/api/auction/${code}/register`, { method: "POST", body: JSON.stringify(body) }, await token());
   const b = r.body as { ok?: unknown; error?: unknown; field?: unknown };
   return b.ok === true ? { ok: true } : { error: (typeof b.error === "string" ? b.error : "unavailable") as AuctionError, ...(typeof b.field === "string" ? { field: b.field } : {}) };
 }
@@ -159,6 +159,14 @@ export async function waitingImage(code: string, secret: string, id: number): Pr
 }
 
 /** What an answer says to the person who asked. Never "book", no hurry. */
+/** Two auctions an account in 7 days: what the refusal says, with when the next may be started (India time). */
+export function weekText(next?: number): string {
+  const base = "You've started 2 auctions in the last 7 days, the most one account can.";
+  if (!next) return `${base} Try again in a few days.`;
+  const when = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(next));
+  return `${base} You can start the next one from ${when}. What you typed here stays until then if you leave this tab open.`;
+}
+
 export function errorText(e: AuctionError | string | undefined, field?: string): string {
   switch (e) {
     case "forbidden":
@@ -187,6 +195,10 @@ export function errorText(e: AuctionError | string | undefined, field?: string):
       return "This team's squad is full.";
     case "moved":
       return "Something changed just before that. Check what is on the block and try again.";
+    case "week":
+      return "You've started 2 auctions in the last 7 days, the most one account can. Try again in a few days.";
+    case "mine":
+      return "You've put in 5 names for this auction, the most one account can. Ask the organiser to add anyone else.";
     case "none":
       return "There is nothing to do that with yet.";
     case "room":
