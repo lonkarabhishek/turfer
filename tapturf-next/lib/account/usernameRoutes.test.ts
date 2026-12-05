@@ -35,11 +35,43 @@ test("suggest: the username TapTurf gave is offered as it is, marked assigned", 
 });
 
 test("suggest: someone who chose a username gets theirs, and nothing is given", async () => {
+  // The database says nothing is waiting for them (they picked, kept or changed it): just their username.
+  for (const answer of [() => ({ r: "ok", assigned: null }), noFunction, closed, () => ({ r: "unavailable" }), () => new Response("upstream", { status: 502 })]) {
+    net.reset();
+    net.rpc.account_resolve = () => dbProfile({ username: "asha" });
+    net.rpc.username_ensure = answer;
+    const res = await get("suggest=1");
+    assert.deepEqual([res.status, await json(res)], [200, { username: "asha" }]);
+    assert.equal(net.calls("username_pick").length, 0);
+  }
+});
+
+test("suggest: a username TapTurf gave that is public already is marked assigned and live, until its person acts on it", async () => {
+  // The site owner, 5 Dec 2026: "if we have given the username, by default it should be taggable".
   net.reset();
-  net.rpc.account_resolve = () => dbProfile({ username: "asha" });
-  const res = await get("suggest=1");
-  assert.deepEqual([res.status, await json(res)], [200, { username: "asha" }]);
-  assert.equal(net.calls("username_ensure").length, 0);
+  net.rpc.account_resolve = () => dbProfile({ name: "Asha Rao", username: "asha_rao", taggable: true });
+  net.rpc.username_ensure = () => ({ r: "ok", assigned: "asha_rao", public: true });
+  let res = await get("suggest=1");
+  assert.deepEqual([res.status, await json(res)], [200, { username: "asha_rao", assigned: true, live: true }]);
+  // A new account at its first signed-in request: the name is made, public, in this very call.
+  net.reset();
+  net.rpc.account_resolve = () => dbProfile({ name: "Asha Rao", username: null });
+  net.rpc.username_ensure = () => ({ r: "ok", assigned: "asha_rao", public: true });
+  res = await get("suggest=1");
+  assert.deepEqual([res.status, await json(res)], [200, { username: "asha_rao", assigned: true, live: true }]);
+  assert.equal(net.calls("username_pick").length, 0);
+  // A name given before that rule waits privately: assigned, not live.
+  net.reset();
+  net.rpc.account_resolve = () => dbProfile({ name: "Asha Rao", username: null });
+  net.rpc.username_ensure = () => ({ r: "ok", assigned: "asha_rao", public: false });
+  assert.deepEqual(await json(await get("suggest=1")), { username: "asha_rao", assigned: true });
+  // "public" from the database is taken only as a plain true, and only for the username they have.
+  for (const ensure of [{ r: "ok", assigned: "asha_rao", public: "true" }, { r: "ok", assigned: "someone_else", public: true }]) {
+    net.reset();
+    net.rpc.account_resolve = () => dbProfile({ username: "asha_rao" });
+    net.rpc.username_ensure = () => ensure;
+    assert.deepEqual(await json(await get("suggest=1")), { username: "asha_rao" }, JSON.stringify(ensure));
+  }
 });
 
 test("suggest: a database from before the migration (or with the function closed again) suggests as before", async () => {
@@ -137,12 +169,19 @@ test("Keep it: only { keep: true } is taken; a browser can't name an account or 
 });
 
 test("Keep it: already chosen is a quiet yes; nothing waiting, or a database from before, is 400", async () => {
-  net.reset();
-  net.rpc.account_resolve = () => dbProfile({ username: "asha" });
-  let res = await keep();
-  assert.equal(res.status, 200);
-  assert.equal(((await json(res)).profile as { username: string }).username, "asha");
-  assert.equal(net.calls("username_choose").length, 0, "a second tap writes nothing");
+  // They have a username. The database is told (a given public name is marked kept there; for a username of
+  // their own it changes nothing), and whatever it answers, the reply is their profile.
+  let res: Response;
+  for (const answer of [() => dbProfile({ username: "asha", taggable: true }), () => ({ r: "bad" }), noFunction, closed, () => ({ r: "unavailable" })]) {
+    net.reset();
+    net.rpc.account_resolve = () => dbProfile({ username: "asha" });
+    net.rpc.username_choose = answer;
+    res = await keep();
+    assert.equal(res.status, 200);
+    assert.equal(((await json(res)).profile as { username: string }).username, "asha");
+    assert.deepEqual(net.calls("username_choose")[0].args, { p_key: KEY, p_user_id: "acc-1", p_username: null, p_taggable: null }, "no name and no switch are ever sent by Keep it");
+    assert.equal(net.calls("username_set").length, 0);
+  }
 
   for (const answer of [() => ({ r: "bad" }), noFunction, closed]) {
     net.reset();

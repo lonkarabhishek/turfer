@@ -202,11 +202,15 @@ const SECTIONS: LegalSection[] = [
         <p id="usernames" className="scroll-mt-24">
           <strong>Your username and public profile.</strong> TapTurf gives every account a username, made
           from the name on the account and nothing else: never from your phone number or your email. It
-          stays private until you say so. Nobody can find you, tag you or open a profile page by it, and
-          it shows on no page, until you keep it or change it to one of your own on the Me tab; we tell
-          you about it in the app (never by email or SMS), and until then only you see it there. Keeping
-          it or saving your own is your choice, and it is what makes your profile public: your username,
-          name and photo then show on your public profile page, tapturf.in/u/your-username, with the month you
+          is public from the start, with &ldquo;Let others find and tag me&rdquo; on: other players can
+          find and tag you by it, and it opens your public profile page. The app tells you so, on your
+          home page and the Me tab, and there you can keep it, change it to one of your own (that first
+          change does not count toward the limit on changes) or turn the switch off, at any time; with
+          the switch off nobody can find you, tag you or open a profile page by it. If we gave you a
+          username earlier and told you it would stay private, it stays private until you keep it or
+          change it, or until we tell you in the app (never by email or SMS) that it is now public. While
+          your profile is public, your username,
+          name and photo show on your public profile page, tapturf.in/u/your-username, with the month you
           joined, and, worked out from your TapTurf games and reviews: how many games you played and hosted,
           at how many turfs, in how many cities and sports, how many different players you have played a
           TapTurf game with (a number we call Turfers; never who they are, and never a list), your longest
@@ -533,7 +537,7 @@ const SECTIONS: LegalSection[] = [
           taken off a list, ask its organiser or email us.
         </p>
         <p>
-          <strong>Your profile.</strong> Once you keep the username we gave you or pick your own, your username, name, photo and join month are
+          <strong>Your profile.</strong> With a username (the one we gave you, or your own; not one we said would stay private, until you keep it or we tell you it is public), your username, name, photo and join month are
           public on your profile page and in player search, and your profile also shows your game and review
           counts, how many players you have played with (a number, never who), your current weekly streak (a
           number of weeks), medals and reviewed turfs (see &ldquo;Your username and public profile&rdquo; above), unless
@@ -710,7 +714,7 @@ const SECTIONS: LegalSection[] = [
       <p>
         Your browser keeps a few things locally so the site remembers you: your sign-in, the city you picked,
         your cookie choice (section 5), banners you closed, whether you dismissed the &ldquo;install app&rdquo;
-        prompt, whether we already asked you to pick a username, whether you tapped &ldquo;Not now&rdquo; on the username we gave you (so we wait 7 days before showing it again), the TapTurf profiles you tagged recently, the
+        prompt, whether we already asked you to pick a username, whether you tapped &ldquo;Not now&rdquo; on the username we gave you (so we wait 7 days before showing it again), which username this device already knows you kept or picked (so it does not ask our server again), the TapTurf profiles you tagged recently, the
         WhatsApp number you last gave players for a game, the matches and tournaments you score with our
         free tools, the team names you typed for a coin toss and the coin you picked, a note of your latest toss that lasts until you close the tab (so what you do next can be counted, as &ldquo;When you use our free tools&rdquo; says), what you tapped in the Umpire Counter (each ball, wide, no-ball, wicket and undo with the time you tapped it, and the rules you set, until you start a new match), the highest toss total the Cricket Toss page has shown you (until you close the tab, so the number never goes back after your own toss), the match expenses you are splitting in the Match Expense Splitter (until you start over), the turfs you marked as favourites and the last 12 turf pages you opened (each with its name, area and photo link, so the site can show them to you again; you can take a favourite out or clear the recently viewed list on the &ldquo;Favourites and recently viewed&rdquo; page), which finished matches it has already saved to your account (see &ldquo;Match history and player stats&rdquo;), which live scores and tournaments it opened in the last two days and when it last opened the map (so a reload is not counted as another view), and, so we can ask whether you got a slot without asking too often, the turf you last tapped Call or WhatsApp on (until you close the tab; it is sent to us only with your answer, if you give one) and when we last asked or you answered. If you asked a turf for a slot, the day and time you asked about are kept with that, and what you picked waits in the tab while you sign in (until you send it or close the tab). The same goes for a tournament you were setting up, and for whether you picked Public or Private for a live link, when turning it on sends you to sign in first. Only if you accept cookies does it also keep Google Analytics&rsquo; and Google AdSense&rsquo;s cookies, what Google AdSense&rsquo;s code keeps in your browser&rsquo;s storage, the short
         visit note described under &ldquo;When you sign up&rdquo; and the random tag described under

@@ -9,7 +9,7 @@ import { errorOf, patchMe, profileOf } from "@/lib/account/client";
 import { AVAILABILITY_TEXT, useUsernameCheck, usernameSavable } from "@/components/account/useUsernameCheck";
 import { TagSwitch } from "@/components/account/TagSwitch";
 import { AssignedUsernameCard, assignedCardShown } from "@/components/account/AssignedUsernameCard";
-import { takeUsernameEdit, useAssignedUsername } from "@/components/account/useAssignedUsername";
+import { settleUsername, takeUsernameEdit, useAssignedUsername } from "@/components/account/useAssignedUsername";
 import { ASSIGNED_WORDS } from "@/lib/account/assigned";
 import { GoogleLinkActions } from "@/components/account/GoogleLinkActions";
 import { PhoneAddForm } from "@/components/account/PhoneAddForm";
@@ -53,8 +53,11 @@ export function ProfileSection({ user, onEditPhoto }: { user: AppUser; onEditPho
   const [draft, setDraft] = useState<{ name?: string; username?: string; taggable?: boolean }>({});
   // The username TapTurf gave them, while they have not kept it or picked another (lib/account/assigned.ts):
   // it is in the box, ready to change, and private until they save it or turn the switch on.
-  const { assigned, known: assignedKnown } = useAssignedUsername();
+  const { assigned, known: assignedKnown, live } = useAssignedUsername();
   const given = user.username ? null : assigned;
+  // The given username is their public one already, and they have not kept, changed or hidden it yet: the usual
+  // box and switch, with one line saying where the name came from and what they can do.
+  const givenLive = !!user.username && live && assigned === user.username;
   const current = user.username ?? given ?? "";
   const name = draft.name ?? (user.name || "");
   const username = draft.username ?? current;
@@ -161,6 +164,8 @@ export function ProfileSection({ user, onEditPhoto }: { user: AppUser; onEditPho
         setError(SAVE_ERROR[e] ?? "Couldn't save. Please try again.");
         return;
       }
+      // A username or its switch saved here is their own choice from now on: the card has nothing more to say.
+      if (p?.username && (patch.username !== undefined || patch.taggable !== undefined)) settleUsername(user.id, p.username);
       setDraft({});
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -356,6 +361,8 @@ export function ProfileSection({ user, onEditPhoto }: { user: AppUser; onEditPho
             <p className="text-xs text-hot-600">Usernames can&rsquo;t be removed. Type one, or undo.</p>
           ) : given ? (
             <p className="text-xs text-gray-500">{usernameChanged ? ASSIGNED_WORDS.fieldChanged : ASSIGNED_WORDS.fieldNote}</p>
+          ) : givenLive && !usernameChanged ? (
+            <p className="text-xs text-gray-500">{ASSIGNED_WORDS.fieldNoteLive}</p>
           ) : (
             usernameChanged && user.username && (
               <p className="text-xs text-gray-500">Your old username keeps pointing to you, and nobody else can take it.</p>

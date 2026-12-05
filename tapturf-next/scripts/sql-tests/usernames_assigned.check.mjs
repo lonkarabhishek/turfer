@@ -86,11 +86,16 @@ const FILES = fs.readdirSync(M).filter((f) => f.endsWith(".sql")).sort();
   ok(/fixes from the review of 20261021_accounts_usernames\.sql/.test(fs.readFileSync(`${M}/20261021_accounts_fixes.sql`, "utf8")), "the fixes file says it came after");
 }
 const TEXT = new Map(FILES.map((f) => [f, fs.readFileSync(`${M}/${f}`, "utf8")]));
-const repoDef = (fn) => {
+// The latest body of a function in the files before this one ("the database before it"), or, with `all`, in every
+// other file (what the repo has now: later files may make a function again).
+const repoDef = (fn, all = false) => {
   const [s, f] = fn.split(".");
   let last = null;
   for (const file of FILES) {
-    if (file === NAME) continue;
+    if (file === NAME) {
+      if (all) continue;
+      break;
+    }
     const txt = TEXT.get(file);
     const re = new RegExp(`create\\s+(?:or\\s+replace\\s+)?function\\s+${s}\\.${f}\\s*\\(`, "gi");
     for (let m; (m = re.exec(txt)); ) {
@@ -118,7 +123,13 @@ for (const fn of MADE) eq(repoDef(fn), null, `${fn} is new: no earlier file has 
 // One file may read the given names, and only for the site owner (29 Nov 2026: the admin's people list shows a name
 // that is still waiting, "given, not kept yet"; scripts/sql-tests/admin_usernames_given.check.mjs runs it).
 const ADMIN_GIVEN = "20261202_admin_usernames_given.sql";
-for (const file of FILES.filter((f) => f !== NAME && f !== ADMIN_GIVEN)) ok(!/username_assigned|username_ensure|username_choose|username_check_all|username_from_name|username_is_free/.test(TEXT.get(file)), `${file} knows nothing of the given names: no earlier or later function can read one`);
+// And two later files change the rule itself, on the site owner's word (5 Dec 2026: "if we have given the username,
+// by default it should be taggable"): a name given from then on is a public username at once, and the second file
+// does the same for the names given before, telling each person. scripts/sql-tests/usernames_public.check.mjs runs
+// them; what this file checks below is 20261128 as it was applied.
+const PUBLIC_RULE = ["20261219_usernames_public.sql", "20261220_usernames_public_existing.sql"];
+for (const file of PUBLIC_RULE) ok(TEXT.has(file), `${file} is in the repo`);
+for (const file of FILES.filter((f) => f !== NAME && f !== ADMIN_GIVEN && !PUBLIC_RULE.includes(f))) ok(!/username_assigned|username_ensure|username_choose|username_check_all|username_from_name|username_is_free/.test(TEXT.get(file)), `${file} knows nothing of the given names: no earlier or later function can read one`);
 {
   const given = (TEXT.get(ADMIN_GIVEN) ?? "").replace(/^[ \t]*--.*$/gm, "");
   ok(given.length > 0, `${ADMIN_GIVEN} is in the repo`);
@@ -143,6 +154,9 @@ const READERS = {
   "public.admin_tool_activity": "admin", "public.admin_tool_users": "admin", "public.admin_user_details": "admin",
   "public.admin_usernames_given": "admin",
   "public.username_check": "write", "public.username_pick": "write", "public.username_set": "write",
+  // 20261219_usernames_public.sql: the given name as a public username (the account's own row), whether a username
+  // is a given one nobody acted on, and its switch going off for an account nobody can sign in to any more.
+  "public.username_ensure": "write", "public.username_choose": "write", "private.username_given": "own", "private.username_given_unreachable": "write",
 };
 {
   const all = new Set();
@@ -150,10 +164,11 @@ const READERS = {
     if (file === NAME) continue;
     for (const m of TEXT.get(file).matchAll(/create\s+(?:or\s+replace\s+)?function\s+(\w+)\.(\w+)\s*\(/gi)) all.add(`${m[1]}.${m[2]}`);
   }
-  const found = [...all].filter((fn) => /public\.usernames\b/.test(repoDef(fn)?.body ?? "")).sort();
+  for (const fn of MADE) all.add(fn);
+  const found = [...all].filter((fn) => /public\.usernames\b/.test(repoDef(fn, true)?.body ?? "")).sort();
   eq(found, Object.keys(READERS).sort(), "the readers of public.usernames in the repo are the ones checked here");
   // The public ones each ask the switch (taggable). That alone would hide a private row; a given name is not even a row.
-  for (const [fn, kind] of Object.entries(READERS)) if (kind === "taggable") ok(/[.]taggable\b/.test(repoDef(fn).body), `${fn} asks the switch`);
+  for (const [fn, kind] of Object.entries(READERS)) if (kind === "taggable") ok(/[.]taggable\b/.test(repoDef(fn, true).body), `${fn} asks the switch`);
 }
 
 // ── The database before it. ──

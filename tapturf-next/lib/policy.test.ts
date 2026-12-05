@@ -395,26 +395,41 @@ test("policy: a tournament's page lists its changes with their times, never who 
   assert.equal(PRIVACY_UPDATED, "2026-12-05");
 });
 
-test("policy: every account is given a username, private until its person keeps or changes it (28 Nov 2026)", () => {
+test("policy: every account is given a username, public from the start, theirs to change or hide (5 Dec 2026)", () => {
   const page = privacyPage.replace(/\s+/g, " ");
   const at = page.indexOf('<p id="usernames"');
   const para = page.slice(at, page.indexOf("</p>", at));
   assert.match(para, /<strong>Your username and public profile\.<\/strong> TapTurf gives every account a username, made from the name on the account and nothing else: never from your phone number or your email\./);
-  assert.match(para, /It stays private until you say so\. Nobody can find you, tag you or open a profile page by it, and it shows on no page, until you keep it or change it to one of your own on the Me tab; we tell you about it in the app \(never by email or SMS\), and until then only you see it there\./);
-  assert.match(para, /Keeping it or saving your own is your choice, and it is what makes your profile public: your username, name and photo then show on your public profile page, tapturf\.in\/u\/your-username/);
+  // The site owner, 5 Dec 2026: "if we have given the username, by default it should be taggable ... If they want to untag it then they can turn it Off".
+  assert.match(para, /It is public from the start, with &ldquo;Let others find and tag me&rdquo; on: other players can find and tag you by it, and it opens your public profile page\./);
+  assert.match(para, /The app tells you so, on your home page and the Me tab, and there you can keep it, change it to one of your own \(that first change does not count toward the limit on changes\) or turn the switch off, at any time; with the switch off nobody can find you, tag you or open a profile page by it\./);
+  // The people who were told theirs would stay private: true until they act, or until they are told otherwise.
+  assert.match(para, /If we gave you a username earlier and told you it would stay private, it stays private until you keep it or change it, or until we tell you in the app \(never by email or SMS\) that it is now public\./);
+  assert.match(para, /While your profile is public, your username, name and photo show on your public profile page, tapturf\.in\/u\/your-username/);
+  assert.doesNotMatch(para, /It stays private until you say so\./, "the sentence from before is gone");
   assert.doesNotMatch(para, /You can pick a TapTurf username\./, "the sentence from before is gone");
   // Under what others see, and what this device keeps for "Not now".
-  assert.match(page, /<strong>Your profile\.<\/strong> Once you keep the username we gave you or pick your own, your username, name, photo and join month are public on your profile page and in player search/);
-  assert.match(page, /whether you tapped &ldquo;Not now&rdquo; on the username we gave you \(so we wait 7 days before showing it again\)/);
+  assert.match(page, /<strong>Your profile\.<\/strong> With a username \(the one we gave you, or your own; not one we said would stay private, until you keep it or we tell you it is public\), your username, name, photo and join month are public on your profile page and in player search/);
+  assert.match(page, /whether you tapped &ldquo;Not now&rdquo; on the username we gave you \(so we wait 7 days before showing it again\), which username this device already knows you kept or picked \(so it does not ask our server again\)/);
   // What the page says is what the migration and the app do.
   const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261128_usernames_assigned.sql"), "utf8");
   const code = sql.replace(/^\s*--.*$/gm, "");
   assert.doesNotMatch(code, /phone/i, "made from the name: the phone number is never read");
-  assert.doesNotMatch(code, /(insert\s+into|update)\s+public\.usernames/i, "a given username is never written where the public pages read");
-  assert.match(code, /create table if not exists private\.username_assigned/, "it waits in a private table");
+  assert.doesNotMatch(code, /(insert\s+into|update)\s+public\.usernames/i, "the first file never wrote a given username where the public pages read");
+  assert.match(code, /create table if not exists private\.username_assigned/, "it waited in a private table");
+  // The rule from 5 Dec: a name given from then on is a public username at once; the ones given before are made
+  // public only by a file of their own, which tells each person in the app.
+  const strip = (f: string) => fs.readFileSync(path.join(process.cwd(), "supabase/migrations", f), "utf8").replace(/^\s*--.*$/gm, "");
+  const rule = strip("20261219_usernames_public.sql");
+  assert.match(rule, /insert into public\.usernames \(user_id, username, taggable\) values \(p_user_id, v_name, true\);/, "public, with the switch on");
+  assert.match(rule, /v_row\.public_at is null and private\.username_is_free\(v_row\.username, p_user_id\) then\s+return jsonb_build_object\('r', 'ok', 'assigned', v_row\.username, 'public', false\);/, "a name given under the earlier rule still waits privately");
+  assert.doesNotMatch(rule, /public\.notifications/, "the card tells a new account; no notification is written");
+  const existing = strip("20261220_usernames_public_existing.sql");
+  assert.match(existing, /'Your TapTurf profile is now public'/, "each person is told, in the app");
+  assert.match(existing, /insert into private\.push_sends/, "and it is claimed first, so it never goes to a phone");
   const words = fs.readFileSync(path.join(process.cwd(), "lib/account/assigned.ts"), "utf8");
   assert.match(words, /export const SNOOZE_MS = 7 \* 24 \* 60 \* 60 \* 1000;/, "7 days, as the page says");
-  assert.match(words, /It stays private until you say so\./, "the notice says the same");
+  assert.match(words, /It's public: other players can find and tag you with it, and you have a public profile\. Keep it, change it, or turn that off any time in Profile\./, "the card says the same");
   // No new site-wide notice: nothing new is collected or shown. The policy's date moves to the day it ships.
   assert.equal(PRIVACY_NOTICE.id, "2026-12-02-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-05");

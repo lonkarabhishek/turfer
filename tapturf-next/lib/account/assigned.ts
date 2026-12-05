@@ -6,11 +6,18 @@ import { usernameProblem } from "./usernames";
  * them decide if they want to keep it. Also for people who dont have
  * usernames, assign them one"), and every word the person reads about it.
  *
- * The rule that must hold: nobody becomes findable, taggable or publicly
- * visible because TapTurf gave them a username. A given username waits
- * in private.username_assigned (20261128_usernames_assigned.sql), which
- * no public page reads; it becomes a username (public.usernames) only by
- * the person's own tap, Keep it or a saved change.
+ * The rule, since 5 Dec 2026 (the site owner: "if we have given the
+ * username, by default it should be taggable ... If they want to untag it
+ * then they can turn it Off"): a username TapTurf gives is the account's
+ * public username from the start, with "Let others find and tag me" on
+ * (20261219_usernames_public.sql). Its person can keep it, change it once
+ * without it counting against the 3 changes in 30 days, or turn the
+ * switch off in Profile; the card says so until they have done one of
+ * those ("live" below). Before that file, and for a name given before it
+ * that 20261220_usernames_public_existing.sql has not made public, the
+ * earlier rule holds: the name waits in private.username_assigned, which
+ * no public page reads, and becomes a username only by the person's own
+ * tap, Keep it or a saved change.
  *
  * The database makes the name (private.username_from_name,
  * private.username_assign). The same rules are here so they can be read
@@ -123,6 +130,12 @@ export const ASSIGNED_WORDS = {
   fieldChanged: "Saving a new username makes your profile public. To keep it private, turn the switch below off first.",
   /** The Me card, where the username would be: it is shown to nobody else. */
   meLabel: (username: string) => `Your username @${username}, shown only to you until you keep it`,
+  /** The card's one line when the given username is public already (live). */
+  lineLive: "TapTurf gave you this one. It's public: other players can find and tag you with it, and you have a public profile. Keep it, change it, or turn that off any time in Profile.",
+  /** After Keep it on a username that was public already. */
+  keptLive: "Other players can find and tag you, and your profile is public. Turn that off any time in Profile.",
+  /** Under the Profile section's username box while the public username is still the given one. */
+  fieldNoteLive: "TapTurf gave you this one, and it is public. Change it here (your first change doesn't count toward the limit), or turn the switch below off to hide your profile.",
 } as const;
 
 /** What a failed Keep says, by the route's error. */
@@ -144,6 +157,54 @@ export const ASSIGNED_NOTICE = {
   link: "/dashboard?tab=profile#username",
   linkLabel: "Open Profile",
 } as const;
+
+/**
+ * The one in-app notification an account gets when a username it was
+ * given earlier, privately, becomes public
+ * (20261220_usernames_public_existing.sql writes it, never the app). No
+ * email, no SMS and no push to a phone go with it. An account given its
+ * username after 20261219 gets none: the card says it.
+ */
+export const PUBLIC_NOTICE = {
+  type: "username_public",
+  title: "Your TapTurf profile is now public",
+  message: (username: string) => `Other players can now find and tag you as @${username}. Change your username or turn this off any time in Profile.`,
+  link: "/dashboard?tab=profile#find-and-tag",
+  linkLabel: "Open Profile",
+} as const;
+
+/* ------------------------------------------------------------------ */
+/* Dealt with: a username this device need not ask about again         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * localStorage: { [account id]: the username this device knows its person
+ * picked, kept or changed to }. With it the app does not ask the server,
+ * on every page load, whether that username is still a given one nobody
+ * acted on. Nothing else is kept, and a different username asks again.
+ */
+export const SETTLED_KEY = "tapturf_username_settled_v1";
+const SETTLED_KEPT = 20;
+
+function readSettled(raw: string | null): [string, string][] {
+  try {
+    const v: unknown = JSON.parse(raw ?? "[]");
+    if (!Array.isArray(v)) return [];
+    return v.filter((e): e is [string, string] => Array.isArray(e) && e.length === 2 && typeof e[0] === "string" && typeof e[1] === "string");
+  } catch {
+    return [];
+  }
+}
+
+/** Whether this device already knows the account's username is one its person dealt with. */
+export function settled(raw: string | null, userId: string, username: string): boolean {
+  return readSettled(raw).some(([id, u]) => id === userId && u === username);
+}
+
+/** What to store once the server said so: this account and username, the newest 20 accounts. */
+export function settleValue(raw: string | null, userId: string, username: string): string {
+  return JSON.stringify([...readSettled(raw).filter(([id]) => id !== userId).slice(-(SETTLED_KEPT - 1)), [userId, username]]);
+}
 
 /* ------------------------------------------------------------------ */
 /* Not now: hidden for 7 days on this device                           */

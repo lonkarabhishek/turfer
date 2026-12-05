@@ -86,11 +86,11 @@ export function UsernamePrompt() {
       if (!live || !("token" in tok)) return;
       const a = await suggestUsername(tok.token);
       if (!live || errorOf(a)) return;
-      const answer = a.body as { username?: string | null; assigned?: boolean };
+      const answer = a.body as { username?: string | null; assigned?: boolean; live?: boolean };
       if (answer.assigned === true) {
         // TapTurf gave this account a username already. It waits for them on the Me tab, as a card with
         // Keep it and Change: this sheet never opens for it, and the other asks need not wait for this one.
-        setAssigned(userId, answer.username ?? null);
+        setAssigned(userId, answer.username ?? null, answer.live === true);
         markAsked(userId);
         return;
       }

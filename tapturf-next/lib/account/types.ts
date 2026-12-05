@@ -166,10 +166,12 @@ export type PhoneSetResponse =
 
 export type UsernameCheckResponse = { ok: true; username: string } | { error: AccountError };
 /**
- * assigned: this username is the one TapTurf gave the account and keeps for it (lib/account/assigned.ts).
- * It is private until its person keeps it or saves another. Without it: only a suggestion.
+ * assigned: this username is the one TapTurf gave the account, and its person has not kept, changed or hidden
+ * it yet (lib/account/assigned.ts). live: it is their public username already (given since
+ * 20261219_usernames_public.sql); without live it waits privately until they keep it or save another.
+ * Without assigned: their own username, or (with none) only a suggestion.
  */
-export type UsernameSuggestResponse = { username: string | null; assigned?: true } | { error: AccountError };
+export type UsernameSuggestResponse = { username: string | null; assigned?: true; live?: true } | { error: AccountError };
 /** taken (with assigned): the name went to someone else a moment ago, and this other one is waiting now. */
 export type UsernameKeepResponse = { profile: AccountProfile } | { error: AccountError; assigned?: string | null };
 

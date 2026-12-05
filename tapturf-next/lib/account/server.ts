@@ -217,21 +217,25 @@ export async function setUsername(userId: string, username: string | null, tagga
   return changeResult("missing" in res ? await call("username_set", args) : res);
 }
 
-/** The username TapTurf gave this account and is keeping for it, or null (it has chosen one, or none was given). */
-export type EnsureResult = { assigned: string | null } | { missing: true } | { unavailable: true };
+/**
+ * The username TapTurf gave this account that its person has not acted on, or null (they chose one, or none was
+ * given). live: it is their public username already; otherwise it waits privately.
+ */
+export type EnsureResult = { assigned: string | null; live: boolean } | { missing: true } | { unavailable: true };
 
 /**
- * The name waiting for an account (username_ensure), given now if it has no
- * username and none was given yet: this is where an account made after the
- * migration gets its name, at its first signed-in request. Never makes
- * anything public. missing: the database is from before the file.
+ * The given name an account has not acted on (username_ensure), given now if it has no username and none was
+ * given yet: this is where a new account gets its name, at its first signed-in request. Since
+ * 20261219_usernames_public.sql that name is the account's public username at once (live); before it, and for a
+ * name given earlier, it waits privately. missing: the database is from before 20261128.
  */
 export async function ensureUsername(userId: string): Promise<EnsureResult> {
   const res = await given("username_ensure", { p_user_id: userId });
   if ("missing" in res || "unavailable" in res) return res;
   if (res.data.r !== "ok") return { unavailable: true };
   const a = res.data.assigned;
-  return { assigned: typeof a === "string" && USERNAME_RE.test(a) ? a : null };
+  const assigned = typeof a === "string" && USERNAME_RE.test(a) ? a : null;
+  return { assigned, live: assigned !== null && res.data.public === true };
 }
 
 /** moved: the name went to someone else a moment ago; this other one is waiting now. */

@@ -6,7 +6,7 @@ import { AtSign, Check, Loader2 } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { errorOf, keepUsername, profileIn } from "@/lib/account/client";
 import { ASSIGNED_WORDS as W, SNOOZE_KEY, keepError, snoozeValue, snoozed } from "@/lib/account/assigned";
-import { setAssigned, useAssignedUsername } from "./useAssignedUsername";
+import { setAssigned, settleUsername, useAssignedUsername } from "./useAssignedUsername";
 
 function readSnooze(): string | null {
   try {
@@ -27,19 +27,22 @@ export function assignedCardShown(userId: string | null | undefined, assigned: s
 /**
  * "Your username is @asha_rao": the username TapTurf gave this account,
  * with Keep it and Change (lib/account/assigned.ts has every word and the
- * rule). A card in the page, never a dialog: nothing waits on it. Keep it
- * is the person's own tap, and the only thing here that makes a profile
- * public. Not now hides it for 7 days on this device and changes nothing.
- * Nothing is drawn for someone who chose a username already.
+ * rule). A card in the page, never a dialog: nothing waits on it. A name
+ * given since 20261219_usernames_public.sql is public already (live), and
+ * the card says so plainly, with how to turn that off; a name given
+ * before it waits privately, and Keep it is what makes the profile
+ * public. Not now hides the card for 7 days on this device and changes
+ * nothing. Nothing is drawn for someone who chose, kept or changed their
+ * username already.
  */
 export function AssignedUsernameCard({ onChange, className = "" }: { onChange: () => void; className?: string }) {
   const { user, getToken, applyProfile } = useAuth();
-  const { assigned } = useAssignedUsername();
+  const { assigned, live } = useAssignedUsername();
   const titleId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // The username they just kept: the card says so until the page is left.
-  const [kept, setKept] = useState<{ id: string; username: string } | null>(null);
+  const [kept, setKept] = useState<{ id: string; username: string; live: boolean } | null>(null);
   const [, redraw] = useState(0);
   const userId = user?.id ?? null;
 
@@ -50,7 +53,7 @@ export function AssignedUsernameCard({ onChange, className = "" }: { onChange: (
           <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent-700" aria-hidden />
           <span className="min-w-0 break-words">{W.keptTitle(kept.username)}</span>
         </p>
-        <p className="mt-1.5 text-[13px] leading-snug text-primary-600">{W.kept}</p>
+        <p className="mt-1.5 text-[13px] leading-snug text-primary-600">{kept.live ? W.keptLive : W.kept}</p>
         <Link href={`/u/${kept.username}`} className="mt-1 inline-flex min-h-[44px] items-center text-[14px] font-semibold text-accent-700 underline underline-offset-2">
           {W.seeProfile}
         </Link>
@@ -69,8 +72,10 @@ export function AssignedUsernameCard({ onChange, className = "" }: { onChange: (
       const e = errorOf(a);
       const p = profileIn(a);
       if (!e && p?.username) {
-        setKept({ id: userId, username: p.username });
+        setKept({ id: userId, username: p.username, live });
         applyProfile(p);
+        // Theirs now: this device need not ask about it again.
+        settleUsername(userId, p.username);
         return;
       }
       if (e === "taken") {
@@ -96,7 +101,7 @@ export function AssignedUsernameCard({ onChange, className = "" }: { onChange: (
   };
 
   return (
-    <section aria-labelledby={titleId} className={`rounded-2xl border border-accent-500/40 bg-accent-50/70 px-4 py-3.5 text-left ${className}`} data-username-card="offer">
+    <section aria-labelledby={titleId} className={`rounded-2xl border border-accent-500/40 bg-accent-50/70 px-4 py-3.5 text-left ${className}`} data-username-card={live ? "live" : "offer"}>
       <h2 id={titleId} className="flex items-start gap-2 text-[15px] font-semibold leading-snug text-primary-900">
         <AtSign className="mt-0.5 h-4 w-4 shrink-0 text-accent-700" aria-hidden />
         <span className="min-w-0 break-words">{W.title(assigned)}</span>
@@ -120,7 +125,7 @@ export function AssignedUsernameCard({ onChange, className = "" }: { onChange: (
           {W.change}
         </button>
       </div>
-      <p className="mt-2.5 text-[13px] leading-snug text-primary-600">{W.line}</p>
+      <p className="mt-2.5 text-[13px] leading-snug text-primary-600">{live ? W.lineLive : W.line}</p>
       {error && (
         <p className="mt-2 text-[13px] font-medium leading-snug text-hot-600" role="alert">
           {error}

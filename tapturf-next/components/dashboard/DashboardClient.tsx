@@ -285,6 +285,11 @@ function Me({
                     ) : (
                       <span className="min-w-0 truncate font-medium text-primary-600">@{user.username}</span>
                     )
+                  ) : given.assigned && given.live ? (
+                    // Public already (the device has not fetched the profile that says so yet): shown as the username it is.
+                    <Link href={`/u/${given.assigned}`} className="inline-flex min-w-0 items-center min-h-[44px] font-medium text-primary-600 hover:text-primary-900 underline-offset-2 hover:underline">
+                      <span className="truncate">@{given.assigned}</span>
+                    </Link>
                   ) : given.assigned ? (
                     <span className="inline-flex min-w-0 items-center min-h-[44px] font-medium text-primary-600" title={ASSIGNED_WORDS.meLabel(given.assigned)}>
                       <span className="truncate">@{given.assigned}</span>

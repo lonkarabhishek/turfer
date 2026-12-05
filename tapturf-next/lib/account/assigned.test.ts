@@ -4,6 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   ASSIGNED_NOTICE,
+  PUBLIC_NOTICE,
+  SETTLED_KEY,
+  settleValue,
+  settled,
   ASSIGNED_WORDS,
   BASE_MAX,
   FALLBACK,
@@ -108,11 +112,18 @@ test("assigned: the card's words, as the site owner's design has them", () => {
   assert.equal(keepError("bad"), ASSIGNED_WORDS.failed);
   assert.equal(keepError(null), ASSIGNED_WORDS.failed);
   // Plain words: no em or en dash anywhere a person reads.
+  // A username that is public from the start (the site owner, 5 Dec 2026): the card says so, and how to turn it off.
+  assert.equal(ASSIGNED_WORDS.lineLive, "TapTurf gave you this one. It's public: other players can find and tag you with it, and you have a public profile. Keep it, change it, or turn that off any time in Profile.");
+  assert.equal(ASSIGNED_WORDS.keptLive, "Other players can find and tag you, and your profile is public. Turn that off any time in Profile.");
+  assert.equal(ASSIGNED_WORDS.fieldNoteLive, "TapTurf gave you this one, and it is public. Change it here (your first change doesn't count toward the limit), or turn the switch below off to hide your profile.");
   const all = [
     ...Object.values(ASSIGNED_WORDS).map((w) => (typeof w === "function" ? w("asha_rao") : w)),
     ASSIGNED_NOTICE.title,
     ASSIGNED_NOTICE.message("asha_rao"),
     ASSIGNED_NOTICE.linkLabel,
+    PUBLIC_NOTICE.title,
+    PUBLIC_NOTICE.message("asha_rao"),
+    PUBLIC_NOTICE.linkLabel,
   ];
   for (const w of all) assert.doesNotMatch(w, /[—–]/, w);
 });
@@ -132,6 +143,43 @@ test("assigned: the notice is the one the migration writes", () => {
   assert.ok(sql.includes(`'${ASSIGNED_NOTICE.type}'`), "the type");
   assert.ok(sql.includes(`'${ASSIGNED_NOTICE.title}'`), "the title");
   assert.ok(sql.includes("'Your TapTurf username is @' || a.username || '. Keep it or change it in Profile. It stays private until you say so.'"), "the message");
+});
+
+test("assigned: the notice for a given name that became public is the one its migration writes", () => {
+  assert.equal(PUBLIC_NOTICE.type, "username_public");
+  assert.equal(PUBLIC_NOTICE.title, "Your TapTurf profile is now public");
+  assert.equal(PUBLIC_NOTICE.message("asha_rao"), "Other players can now find and tag you as @asha_rao. Change your username or turn this off any time in Profile.");
+  assert.equal(PUBLIC_NOTICE.link, "/dashboard?tab=profile#find-and-tag");
+  const links = fs.readFileSync(path.join(process.cwd(), "lib/my/claimNotice.ts"), "utf8");
+  assert.ok(links.includes(`export const USERNAME_PUBLIC = "${PUBLIC_NOTICE.type}";`));
+  assert.ok(links.includes(`if (type === USERNAME_PUBLIC) return { href: "${PUBLIC_NOTICE.link}", label: "${PUBLIC_NOTICE.linkLabel}" };`));
+  const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261220_usernames_public_existing.sql"), "utf8");
+  assert.ok(sql.includes(`'${PUBLIC_NOTICE.type}'`), "the type");
+  assert.ok(sql.includes(`'${PUBLIC_NOTICE.title}'`), "the title");
+  assert.ok(sql.includes("'Other players can now find and tag you as @' || r.username || '. Change your username or turn this off any time in Profile.'"), "the message");
+  // The file that makes new names public writes nobody a notice: the card says it.
+  const first = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261219_usernames_public.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+  assert.doesNotMatch(first, /public\.notifications/);
+});
+
+test("assigned: a username this device knows is its person's own is not asked about again", () => {
+  assert.equal(SETTLED_KEY, "tapturf_username_settled_v1");
+  assert.equal(settled(null, "acc-1", "asha"), false);
+  assert.equal(settled("not json", "acc-1", "asha"), false);
+  assert.equal(settled('{"acc-1":"asha"}', "acc-1", "asha"), false, "anything but its own list is nothing");
+  let raw = settleValue(null, "acc-1", "asha");
+  assert.equal(raw, '[["acc-1","asha"]]', "the account and the username, nothing else");
+  assert.equal(settled(raw, "acc-1", "asha"), true);
+  assert.equal(settled(raw, "acc-1", "asha_rao"), false, "a different username asks again");
+  assert.equal(settled(raw, "acc-2", "asha"), false, "another account on this device asks for itself");
+  raw = settleValue(raw, "acc-1", "asha_plays");
+  assert.deepEqual(JSON.parse(raw), [["acc-1", "asha_plays"]], "one entry an account: the newest username");
+  for (let i = 2; i <= 30; i++) raw = settleValue(raw, `acc-${i}`, `user${i}`);
+  const kept = JSON.parse(raw) as [string, string][];
+  assert.equal(kept.length, 20, "the newest 20 accounts at most");
+  assert.deepEqual(kept[19], ["acc-30", "user30"]);
+  assert.equal(settled(raw, "acc-1", "asha_plays"), false, "an account pushed out is simply asked about once more");
+  assert.equal(settleValue('[["acc-1",5],"x",["only-one"]]', "acc-2", "meera"), '[["acc-2","meera"]]', "junk in storage is left behind");
 });
 
 test("assigned: Not now hides the card for 7 days on this device, for that account only", () => {
@@ -174,7 +222,11 @@ test("assigned: the card is on the signed-in home too, the same card, and Change
   assert.match(one, /if \(!userId \|\| !assigned \|\| !assignedCardShown\(userId, assigned\)\) return null;/, "nothing drawn for someone who chose already, or who said Not now");
   assert.match(one, /localStorage\.setItem\(SNOOZE_KEY, snoozeValue\(readSnooze\(\), userId, Date\.now\(\)\)\)/, "Not now on home hides it on Me as well");
   // Home is the signed-in home: someone signed out never has this component drawn, and it asks nothing for them.
-  assert.match(src("components/account/useAssignedUsername.ts"), /const ask = !!userId && !user\?\.username;/);
+  const hook = src("components/account/useAssignedUsername.ts");
+  assert.match(hook, /if \(!userId \|\| store\.has\(userId\) \|\| asking\.has\(userId\)\) return;/, "nothing is asked for someone signed out, and once a page load for anyone else");
+  // Someone whose username this device already knows is their own is not asked about at all.
+  assert.match(hook, /if \(username && isSettled\(userId, username\)\) return setAssigned\(userId, null\);/);
+  assert.match(hook, /if \(username\) return entry\.known && entry\.live && entry\.assigned === username \? entry : NONE;/, "with a username, only the given one, public and untouched, still has a card");
   // The given name is never written to this device or sent anywhere from home.
   assert.doesNotMatch(home, /assigned|useAssignedUsername\(/);
 });

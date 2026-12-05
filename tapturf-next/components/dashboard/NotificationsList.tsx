@@ -10,7 +10,7 @@ import { answerTag } from "@/lib/queries/games";
 import { tagButtons } from "@/lib/games/confirmed";
 import { answerInvite } from "@/lib/ready/client";
 import { INVITE_COPY, answerText } from "@/lib/ready/invites";
-import { CLAIM_APPROVED, CLAIM_REJECTED, INVITE_TO_PLAYER, LISTING_REQUEST_NEW, TAG_PLAYED_ASK, TOURNAMENT_HOST_SHOWN, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, notificationLink } from "@/lib/my/claimNotice";
+import { CLAIM_APPROVED, CLAIM_REJECTED, INVITE_TO_PLAYER, LISTING_REQUEST_NEW, TAG_PLAYED_ASK, TOURNAMENT_HOST_SHOWN, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, notificationLink } from "@/lib/my/claimNotice";
 import { ALERTS_MAX, ALERTS_PAGE, alertsLimit, alertsMerge, alertsNext, alertsPage, unreadLess } from "@/lib/dashboard/alerts";
 import type { Notification } from "@/types/notification";
 
@@ -48,6 +48,7 @@ const ICON_MAP: Record<string, typeof Bell> = {
   [LISTING_REQUEST_NEW]: Store,
   // 20261128_usernames_assigned.sql: TapTurf gave this account a username; it links to the card that keeps or changes it.
   [USERNAME_ASSIGNED]: AtSign,
+  [USERNAME_PUBLIC]: AtSign,
   // A turf claim TapTurf decided (20261106_owner_claims_clarity.sql admin_answer_owner_claim).
   [CLAIM_APPROVED]: Store,
   [CLAIM_REJECTED]: Info,
