@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Camera, CheckCircle2, Loader2, LogIn, UserPlus } from "lucide-react";
@@ -16,7 +16,11 @@ import { smallImage } from "./imageFile";
  * numbers, a note and a photo, all but the name optional. The organiser
  * approves each name before anyone else sees it, and never sees the
  * account: it goes with the registration only so one account puts in at
- * most 5 names for an auction. The photo is made small in the browser
+ * most 5 names for an auction. One thing of the account can show, by the
+ * player's own choice: someone whose TapTurf profile is public is offered
+ * "Show my TapTurf profile and medals on my player card" (ticked for
+ * their first name, theirs to untick; the server tags one name an
+ * auction, and only while the profile is public). The photo is made small in the browser
  * (imageFile.ts), so the original never leaves the phone. Closed when the
  * organiser turned registration off, or the auction is over.
  */
@@ -31,6 +35,7 @@ const NUMBERS: { key: "matches" | "runs" | "wickets"; label: string }[] = [
 ];
 
 type Photo = { mime: string; data: string; url: string };
+const noSubscribe = () => () => {};
 type Problem = { text: string; field?: "name" | "note" | "photo" };
 
 /** A name the server would turn away: digits that look like a phone number, or a link (lib/auction/payload.ts readRegister). */
@@ -56,6 +61,11 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
   const [nums, setNums] = useState({ matches: "", runs: "", wickets: "" });
   const [note, setNote] = useState("");
   const [photo, setPhoto] = useState<Photo | null>(null);
+  // Offered only to someone whose profile is public: their username and medals on their card. The sign-in is
+  // read from this browser, which the server's HTML knows nothing of, so it is drawn only once the page is awake.
+  const awake = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const canTag = awake && Boolean(user?.username && user.taggable === true);
+  const [tagMe, setTagMe] = useState(true);
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -100,6 +110,8 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
     setPhoto(null);
     setProblem(null);
     setSent(null);
+    // The next name is somebody else's.
+    setTagMe(false);
   };
 
   const submit = async () => {
@@ -113,7 +125,7 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
     if (said) stats.note = said;
     setProblem(null);
     setBusy(true);
-    const res = await register(code, { name: clean, role, stats, ...(photo ? { photo: { mime: photo.mime, data: photo.data } } : {}) });
+    const res = await register(code, { name: clean, role, stats, ...(photo ? { photo: { mime: photo.mime, data: photo.data } } : {}), ...(canTag && tagMe ? { profile: true as const } : {}) });
     setBusy(false);
     if ("ok" in res) return setSent(clean);
     if (res.error === "login") return setExpired(true);
@@ -151,7 +163,7 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
         <button type="button" onClick={signIn} className="press-tight mt-5 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-primary-600 px-6 text-[16px] font-semibold text-white hover:bg-primary-900">
           <LogIn className="h-4 w-4" aria-hidden /> Sign in to register
         </button>
-        <p className="mt-3 text-[13px] leading-snug text-primary-500">The organiser sees only the name and details you type, never your account or your number.</p>
+        <p className="mt-3 text-[13px] leading-snug text-primary-500">The organiser sees only the name and details you type, never your number. Your TapTurf profile shows only if you choose it.</p>
         <Link href={page} prefetch={false} className="mt-4 inline-flex min-h-[44px] items-center text-[14px] font-semibold text-primary-700 underline underline-offset-4">
           See the auction
         </Link>
@@ -276,6 +288,16 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
           </label>
           <input id="rg-note" type="text" value={note} onChange={(e) => { setNote(e.target.value.slice(0, NOTE_MAX)); if (noteOff) setProblem(null); }} maxLength={NOTE_MAX} autoComplete="off" placeholder="Opening bat, left-arm spin..." aria-invalid={noteOff || undefined} className={`${INPUT} ${noteOff ? "!border-red-400" : ""}`} />
         </div>
+
+        {canTag && (
+          <label className="flex min-h-[48px] cursor-pointer items-start gap-3 rounded-2xl border border-primary-200 bg-white px-3.5 py-3">
+            <input type="checkbox" checked={tagMe} onChange={(e) => setTagMe(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-primary-600" />
+            <span className="min-w-0">
+              <span className="block text-[14.5px] font-semibold leading-snug text-primary-900">Show my TapTurf profile and medals on my player card</span>
+              <span className="mt-0.5 block break-words text-[12.5px] leading-snug text-primary-500">Anyone watching the auction can open @{user?.username} from your card. Untick it for a friend&apos;s name.</span>
+            </span>
+          </label>
+        )}
 
         <div>
           {problem && !nameOff && (

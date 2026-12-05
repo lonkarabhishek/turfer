@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { Link2Off, Ticket, WifiOff } from "lucide-react";
 import type { Auction, Team } from "@/lib/auction/types";
 import { errorText } from "./api";
+import { PlayerCards } from "./PlayerCard";
 import { SoundButton } from "./SoundButton";
 import { Stage, useStageSounds } from "./Stage";
 import { useSound } from "./sound";
@@ -108,34 +109,36 @@ function RoomBody({ live, me, token, lost, sound }: { live: LiveAuction; me: Tea
   const isLive = auction.status === "live";
 
   return (
-    <Arena className={`-mb-px min-h-[calc(100dvh-3.5rem)] ${isLive ? "pb-40" : "pb-28"} md:min-h-[calc(100dvh-4rem)] lg:pb-14`}>
-      <div className="mx-auto w-full max-w-3xl px-3 pt-3 sm:px-5 sm:pt-5 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-x-6">
-        <header className="mb-2.5 flex items-center gap-3 lg:col-start-1 lg:row-start-1">
-          <div className="min-w-0 flex-1">
-            <p className="auction-label">
-              <span className="auction-gold">TapTurf</span> player auction
-            </p>
-            <h1 className="mt-0.5 line-clamp-2 break-words text-[19px] font-extrabold leading-tight tracking-tight sm:text-2xl">{auction.name}</h1>
-          </div>
-          <SoundButton on={sound.on} toggle={sound.toggle} className="shrink-0" />
-        </header>
+    <PlayerCards auction={auction}>
+      <Arena className={`-mb-px min-h-[calc(100dvh-3.5rem)] ${isLive ? "pb-40" : "pb-28"} md:min-h-[calc(100dvh-4rem)] lg:pb-14`}>
+        <div className="mx-auto w-full max-w-3xl px-3 pt-3 sm:px-5 sm:pt-5 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-x-6">
+          <header className="mb-2.5 flex items-center gap-3 lg:col-start-1 lg:row-start-1">
+            <div className="min-w-0 flex-1">
+              <p className="auction-label">
+                <span className="auction-gold">TapTurf</span> player auction
+              </p>
+              <h1 className="mt-0.5 line-clamp-2 break-words text-[19px] font-extrabold leading-tight tracking-tight sm:text-2xl">{auction.name}</h1>
+            </div>
+            <SoundButton on={sound.on} toggle={sound.toggle} className="shrink-0" />
+          </header>
 
-        {/* On a phone these two are pinned (the team at the top, the bid bar at the bottom); on a wide screen they are the side column, which stays in view. */}
-        <div className="contents lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-3">
-          <div className="sticky top-[3.75rem] z-20 mb-3 md:top-[4.5rem] lg:static lg:mb-0 [@media(max-height:599px)]:static">
-            <MyTeam live={live} me={me} won={won} />
+          {/* On a phone these two are pinned (the team at the top, the bid bar at the bottom); on a wide screen they are the side column, which stays in view. */}
+          <div className="contents lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-3">
+            <div className="sticky top-[3.75rem] z-20 mb-3 md:top-[4.5rem] lg:static lg:mb-0 [@media(max-height:599px)]:static">
+              <MyTeam live={live} me={me} won={won} />
+            </div>
+            <BidBar live={live} me={me} bidding={bidding} won={won} className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 md:bottom-0 lg:relative lg:inset-auto lg:z-auto lg:rounded-2xl lg:border" />
           </div>
-          <BidBar live={live} me={me} bidding={bidding} won={won} className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 md:bottom-0 lg:relative lg:inset-auto lg:z-auto lg:rounded-2xl lg:border" />
-        </div>
 
-        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
-          <Stage live={live} size="page" />
-          <LotBids auction={auction} />
-          <MySquad auction={auction} me={me} />
-          <Teams auction={auction} me={me} />
-          <ToCome auction={auction} />
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+            <Stage live={live} size="page" />
+            <LotBids auction={auction} />
+            <MySquad auction={auction} me={me} />
+            <Teams auction={auction} me={me} />
+            <ToCome auction={auction} />
+          </div>
         </div>
-      </div>
-    </Arena>
+      </Arena>
+    </PlayerCards>
   );
 }

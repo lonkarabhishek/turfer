@@ -33,6 +33,8 @@ create function private.live_key_ok(p_key text) returns boolean language sql sta
   $$ select p_key is not null and p_key = (select s.value from private.app_secrets s where s.name = 'live_write') $$;
 -- The site owner's accounts, as private.email_site_owner answers them (20261110_email.sql): a test list here.
 create table private.test_owners (user_id uuid primary key);
+-- public.usernames as 20261021_accounts_usernames.sql shapes what is read of it here.
+create table public.usernames (user_id uuid primary key, username text not null unique, taggable boolean not null default true);
 create function private.email_site_owner(p_user_id uuid) returns boolean language sql stable security definer set search_path = '' as
   $$ select exists (select 1 from private.test_owners o where o.user_id = p_user_id) $$;
 `;
@@ -149,6 +151,19 @@ eq(await reg("w00000000001", RAVI, { name: "Gone" }), { r: "gone" }, "an auction
 await act(A, "settings", { name: "Cup", settings });
 await db.exec(`insert into private.auction_players (code, id, name, base, status, source, ip_hash, user_id) select '${A}', 100 + g, 'Crowd ' || g, 1000, 'pending', 'registered', '${NET(901)}', gen_random_uuid() from generate_series(1, 40) g`);
 eq(await reg(A, "33333333-3333-4333-8333-333333333333", { name: "Forty One" }, NET(901)), { r: "limit" }, "the network's 40 a day still holds");
+// A player who asks for it is tagged with their own username, only when their profile is public at that moment.
+const B = "w00000000004";
+await db.exec(`insert into public.usernames values ('${ASHA}', 'asha_rao', true), ('${RAVI}', 'ravi_k', false)`);
+eq((await reg(B, ASHA, { name: "Asha Tagged", profile: true })).r, "ok", "a player with a public profile asks for it");
+eq((await reg(B, ASHA, { name: "Asha Plain" })).r, "ok", "the same player without asking");
+eq((await reg(B, RAVI, { name: "Ravi Private", profile: true })).r, "ok", "a player whose profile is private asks for it");
+eq((await reg(B, "33333333-3333-4333-8333-333333333333", { name: "No Username", profile: true })).r, "ok", "a player with no username asks for it");
+eq((await q(`select name, username from private.auction_players where code = $1 and name in ('Asha Tagged', 'Asha Plain', 'Ravi Private', 'No Username') order by id`, [B])), [{ name: "Asha Tagged", username: "asha_rao" }, { name: "Asha Plain", username: null }, { name: "Ravi Private", username: null }, { name: "No Username", username: null }], "only the one who asked and whose profile is public is tagged, with their own username");
+eq((await reg(B, ASHA, { name: "Asha Friend", profile: true })).r, "ok", "the same account asks again for a second name");
+eq(await count("auction_players", `code = '${B}' and username = 'asha_rao'`), 1, "and the username stays on one name in the auction");
+eq((await reg(B, ASHA, { name: "Asha Text", profile: "yes" })).r, "ok", "anything but true is not asking");
+eq(await count("auction_players", `code = '${B}' and name = 'Asha Text' and username is null`), 1, "and tags nobody");
+
 // Players added by the organiser carry no account.
 await act(A, "player_add", { name: "By Hand", role: null, set: null, base: null, stats: {}, username: null });
 eq(await count("auction_players", `code = '${A}' and name = 'By Hand' and user_id is null`), 1, "a player the organiser adds has no account on it");

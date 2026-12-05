@@ -4,15 +4,21 @@ import { useMemo } from "react";
 import { qrMatrix, qrPath, qrSide } from "@/lib/qr/qr";
 import { squadOf, teamMoney } from "@/lib/auction/rules";
 import type { Auction, Player, Team } from "@/lib/auction/types";
-import { Amount, PlayerPhoto, RoleBadge, TeamMark, statsLine, teamOf } from "./ui";
+import { MedalPhoto, usePlayerCards } from "./PlayerCard";
+import { Amount, RoleBadge, TeamMark, statsLine, teamOf } from "./ui";
 
-/** One player in a list: photo, name, role, and what became of them. On the dark stage. */
+/**
+ * One player in a list: photo, name, role, and what became of them. On the dark stage. Inside <PlayerCards> a
+ * tap opens the player's card, and a player tagged with a public TapTurf profile wears its best medal on the photo.
+ */
 export function PlayerRow({ auction, player, right, onPick }: { auction: Auction; player: Player; right?: React.ReactNode; onPick?: (p: Player) => void }) {
   const team = teamOf(auction, player.team);
   const stats = statsLine(player);
+  const cards = usePlayerCards();
+  const pick = onPick ?? (cards ? (p: Player) => cards.show(p.id) : undefined);
   const body = (
     <>
-      <PlayerPhoto code={auction.code} player={player} size={40} rounded="rounded-xl" />
+      <MedalPhoto code={auction.code} player={player} size={40} />
       <div className="min-w-0 flex-1 text-left">
         <p className="flex items-center gap-2 text-[15px] font-bold leading-tight">
           <span className="truncate">{player.name}</span>
@@ -52,8 +58,8 @@ export function PlayerRow({ auction, player, right, onPick }: { auction: Auction
     </>
   );
   const cls = "flex w-full items-center gap-3 rounded-2xl px-2.5 py-2";
-  return onPick ? (
-    <button type="button" onClick={() => onPick(player)} className={`${cls} hover:bg-white/5 active:scale-[0.99]`}>
+  return pick ? (
+    <button type="button" onClick={() => pick(player)} className={`${cls} hover:bg-white/5 active:scale-[0.99]`}>
       {body}
     </button>
   ) : (

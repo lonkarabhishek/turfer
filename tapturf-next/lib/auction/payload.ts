@@ -318,7 +318,7 @@ export function readBid(v: unknown): { ok: { token: string; player: number; amou
 }
 
 /** A player's own registration: a name, and whatever else they gave. */
-export function readRegister(v: unknown): { ok: { name: string; role: Role | null; stats: Stats; photo?: { mime: string; data: string } } } | Bad {
+export function readRegister(v: unknown): { ok: { name: string; role: Role | null; stats: Stats; photo?: { mime: string; data: string }; profile?: true } } | Bad {
   if (!isObj(v)) return bad("body");
   const name = cleanText(v.name, PLAYER_MAX);
   if (!name) return bad("name");
@@ -329,9 +329,11 @@ export function readRegister(v: unknown): { ok: { name: string; role: Role | nul
   const stats = readStats(v.stats);
   if (!stats) return bad("stats");
   if (stats.note && (/https?:|www\./i.test(stats.note) || /\d{7,}/.test(stats.note.replace(/[\s-]/g, "")))) return bad("note");
-  if (v.photo === null || v.photo === undefined) return { ok: { name, role, stats } };
+  // Asked for by the player: their own public TapTurf profile and medals on their card. Only a plain true is asking.
+  const profile = v.profile === true ? { profile: true as const } : {};
+  if (v.photo === null || v.photo === undefined) return { ok: { name, role, stats, ...profile } };
   if (!isObj(v.photo)) return bad("photo");
   const photo = readImage(v.photo.mime, v.photo.data);
   if (!photo) return bad("photo");
-  return { ok: { name, role, stats, photo } };
+  return { ok: { name, role, stats, photo, ...profile } };
 }

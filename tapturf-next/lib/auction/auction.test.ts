@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { mintAuctionCode, verifyAuctionCode } from "./codes";
 import { cleanText, opData, readBid, readCreate, readImage, readOp, readRegister } from "./payload";
 import { toAuction, toHistory, toManage, toMine } from "./read";
+import { readTags, toTags } from "./tags";
 import { PRESELECTED, soldWords, bidCheck, bidChoices, clockLeft, keepRoom, money, nextBid, preselectedOf, settingsWhy, setsOf, shortAmount, squadOf, stepAt, stepsFor, teamMoney, topBuys, totals } from "./rules";
 import { auctionSquads, squadNames, teamsForTournament } from "./squads";
 import { keepDesk, keepOwner, readStore, STORE_MAX, tokenFromHash } from "./store";
@@ -356,4 +357,40 @@ test("pre-selected players: who a team already has before the bidding", () => {
   assert.deepEqual(preselectedOf({ players }, 1).map((p) => p.name), ["Icon One", "Captain"], "only this team's, never one it bought in the bidding");
   assert.deepEqual(preselectedOf({ players }, 3), []);
   assert.equal(PRESELECTED, "Pre-selected");
+});
+
+test("a player's TapTurf tag: read whole, and only what is a tag", () => {
+  const db = [
+    { p: 1, u: "asha_rao", m: "turf-veteran", n: 7 },
+    { p: 2, u: "ravi_k", m: null, n: 0 },
+    { p: 3, u: "Not A Username", m: "first-game", n: 1 },
+    { p: 0, u: "nobody", m: "first-game", n: 1 },
+    { p: 4, u: "kiran", m: "DROP", n: 3 },
+    { p: 5, u: "meera", m: "first-game", n: 0 },
+    "junk",
+    null,
+  ];
+  const tags = toTags(db);
+  assert.deepEqual(tags, {
+    1: { u: "asha_rao", medal: "turf-veteran", medals: 7 },
+    2: { u: "ravi_k", medal: null, medals: 0 },
+    4: { u: "kiran", medal: null, medals: 0 },
+    5: { u: "meera", medal: "first-game", medals: 1 },
+  });
+  assert.deepEqual(toTags(null), {}, "no answer is nobody tagged");
+  assert.deepEqual(toTags({ p: 1 }), {}, "nor is anything but a list");
+  assert.deepEqual(readTags(JSON.parse(JSON.stringify(tags))), tags, "the route's JSON reads back the same");
+  assert.deepEqual(readTags({ "1": { u: "asha_rao", medal: "turf-veteran", medals: 7 }, x: { u: "asha_rao" }, "2": "no", "99999": { u: "asha_rao" } }), { 1: { u: "asha_rao", medal: "turf-veteran", medals: 7 } }, "a key that is no player id is left out");
+  assert.deepEqual(readTags([]), {});
+});
+
+test("registration: the profile option is asked for only by a plain true", () => {
+  const yes = readRegister({ name: "Asha", profile: true });
+  assert.ok("ok" in yes && yes.ok.profile === true);
+  for (const v of ["true", 1, "yes", {}, null, false]) {
+    const no = readRegister({ name: "Asha", profile: v });
+    assert.ok("ok" in no && !("profile" in no.ok), `${JSON.stringify(v)} is not asking`);
+  }
+  const withPhoto = readRegister({ name: "Asha", profile: true, photo: null });
+  assert.ok("ok" in withPhoto && withPhoto.ok.profile === true);
 });

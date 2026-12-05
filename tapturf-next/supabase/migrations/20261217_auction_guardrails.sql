@@ -11,6 +11,10 @@
 --    account puts in at most 5 names for one auction, whatever became of
 --    them (a name turned away does not give the place back). The account is
 --    never served: not to the organiser, not to followers, not in a report.
+--    A player who asks for it on the form ("show my TapTurf profile and
+--    medals on my player card") is tagged with their own username, and only
+--    when their profile is public at that moment (public.usernames.taggable):
+--    the same link the organiser can make by hand on the desk.
 --    public.auction_register (20261216_auctions.sql) is left as it is; the
 --    app no longer calls it once this file is applied.
 --
@@ -48,8 +52,9 @@ begin
      or to_regprocedure('public.auction_create(text,text,text,uuid,jsonb,text)') is null
      or to_regprocedure('public.auction_register(text,text,jsonb,text)') is null
      or to_regprocedure('private.auction_hashes_clear()') is null
-     or to_regprocedure('private.auction_ms(timestamptz)') is null then
-    raise exception 'auction guardrails: apply 20261216_auctions.sql first';
+     or to_regprocedure('private.auction_ms(timestamptz)') is null
+     or to_regclass('public.usernames') is null then
+    raise exception 'auction guardrails: apply 20261216_auctions.sql first (and 20261021_accounts_usernames.sql)';
   end if;
   select md5(p.prosrc) into v_md5 from pg_proc p where p.oid = to_regprocedure('public.auction_create(text,text,text,uuid,jsonb,text)');
   if v_md5 not in ('e75056735c0b81a68e6b1e4f6c5e7329', '67e642e88f8637c0ce77f8a353796ced') then
@@ -82,8 +87,9 @@ end;
 $$;
 revoke all on function private.auction_site_owner(uuid) from public, anon, authenticated;
 
--- A signed-in player puts their own name in: {name, role, stats, photo: {mime, data}}. It waits for
--- the organiser's yes and is shown to nobody until then. {r}: ok, closed (registration is off, or the
+-- A signed-in player puts their own name in: {name, role, stats, photo: {mime, data}, profile}. It waits
+-- for the organiser's yes and is shown to nobody until then. profile true: the player is tagged with their
+-- own TapTurf username, when their profile is public now. {r}: ok, closed (registration is off, or the
 -- auction is over), limit (this network sent 40 today, or 300 are waiting), mine (this account has put
 -- in 5 names for this auction already), gone, bad, unavailable.
 create or replace function public.auction_register_as(p_key text, p_code text, p_user_id uuid, p_data jsonb, p_ip_hash text)
@@ -95,6 +101,7 @@ as $$
 declare
   a private.auctions;
   v_id integer;
+  v_username text;
 begin
   if not private.live_key_ok(p_key) then
     return jsonb_build_object('r', 'unavailable');
@@ -126,10 +133,18 @@ begin
   if v_id > 5000 then
     return jsonb_build_object('r', 'limit');
   end if;
+  -- Asked for on the form: the player's own username, only when their profile is public now, and on one
+  -- name an auction (a second name from the same account is a friend's, and wears nobody's medals).
+  if (p_data ->> 'profile') = 'true' then
+    select n.username into v_username from public.usernames n
+     where n.user_id = p_user_id and n.taggable
+       and not exists (select 1 from private.auction_players x
+                        where x.code = p_code and x.username = n.username and x.status in ('pending', 'upcoming', 'sold', 'unsold'));
+  end if;
   begin
-    insert into private.auction_players (code, id, name, role, base, stats, status, source, ip_hash, user_id)
+    insert into private.auction_players (code, id, name, role, base, stats, status, source, ip_hash, user_id, username)
     values (p_code, v_id, p_data ->> 'name', nullif(p_data ->> 'role', ''), (a.settings ->> 'basePrice')::bigint,
-            coalesce(case when jsonb_typeof(p_data -> 'stats') = 'object' then p_data -> 'stats' end, '{}'::jsonb), 'pending', 'registered', p_ip_hash, p_user_id);
+            coalesce(case when jsonb_typeof(p_data -> 'stats') = 'object' then p_data -> 'stats' end, '{}'::jsonb), 'pending', 'registered', p_ip_hash, p_user_id, v_username);
     if jsonb_typeof(p_data -> 'photo') = 'object' then
       insert into private.auction_images (code, kind, id, mime, data) values (p_code, 'p', v_id, p_data -> 'photo' ->> 'mime', decode(p_data -> 'photo' ->> 'data', 'base64'));
       update private.auction_players set photo_v = 1 where code = p_code and id = v_id;

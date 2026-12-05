@@ -338,7 +338,12 @@ const SECTIONS: LegalSection[] = [
           shown. If you are the player: registering needs a sign-in, and your registration is kept with
           your account so that one account can put in at most 5 names for an auction. The organiser sees
           only what you typed, never your account, your number or your email, and neither does anyone
-          else. To limit misuse we also keep a one-way hash of the network a new auction or a
+          else, with one exception that is yours to choose: if your TapTurf profile is public, the form
+          offers &ldquo;Show my TapTurf profile and medals on my player card&rdquo;. Leave it ticked and
+          your username, your best medal and how many medals you have show on your card in that auction,
+          linked to your profile, for as long as &ldquo;Let others find and tag me&rdquo; is on; untick it,
+          or turn that switch off later, and they do not. An organiser can also link a player on their
+          list to a public TapTurf profile, which shows the same way. To limit misuse we also keep a one-way hash of the network a new auction or a
           registration came from for up to 48 hours. A photo is a picture of a person: add
           one only of someone who would be happy to see it on the big screen. A photo or logo you take
           off, and the photo of a player you remove or turn away, is cleared from our server at once; a
@@ -519,6 +524,8 @@ const SECTIONS: LegalSection[] = [
           <strong>Player auctions.</strong> Anyone with an auction&rsquo;s link can watch it, with no account:
           the teams, their owners&rsquo; names, purses and squads, every approved player with their role,
           numbers, note and photo, the bids as they happen and the results, squads and history afterwards.
+          A player linked to a public TapTurf profile also shows that profile&rsquo;s username and medals
+          on their card, only while the profile is public.
           An auction held for a TapTurf tournament kept with the same account shows its squads on that
           tournament&rsquo;s page too, and scoring one of its matches live starts with those players&rsquo;
           names. An auction&rsquo;s pages are hidden from search engines and listed nowhere on TapTurf.

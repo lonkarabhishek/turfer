@@ -6,6 +6,7 @@ import { ArrowRight, Check, Copy, Image as ImageIcon, Share2, Trophy } from "luc
 import { money, squadOf, teamMoney, topBuys, totals } from "@/lib/auction/rules";
 import { squadText } from "@/lib/auction/report";
 import type { Auction, Player, Team } from "@/lib/auction/types";
+import { CardRow, MedalPhoto } from "./PlayerCard";
 import { Amount, BigAmount, PlayerPhoto, RoleBadge, TeamMark, teamOf } from "./ui";
 import type { LiveAuction } from "./useAuction";
 import { Downloads } from "./results/Downloads";
@@ -285,19 +286,21 @@ function SquadCard({ auction, team, canShare, onPoster }: { auction: Auction; te
         ) : (
           <ol className="divide-y divide-white/5">
             {shown.map((p, i) => (
-              <li key={p.id} className="flex items-center gap-2.5 px-2 py-2">
-                <span className="auction-num w-5 shrink-0 text-right text-[12px] font-bold text-white/45">{i + 1}</span>
-                <PlayerPhoto code={auction.code} player={p} size={34} rounded="rounded-full" />
-                <div className="min-w-0 flex-1">
-                  <p className="break-words text-[14.5px] font-bold leading-tight">{p.name}</p>
-                  {(p.role || p.retained) && (
-                    <p className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <RoleBadge role={p.role} long />
-                      {p.retained && <span className="rounded-full border border-amber-300/50 bg-amber-300/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-amber-200">pre-selected</span>}
-                    </p>
-                  )}
-                </div>
-                <Amount value={p.price} unit={unit} className="shrink-0 text-[14.5px] font-extrabold" />
+              <li key={p.id}>
+                <CardRow player={p} className="flex items-center gap-2.5 px-2 py-2">
+                  <span className="auction-num w-5 shrink-0 text-right text-[12px] font-bold text-white/45">{i + 1}</span>
+                  <MedalPhoto code={auction.code} player={p} size={34} rounded="rounded-full" />
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-[14.5px] font-bold leading-tight">{p.name}</p>
+                    {(p.role || p.retained) && (
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <RoleBadge role={p.role} long />
+                        {p.retained && <span className="rounded-full border border-amber-300/50 bg-amber-300/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-amber-200">pre-selected</span>}
+                      </p>
+                    )}
+                  </div>
+                  <Amount value={p.price} unit={unit} className="shrink-0 text-[14.5px] font-extrabold" />
+                </CardRow>
               </li>
             ))}
           </ol>
@@ -338,33 +341,35 @@ function TopBuy({ auction, player, rank }: { auction: Auction; player: Player; r
   const times = player.base > 0 ? price / player.base : 0;
   const atBase = price === player.base;
   return (
-    <li className="flex items-center gap-2.5 py-2.5">
-      <span className={`auction-num inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold ${rank === 1 ? "auction-gold-fill" : rank <= 3 ? "bg-white/15 text-white" : "text-white/55"}`}>{rank}</span>
-      <PlayerPhoto code={auction.code} player={player} size={40} rounded="rounded-full" />
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-bold leading-tight">
-          <span className="min-w-0 break-words">{player.name}</span>
-          <RoleBadge role={player.role} />
-        </p>
-        {team && (
-          <p className="mt-1 flex items-start gap-1.5 text-[12.5px] font-semibold leading-tight text-white/75">
-            <TeamMark code={auction.code} team={team} size={16} className="!text-[7px]" />
-            <span className="min-w-0 break-words">{team.name}</span>
+    <li>
+      <CardRow player={player} className="flex items-center gap-2.5 py-2.5">
+        <span className={`auction-num inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold ${rank === 1 ? "auction-gold-fill" : rank <= 3 ? "bg-white/15 text-white" : "text-white/55"}`}>{rank}</span>
+        <MedalPhoto code={auction.code} player={player} size={40} rounded="rounded-full" />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-bold leading-tight">
+            <span className="min-w-0 break-words">{player.name}</span>
+            <RoleBadge role={player.role} />
           </p>
-        )}
-      </div>
-      <div className="shrink-0 text-right">
-        <p className={`text-[15px] font-extrabold ${rank === 1 ? "auction-gold" : ""}`}>
-          <Amount value={price} unit={auction.settings.unit} />
-        </p>
-        {times >= 2 ? (
-          <p className="mt-0.5 text-[11.5px] font-bold text-amber-200">{timesWords(price, player.base)} times base</p>
-        ) : atBase ? (
-          <p className="mt-0.5 text-[11.5px]" style={{ color: "var(--au-dim)" }}>
-            at base price
+          {team && (
+            <p className="mt-1 flex items-start gap-1.5 text-[12.5px] font-semibold leading-tight text-white/75">
+              <TeamMark code={auction.code} team={team} size={16} className="!text-[7px]" />
+              <span className="min-w-0 break-words">{team.name}</span>
+            </p>
+          )}
+        </div>
+        <div className="shrink-0 text-right">
+          <p className={`text-[15px] font-extrabold ${rank === 1 ? "auction-gold" : ""}`}>
+            <Amount value={price} unit={auction.settings.unit} />
           </p>
-        ) : null}
-      </div>
+          {times >= 2 ? (
+            <p className="mt-0.5 text-[11.5px] font-bold text-amber-200">{timesWords(price, player.base)} times base</p>
+          ) : atBase ? (
+            <p className="mt-0.5 text-[11.5px]" style={{ color: "var(--au-dim)" }}>
+              at base price
+            </p>
+          ) : null}
+        </div>
+      </CardRow>
     </li>
   );
 }
@@ -381,15 +386,17 @@ function Unsold({ auction, unsold, upcoming, done }: { auction: Auction; unsold:
       {unsold.length > 0 && (
         <ul className="divide-y divide-white/5">
           {shown.map((p) => (
-            <li key={p.id} className="flex items-center gap-2.5 py-2">
-              <PlayerPhoto code={auction.code} player={p} size={32} rounded="rounded-full" />
-              <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-[14.5px] font-semibold leading-tight text-white/90">
-                <span className="min-w-0 break-words">{p.name}</span>
-                <RoleBadge role={p.role} />
-              </p>
-              <p className="shrink-0 text-right text-[12px]" style={{ color: "var(--au-dim)" }}>
-                base <Amount value={p.base} unit={auction.settings.unit} className="text-[13px] font-semibold text-white/80" />
-              </p>
+            <li key={p.id}>
+              <CardRow player={p} className="flex items-center gap-2.5 py-2">
+                <MedalPhoto code={auction.code} player={p} size={32} rounded="rounded-full" />
+                <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-[14.5px] font-semibold leading-tight text-white/90">
+                  <span className="min-w-0 break-words">{p.name}</span>
+                  <RoleBadge role={p.role} />
+                </p>
+                <p className="shrink-0 text-right text-[12px]" style={{ color: "var(--au-dim)" }}>
+                  base <Amount value={p.base} unit={auction.settings.unit} className="text-[13px] font-semibold text-white/80" />
+                </p>
+              </CardRow>
             </li>
           ))}
         </ul>

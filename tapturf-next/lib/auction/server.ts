@@ -7,6 +7,7 @@ import { getTournament } from "../tournament/server";
 import { mintAuctionCode } from "./codes";
 import { opData } from "./payload";
 import { toAuction, toHistory, toManage, toMine } from "./read";
+import { toTags, type PlayerTags } from "./tags";
 import { AUCTION_EVENT, auctionTopic, type ActAnswer, type Auction, type AuctionError, type CreateBody, type HistoryItem, type Manage, type MineItem, type Op, type Role, type Stats } from "./types";
 
 /**
@@ -423,7 +424,7 @@ export async function manageAuction(code: string, secret: string): Promise<{ ok:
  * not there: the registration is then made without one (the route has still verified the sign-in), and the
  * database is asked for the new function again after a minute.
  */
-export async function registerPlayer(code: string, input: { name: string; role: Role | null; stats: Stats; photo?: { mime: string; data: string } }, ipHash: string, userId: string, now = Date.now()): Promise<"ok" | AuctionError> {
+export async function registerPlayer(code: string, input: { name: string; role: Role | null; stats: Stats; photo?: { mime: string; data: string }; profile?: true }, ipHash: string, userId: string, now = Date.now()): Promise<"ok" | AuctionError> {
   const key = auctionKey();
   if (!key) return "unavailable";
   try {
@@ -486,6 +487,37 @@ export async function auctionImage(code: string, kind: "p" | "t", id: number, se
   } catch {
     return "unavailable";
   }
+}
+
+/** Before 20261218_auction_tags.sql the function is not there: left alone a minute per instance. */
+let tagsOffUntil = 0;
+
+/**
+ * The players of an auction who are tagged with a TapTurf profile that is public right now, with its best medal
+ * (the medal on a player's card). Kept a minute in the data cache under the auction's own tag. A database without
+ * the function answers no tags; throws when it could not be asked.
+ */
+export async function auctionTags(code: string, now = Date.now()): Promise<PlayerTags> {
+  const key = auctionKey();
+  if (!key || now < tagsOffUntil) return {};
+  const read = unstable_cache(
+    async (): Promise<PlayerTags | "off"> => {
+      const { data, error } = await createReadOnlyClient().rpc("auction_tags", { p_key: key, p_code: code });
+      if (error) {
+        if (missingFn(error.code)) return "off";
+        throw new Error(`auction tags failed: ${error.code} ${error.message}`);
+      }
+      return toTags(data);
+    },
+    ["auction-tags", code],
+    { revalidate: 60, tags: [`auction:${code}`] },
+  );
+  const out = await read();
+  if (out === "off") {
+    tagsOffUntil = now + 60_000;
+    return {};
+  }
+  return out;
 }
 
 /** Before 20261216_auctions.sql the function is not there: left alone a minute per instance. */

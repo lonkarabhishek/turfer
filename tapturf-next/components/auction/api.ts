@@ -1,6 +1,7 @@
 import { hasSignIn, signInKnown, signInToken } from "@/lib/account/client";
 import type { ActResponse, Auction, AuctionError, BidResponse, CreateBody, CreateResponse, HistoryItem, Manage, MineItem, Op, Role, Stats } from "@/lib/auction/types";
 import { toAuction, toHistory, toManage, toMine } from "@/lib/auction/read";
+import { readTags, type PlayerTags } from "@/lib/auction/tags";
 
 /**
  * The browser's side of live auctions: the calls to /api/auction
@@ -100,7 +101,13 @@ export async function settle(code: string): Promise<{ rev: number | null; moved:
   return { rev: typeof b.rev === "number" ? b.rev : null, moved: b.moved === true };
 }
 
-export type RegisterBody = { name: string; role: Role | null; stats: Stats; photo?: { mime: string; data: string } };
+export type RegisterBody = { name: string; role: Role | null; stats: Stats; photo?: { mime: string; data: string }; profile?: true };
+
+/** The players tagged with a public TapTurf profile, with its best medal. null: it could not be read (keep what you have). */
+export async function readPlayerTags(code: string): Promise<PlayerTags | null> {
+  const r = await call<{ tags?: unknown }>(`/api/auction/${code}/tags`);
+  return r.status === 200 ? readTags((r.body as { tags?: unknown }).tags) : null;
+}
 export async function register(code: string, body: RegisterBody): Promise<{ ok: true } | { error: AuctionError; field?: string }> {
   const r = await call<{ ok?: boolean }>(`/api/auction/${code}/register`, { method: "POST", body: JSON.stringify(body) }, await token());
   const b = r.body as { ok?: unknown; error?: unknown; field?: unknown };
