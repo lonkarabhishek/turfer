@@ -72,6 +72,7 @@ export function Results({ live, secret }: { live: LiveAuction; secret?: string |
         <dl className="relative mt-4 grid grid-cols-2 gap-2 @xl:grid-cols-3 @3xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,2.1fr)]">
           <Tile label="Players sold">
             <span className="auction-num text-[26px] font-black leading-none @xl:text-3xl">{all.sold}</span>
+            {all.pre > 0 && <span className="mt-1 block text-[12px] font-semibold text-amber-200/90">and {all.pre} pre-selected</span>}
           </Tile>
           <Tile label="Unsold">
             <span className="auction-num text-[26px] font-black leading-none @xl:text-3xl">{all.unsold}</span>
@@ -292,7 +293,7 @@ function SquadCard({ auction, team, canShare, onPoster }: { auction: Auction; te
                   {(p.role || p.retained) && (
                     <p className="mt-1 flex flex-wrap items-center gap-1.5">
                       <RoleBadge role={p.role} long />
-                      {p.retained && <span className="rounded-full border border-amber-300/50 bg-amber-300/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-amber-200">kept</span>}
+                      {p.retained && <span className="rounded-full border border-amber-300/50 bg-amber-300/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-amber-200">pre-selected</span>}
                     </p>
                   )}
                 </div>

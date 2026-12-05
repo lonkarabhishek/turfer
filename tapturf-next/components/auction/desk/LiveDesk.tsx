@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, History, MonitorPlay, Play, RotateCcw } from "lucide-react";
-import { money, totals } from "@/lib/auction/rules";
+import { money, soldWords, totals } from "@/lib/auction/rules";
 import type { Auction } from "@/lib/auction/types";
 import { BidTicker, RecentSales } from "../Feed";
 import { Results } from "../Results";
@@ -199,6 +199,11 @@ function StatusBar({ live, sound, onHistory }: { live: LiveAuction; sound: { on:
           {statusWord(auction)}
         </span>
         <span className="auction-num whitespace-nowrap">
+          {all.pre > 0 && (
+            <>
+              <b className="font-bold text-white/90">{all.pre}</b> pre-selected ·{" "}
+            </>
+          )}
           <b className="font-bold text-white/90">{all.sold}</b> sold · <b className="font-bold text-white/90">{all.unsold}</b> unsold · <b className="font-bold text-white/90">{all.upcoming}</b> to come
         </span>
         <span className="whitespace-nowrap rounded-full border border-white/15 px-2 py-0.5 text-[12px] font-semibold text-white/80">{auction.settings.mode === "online" ? "Owners bid from phones" : "Bids at the desk"}</span>
@@ -270,7 +275,7 @@ function Done({ c }: { c: Controls }) {
         <p className="auction-label">That&apos;s a wrap</p>
         <h2 className="mt-1 text-2xl font-extrabold tracking-tight">The auction is finished</h2>
         <p className="auction-num mt-1 text-[13px]" style={{ color: "var(--au-dim)" }}>
-          {all.sold} sold · {money(all.spent, unit)} spent{all.unsold ? ` · ${all.unsold} unsold` : ""}
+          {soldWords(all)} · {money(all.spent, unit)} spent{all.unsold ? ` · ${all.unsold} unsold` : ""}
           {all.upcoming ? ` · ${all.upcoming} never came up` : ""}
         </p>
       </div>

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { MonitorPlay, Search, Share2, Trophy } from "lucide-react";
-import { totals } from "@/lib/auction/rules";
+import { soldWords, totals } from "@/lib/auction/rules";
 import type { Auction, PlayerStatus } from "@/lib/auction/types";
 import { BidTicker, RecentSales } from "./Feed";
 import { PlayerRow, SquadList } from "./Lists";
@@ -82,7 +82,7 @@ export function Watch({ initial, serverNow }: { initial: Auction; serverNow: num
               <LiveDot joined={live.joined} stale={live.stale} live={auction.status === "live"} />
               <span className="font-semibold text-white/90">{statusWord(auction)}</span>
               <span>
-                {all.sold} sold · {all.upcoming} to come
+                {soldWords(all)} · {all.upcoming} to come
               </span>
             </p>
             {auction.tournament && (

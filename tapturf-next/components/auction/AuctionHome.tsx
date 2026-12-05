@@ -206,7 +206,7 @@ function YourAuctions() {
           if (a === undefined || a === null) return [r];
           // Taken down since: nothing to open.
           if (a === "gone" || a.status === "removed") return [];
-          return [{ ...r, name: a.name, status: a.status, teams: a.teams.length, players: a.players.length, sold: totals(a).sold }];
+          return [{ ...r, name: a.name, status: a.status, teams: a.teams.length, players: a.players.length, sold: totals(a).sold + totals(a).pre }];
         }),
       );
     }, 0);

@@ -1,26 +1,29 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, ImagePlus, Link2, Loader2, Pencil, Plus, RefreshCw, Trash2, UserRound } from "lucide-react";
+import { Check, ImagePlus, Link2, Loader2, Pencil, Plus, RefreshCw, Star, Trash2, Undo2, UserRound } from "lucide-react";
 import { Sheet } from "@/components/account/Sheet";
-import { money, teamMoney } from "@/lib/auction/rules";
-import { MAX_AMOUNT, MAX_TEAMS, MIN_TEAMS, OWNER_MAX, SHORT_MAX, TEAM_COLORS, TEAM_MAX, type Auction, type Team, type Unit } from "@/lib/auction/types";
+import { keepRoom, money, preselectedOf, teamMoney } from "@/lib/auction/rules";
+import { MAX_AMOUNT, MAX_TEAMS, MIN_TEAMS, OWNER_MAX, ROLE_LABEL, SHORT_MAX, TEAM_COLORS, TEAM_MAX, type Auction, type Player, type Team, type Unit } from "@/lib/auction/types";
 import { errorText } from "../api";
 import { smallImage } from "../imageFile";
 import { Amount, TeamMark, inkOn } from "../ui";
 import { AmountField, ConfirmSheet, INPUT, LABEL, amountOf } from "./SettingsTab";
 import { LinkActions, QUIET_BUTTON, useOrigin } from "./ShareTab";
 import type { DeskCtx } from "./types";
+import { PreselectSheet } from "./players/PreselectSheet";
 
 /**
  * The desk's Teams tab: every team with its money and squad, and the one
  * thing only the organiser has, each owner's bidding link. A team is
- * added, edited (its own purse too) or removed here, and given a logo.
+ * added, edited (its own purse too) or removed here, and given a logo,
+ * and its pre-selected players (an icon player, a captain: whoever it
+ * already has before the bidding) are added and listed on its card.
  */
 
 const COLOR_NAMES = ["Red", "Amber", "Green", "Sky blue", "Violet", "Pink", "Orange", "Teal", "Blue", "Lime", "Magenta", "Slate", "Dark red", "Gold", "Emerald", "Indigo"];
 
-type Open = { kind: "add" } | { kind: "edit" | "remove" | "token"; id: number } | null;
+type Open = { kind: "add" } | { kind: "edit" | "remove" | "token" | "pre"; id: number } | null;
 
 export function TeamsTab({ desk }: { desk: DeskCtx }) {
   const { live, manage, busy, run, say } = desk;
@@ -77,12 +80,13 @@ export function TeamsTab({ desk }: { desk: DeskCtx }) {
 
       <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
         {auction.teams.map((team) => (
-          <TeamCard key={team.id} desk={desk} team={team} link={origin && manage?.tokens[String(team.id)] ? `${origin}/auction/${auction.code}/bid#t=${manage.tokens[String(team.id)]}` : ""} onEdit={() => setOpen({ kind: "edit", id: team.id })} onRemove={() => askRemove(team)} onNewLink={() => setOpen({ kind: "token", id: team.id })} />
+          <TeamCard key={team.id} desk={desk} team={team} link={origin && manage?.tokens[String(team.id)] ? `${origin}/auction/${auction.code}/bid#t=${manage.tokens[String(team.id)]}` : ""} onEdit={() => setOpen({ kind: "edit", id: team.id })} onRemove={() => askRemove(team)} onNewLink={() => setOpen({ kind: "token", id: team.id })} onPreselect={() => setOpen({ kind: "pre", id: team.id })} />
         ))}
       </ul>
 
       {open?.kind === "add" && <TeamSheet desk={desk} team={null} onClose={() => setOpen(null)} />}
       {open?.kind === "edit" && target && <TeamSheet desk={desk} team={target} onClose={() => setOpen(null)} />}
+      {open?.kind === "pre" && target && <PreselectSheet desk={desk} team={target} onClose={() => setOpen(null)} />}
       {open?.kind === "remove" && target && (
         <ConfirmSheet title={`Remove ${target.name}?`} action="Remove team" danger busy={busy} onConfirm={() => void remove(target)} onClose={() => setOpen(null)}>
           <p>The team comes off every screen and its owner&apos;s link stops working at once.</p>
@@ -111,7 +115,7 @@ function Stat({ label, value, unit, strong = false }: { label: string; value: nu
   );
 }
 
-function TeamCard({ desk, team, link, onEdit, onRemove, onNewLink }: { desk: DeskCtx; team: Team; link: string; onEdit: () => void; onRemove: () => void; onNewLink: () => void }) {
+function TeamCard({ desk, team, link, onEdit, onRemove, onNewLink, onPreselect }: { desk: DeskCtx; team: Team; link: string; onEdit: () => void; onRemove: () => void; onNewLink: () => void; onPreselect: () => void }) {
   const { live, busy, run, say } = desk;
   const { auction } = live;
   const unit = auction.settings.unit;
@@ -121,6 +125,13 @@ function TeamCard({ desk, team, link, onEdit, onRemove, onNewLink }: { desk: Des
   const [sending, setSending] = useState(false);
   const leading = auction.lot?.team === team.id;
   const max = auction.settings.maxSquad;
+  const pre = preselectedOf(auction, team.id);
+  const squadFull = keepRoom(team, auction).full;
+  const release = async (p: Player) => {
+    const r = await run({ op: "release", id: p.id }, { quiet: true });
+    if (r.ok) say(`${p.name} is back on the players list${(p.price ?? 0) > 0 ? `, and ${money(p.price ?? 0, unit)} is back in ${team.name}'s purse` : ""}.`);
+    else say(r.error === "closed" ? "The auction is finished. Open it again in Settings to change a squad." : errorText(r.error, r.field), "error");
+  };
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -181,6 +192,38 @@ function TeamCard({ desk, team, link, onEdit, onRemove, onNewLink }: { desk: Des
             </div>
             {m.needed > 0 && <p className="shrink-0 text-[12px] text-primary-500">needs {m.needed} more</p>}
           </div>
+        </div>
+
+        <div className="mt-3 rounded-xl border border-primary-200 p-3">
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-primary-900">
+            <Star className="h-4 w-4 shrink-0 text-amber-500" aria-hidden />
+            <span className="min-w-0 flex-1 truncate">Pre-selected players</span>
+            {pre.length > 0 && <span className="shrink-0 text-[12px] font-semibold tabular-nums text-primary-500">{pre.length}</span>}
+          </p>
+          {pre.length === 0 ? (
+            <p className="mt-1 text-[13px] leading-snug text-primary-500">An icon player, a captain, anyone this team already has. They skip the bidding and everyone sees them in the squad from the start.</p>
+          ) : (
+            <ul className="mt-1.5 divide-y divide-primary-100">
+              {pre.map((p) => (
+                <li key={p.id} className="flex min-h-[44px] items-center gap-2 py-1">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-semibold text-primary-900">{p.name}</span>
+                    <span className="block truncate text-[12px] text-primary-500">{[p.role ? ROLE_LABEL[p.role] : "", (p.price ?? 0) > 0 ? `${money(p.price ?? 0, unit)} off the purse` : "Nothing off the purse"].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  {!done && (
+                    <button type="button" onClick={() => void release(p)} disabled={busy} aria-label={`Take ${p.name} out of ${team.name}'s squad, back to the players list`} className={`${quiet} shrink-0 !px-2.5`}>
+                      <Undo2 className="h-4 w-4" aria-hidden /> Release
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!done && (
+            <button type="button" onClick={onPreselect} disabled={busy || squadFull} className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border-2 border-primary-200 px-4 text-[14px] font-semibold text-primary-800 hover:border-primary-400 disabled:opacity-50">
+              <Plus className="h-4 w-4" aria-hidden /> {squadFull ? "Squad is full" : "Add a pre-selected player"}
+            </button>
+          )}
         </div>
 
         <div className="mt-3 rounded-xl border border-primary-200 p-3">

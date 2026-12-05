@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { lotNext, money, totals } from "@/lib/auction/rules";
+import { lotNext, money, soldWords, totals } from "@/lib/auction/rules";
 import type { Auction, Last } from "@/lib/auction/types";
 import { Confetti } from "./Confetti";
 import type { SoundName } from "./sound";
@@ -172,11 +172,11 @@ function Waiting({ live, size }: { live: LiveAuction; size: Size }) {
   if (auction.status === "setup") {
     label = "TapTurf auction";
     title = auction.name;
-    line = `${auction.teams.length} teams · ${all.players} ${all.players === 1 ? "player" : "players"} · starting soon`;
+    line = `${auction.teams.length} teams · ${all.players} ${all.players === 1 ? "player" : "players"}${all.pre > 0 ? ` · ${all.pre} pre-selected` : ""} · starting soon`;
   } else if (auction.status === "done") {
     label = "That's a wrap";
     title = "Auction complete";
-    line = `${all.sold} sold · ${money(all.spent, unit)} spent${all.unsold ? ` · ${all.unsold} unsold` : ""}`;
+    line = `${soldWords(all)} · ${money(all.spent, unit)} spent${all.unsold ? ` · ${all.unsold} unsold` : ""}`;
   } else if (auction.paused) {
     label = "Paused";
     title = "Back in a moment";
@@ -184,7 +184,7 @@ function Waiting({ live, size }: { live: LiveAuction; size: Size }) {
     title = `Next player in ${Math.ceil(until / 1000)}`;
   } else if (all.upcoming === 0) {
     title = all.unsold ? "Unsold players may come back" : "Every player has been through";
-    line = `${all.sold} sold${all.unsold ? ` · ${all.unsold} unsold` : ""}`;
+    line = `${soldWords(all)}${all.unsold ? ` · ${all.unsold} unsold` : ""}`;
   }
   return (
     <div className={`${t.pad} flex ${size === "screen" ? "h-full" : "min-h-[14rem]"} flex-col items-center justify-center text-center`}>

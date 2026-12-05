@@ -28,6 +28,7 @@ export function summaryRows(a: Auction): Cell[][] {
   }
   const all = totals(a);
   rows.push([]);
+  rows.push(["Players pre-selected", all.pre]);
   rows.push(["Players sold", all.sold]);
   rows.push(["Players unsold", all.unsold]);
   rows.push(["Still to come", all.upcoming]);
@@ -37,14 +38,14 @@ export function summaryRows(a: Auction): Cell[][] {
 
 export function squadRows(a: Auction): Cell[][] {
   const rows: Cell[][] = [["Team", "No.", "Player", "Role", "Price", "How"]];
-  for (const t of a.teams) squadOf(a, t.id).forEach((p, i) => rows.push([t.name, i + 1, p.name, role(p), p.price, p.retained ? "Kept" : "Bought"]));
+  for (const t of a.teams) squadOf(a, t.id).forEach((p, i) => rows.push([t.name, i + 1, p.name, role(p), p.price, p.retained ? "Pre-selected" : "Bought"]));
   return rows;
 }
 
 export function playerRows(a: Auction): Cell[][] {
   const rows: Cell[][] = [["Player", "Role", "Set", "Base price", "Result", "Team", "Price", "Matches", "Runs", "Wickets", "Note"]];
   for (const p of a.players) {
-    const result = p.status === "sold" ? (p.retained ? "Kept" : "Sold") : p.status === "unsold" ? "Unsold" : "Still to come";
+    const result = p.status === "sold" ? (p.retained ? "Pre-selected" : "Sold") : p.status === "unsold" ? "Unsold" : "Still to come";
     rows.push([p.name, role(p), p.set ?? "", p.base, result, teamName(a, p.team), p.price, p.stats.matches ?? null, p.stats.runs ?? null, p.stats.wickets ?? null, p.stats.note ?? ""]);
   }
   return rows;
@@ -88,7 +89,7 @@ export function historyLine(a: Pick<Auction, "teams" | "players">, e: HistoryIte
     case "undo":
       return e.what === "bid" ? `Undo: ${t}'s bid for ${p} taken back` : e.what === "sold" ? `Undo: ${p}'s sale to ${t} reversed` : e.what === "unsold" ? `Undo: ${p} back on the block` : `Undo: ${p} taken off the block`;
     case "retain":
-      return `${p} kept by ${t}`;
+      return `${p} pre-selected by ${t}`;
     case "release":
       return `${p} released by ${t}`;
     case "back":
@@ -132,6 +133,6 @@ export function fileBase(name: string): string {
 /** A team's squad as text to paste into a chat. */
 export function squadText(a: Auction, team: Team, fmt: (n: number) => string): string {
   const m = teamMoney(team, a.players, a.settings);
-  const lines = squadOf(a, team.id).map((p, i) => `${i + 1}. ${p.name}${p.role ? ` (${ROLE_LABEL[p.role]})` : ""} - ${fmt(p.price ?? 0)}${p.retained ? " (kept)" : ""}`);
+  const lines = squadOf(a, team.id).map((p, i) => `${i + 1}. ${p.name}${p.role ? ` (${ROLE_LABEL[p.role]})` : ""} - ${fmt(p.price ?? 0)}${p.retained ? " (pre-selected)" : ""}`);
   return [`${team.name} - ${a.name}`, ...lines, `Spent ${fmt(m.spent)}, ${fmt(m.left)} left`].join("\n");
 }

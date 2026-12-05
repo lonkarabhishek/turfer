@@ -134,9 +134,9 @@ test("the reports agree with the auction", () => {
     ["Titans", "Asha", 2, 10_000, 5500, 4500, "Rohan", 4000],
     ["Kings", "", 1, 12_000, 6000, 6000, "Kedar", 6000],
   ]);
-  assert.deepEqual(summaryRows(A).slice(-4), [["Players sold", 3], ["Players unsold", 1], ["Still to come", 1], ["Spent in all", 11_500]]);
-  assert.deepEqual(squadRows(A).slice(1), [["Titans", 1, "Imran", "All-rounder", 1500, "Kept"], ["Titans", 2, "Rohan", "Batter", 4000, "Bought"], ["Kings", 1, "Kedar", "", 6000, "Bought"]]);
-  assert.deepEqual(playerRows(A).map((r) => r[4]).slice(1), ["Sold", "Kept", "Sold", "Unsold", "Still to come"]);
+  assert.deepEqual(summaryRows(A).slice(-5), [["Players pre-selected", 1], ["Players sold", 2], ["Players unsold", 1], ["Still to come", 1], ["Spent in all", 11_500]]);
+  assert.deepEqual(squadRows(A).slice(1), [["Titans", 1, "Imran", "All-rounder", 1500, "Pre-selected"], ["Titans", 2, "Rohan", "Batter", 4000, "Bought"], ["Kings", 1, "Kedar", "", 6000, "Bought"]]);
+  assert.deepEqual(playerRows(A).map((r) => r[4]).slice(1), ["Sold", "Pre-selected", "Sold", "Unsold", "Still to come"]);
   assert.deepEqual(topRows(A).slice(1).map((r) => r[1]), ["Kedar", "Rohan"], "kept players are not buys");
   assert.deepEqual(unsoldRows(A).slice(1), [["Ajay", "", "", 1000]]);
   const history = [
@@ -154,7 +154,7 @@ test("the reports agree with the auction", () => {
   assert.equal(reportSheets(A, null).length, 5);
   assert.equal(fileBase(A.name), "sunday-premier-league-auction");
   assert.equal(fileBase("!!!"), "tapturf-auction");
-  assert.equal(squadText(A, A.teams[0], (n) => money(n, "points")), "Titans - Sunday Premier League!\n1. Imran (All-rounder) - 1,500 pts (kept)\n2. Rohan (Batter) - 4,000 pts\nSpent 5,500 pts, 4,500 pts left");
+  assert.equal(squadText(A, A.teams[0], (n) => money(n, "points")), "Titans - Sunday Premier League!\n1. Imran (All-rounder) - 1,500 pts (pre-selected)\n2. Rohan (Batter) - 4,000 pts\nSpent 5,500 pts, 4,500 pts left");
 });
 
 test("the whole workbook writes and reads back", async () => {

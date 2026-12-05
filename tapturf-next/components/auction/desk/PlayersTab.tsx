@@ -91,7 +91,7 @@ export function PlayersTab({ desk }: { desk: DeskCtx }) {
     return auction.players.filter((p) => (filter === "all" || p.status === filter) && (inSet === null || (p.set ?? "") === inSet) && (!q || p.name.toLowerCase().includes(q)));
   }, [auction.players, filter, inSet, find]);
 
-  const count = (f: Filter) => (f === "all" ? all.players : f === "sold" ? all.sold : f === "unsold" ? all.unsold : all.upcoming);
+  const count = (f: Filter) => (f === "all" ? all.players : f === "sold" ? all.sold + all.pre : f === "unsold" ? all.unsold : all.upcoming);
   const pick = <T,>(change: (v: T) => void) => (v: T) => {
     change(v);
     setShown(PAGE);
@@ -121,6 +121,7 @@ export function PlayersTab({ desk }: { desk: DeskCtx }) {
             {(
               [
                 [all.players, "on the list"],
+                [all.pre, "pre-selected"],
                 [all.sold, "sold"],
                 [all.unsold, "unsold"],
                 [waiting, "waiting for approval"],
@@ -246,7 +247,7 @@ export function PlayersTab({ desk }: { desk: DeskCtx }) {
           ) : (
             <div>
               <p className="mb-1.5 px-1 text-[12px] text-primary-500" role="status">
-                {list.length === all.players ? `${all.players} ${all.players === 1 ? "player" : "players"}` : `${list.length} of ${all.players} players`}. Tap one to edit, keep or remove.
+                {list.length === all.players ? `${all.players} ${all.players === 1 ? "player" : "players"}` : `${list.length} of ${all.players} players`}. Tap one to edit, pre-select for a team or remove.
               </p>
               <div className="overflow-hidden rounded-2xl border border-primary-200 bg-white">
                 <div className="hidden items-center gap-4 border-b border-primary-200 bg-primary-50 px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-primary-500 lg:flex" aria-hidden>

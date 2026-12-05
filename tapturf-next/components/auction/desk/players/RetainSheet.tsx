@@ -10,7 +10,8 @@ import type { DeskCtx } from "../types";
 import { ErrorLine, SheetHead, fieldCls, hintCls, labelCls, primaryBtn, quietBtn, typedAmount } from "./bits";
 
 /**
- * Keep a player for a team before (or outside) the bidding: the team and
+ * Pre-select a player from the list for a team (an icon player, a captain),
+ * before or outside the bidding: the team and
  * the price that comes off its purse. Nothing is offered that the server
  * would refuse (keepRoom, the database's own sums): a full squad can't be
  * picked, and a price can't be over what the team can spend while still
@@ -36,7 +37,7 @@ export function RetainSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (locked) return;
-    if (!picked) return setErr("Pick the team that keeps them.");
+    if (!picked) return setErr("Pick the team they are with.");
     if (badPrice) return setErr("That price doesn't look right. Type a whole number, or 0.");
     if (over) return;
     setErr("");
@@ -44,7 +45,7 @@ export function RetainSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
     const r = await desk.run({ op: "retain", id: player.id, team: picked.t.id, price: amount }, { quiet: true });
     setSending(false);
     if (r.ok) {
-      desk.say(`${player.name} is kept by ${picked.t.name}${amount > 0 ? ` for ${money(amount, unit)}` : ""}.`, "ok");
+      desk.say(`${player.name} is pre-selected for ${picked.t.name}${amount > 0 ? ` at ${money(amount, unit)}` : ""}.`, "ok");
       return onClose();
     }
     setErr(
@@ -53,7 +54,7 @@ export function RetainSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
         : r.error === "squad"
           ? `${picked.t.name}'s squad is full (${auction.settings.maxSquad} players). Pick another team.`
           : r.error === "bad"
-            ? `${player.name} can't be kept right now. They may be on the block or already with a team.`
+            ? `${player.name} can't be pre-selected right now. They may be on the block or already with a team.`
             : errorText(r.error, r.field),
     );
   };
@@ -61,7 +62,7 @@ export function RetainSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
   const title = `${uid}-title`;
   return (
     <Sheet labelledBy={title} onClose={onClose} locked={sending}>
-      <SheetHead id={title} title={`Keep ${player.name} for a team`} sub="They join that team's squad without going on the block, and the price comes off its purse." onClose={onClose} locked={sending} />
+      <SheetHead id={title} title={`Pre-select ${player.name} for a team`} sub="An icon player, a captain, anyone a team already has. They join that squad without going on the block, the price comes off its purse, and everyone watching sees them as pre-selected." onClose={onClose} locked={sending} />
       <form onSubmit={submit} noValidate className="space-y-5">
         <div>
           <p id={`${uid}-team`} className={labelCls}>
@@ -112,17 +113,17 @@ export function RetainSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
                   ? `${picked.t.name} has nothing to spare: what it has left is needed to fill its squad.`
                   : `${picked.t.name} can spend ${money(picked.room.max, unit)} at most and still fill its squad.`
                 : amount === 0
-                  ? "0 keeps them without touching the purse."
+                  ? "0 leaves the purse as it is."
                   : picked
                     ? `${picked.t.name} will have ${money(picked.m.left - amount, unit)} left.`
-                    : `${money(amount, unit)} comes off the team's purse. Type 0 to keep them for nothing.`}
+                    : `${money(amount, unit)} comes off the team's purse. Type 0 to leave the purse as it is.`}
           </p>
         </div>
 
         <ErrorLine>{err}</ErrorLine>
         <div className="flex flex-col gap-2 min-[420px]:flex-row-reverse">
           <button type="submit" disabled={locked || over || badPrice} className={`${primaryBtn} min-[420px]:flex-1`}>
-            {sending ? "Saving" : picked ? `Keep for ${picked.t.short ?? picked.t.name}` : "Keep for a team"}
+            {sending ? "Saving" : picked ? `Pre-select for ${picked.t.short ?? picked.t.name}` : "Pre-select for a team"}
           </button>
           <button type="button" disabled={sending} onClick={onClose} className={`${quietBtn} min-[420px]:flex-1`}>
             Cancel

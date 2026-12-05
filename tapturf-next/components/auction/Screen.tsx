@@ -152,6 +152,11 @@ export function Screen({ initial, serverNow }: { initial: Auction; serverNow: nu
             ))}
           </dl>
           <p className="mt-[clamp(0.4rem,0.8vw,0.9rem)] text-center text-[clamp(0.7rem,1vw,1.1rem)]" style={{ color: "var(--au-dim)" }}>
+            {all.pre > 0 && (
+              <>
+                <span className="auction-num font-bold text-amber-200">{all.pre}</span> pre-selected ·{" "}
+              </>
+            )}
             Spent so far <span className="auction-num font-bold text-white">{money(all.spent, unit)}</span>
           </p>
           {follow && (

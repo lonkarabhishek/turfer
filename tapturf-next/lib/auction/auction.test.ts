@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { mintAuctionCode, verifyAuctionCode } from "./codes";
 import { cleanText, opData, readBid, readCreate, readImage, readOp, readRegister } from "./payload";
 import { toAuction, toHistory, toManage, toMine } from "./read";
-import { bidCheck, bidChoices, clockLeft, keepRoom, money, nextBid, settingsWhy, setsOf, shortAmount, squadOf, stepAt, stepsFor, teamMoney, topBuys, totals } from "./rules";
+import { PRESELECTED, soldWords, bidCheck, bidChoices, clockLeft, keepRoom, money, nextBid, preselectedOf, settingsWhy, setsOf, shortAmount, squadOf, stepAt, stepsFor, teamMoney, topBuys, totals } from "./rules";
 import { auctionSquads, squadNames, teamsForTournament } from "./squads";
 import { keepDesk, keepOwner, readStore, STORE_MAX, tokenFromHash } from "./store";
 import { defaultSettings, type Auction, type Player, type Settings, type Team } from "./types";
@@ -117,7 +117,9 @@ test("totals, squads, top buys and sets", () => {
   ];
   const a = auction({ players });
   const t = totals(a);
-  assert.deepEqual([t.players, t.sold, t.unsold, t.upcoming, t.spent, t.top?.id], [5, 3, 1, 1, 17_000, 3], "the dearest buy leaves kept players out");
+  assert.deepEqual([t.players, t.sold, t.pre, t.unsold, t.upcoming, t.spent, t.top?.id], [5, 2, 1, 1, 1, 17_000, 3], "a pre-selected player is counted apart from the ones sold, and is never the dearest buy");
+  assert.equal(soldWords(t), "1 pre-selected · 2 sold");
+  assert.equal(soldWords({ sold: 4, pre: 0 }), "4 sold", "with nobody pre-selected the line is as it was");
   assert.deepEqual(squadOf(a, 1).map((p) => p.id), [2, 1], "kept players first");
   assert.deepEqual(topBuys(a, 5).map((p) => p.id), [3, 1]);
   assert.deepEqual(setsOf(players), ["A", "B", ""]);
@@ -341,4 +343,17 @@ test("an undo can name the event it reverses", () => {
   assert.deepEqual(op({ op: "undo", expect: 41 }), { op: "undo", expect: 41 });
   assert.equal(op({ op: "undo", expect: "41" }), "expect");
   assert.equal(op({ op: "undo", expect: 0 }), "expect");
+});
+
+test("pre-selected players: who a team already has before the bidding", () => {
+  const players = [
+    player(1, { name: "Icon One", status: "sold", team: 1, price: 0, retained: true }),
+    player(2, { name: "Bought", status: "sold", team: 1, price: 3000 }),
+    player(3, { name: "Captain", status: "sold", team: 1, price: 2000, retained: true }),
+    player(4, { name: "Other Team's", status: "sold", team: 2, price: 0, retained: true }),
+    player(5, { name: "Waiting" }),
+  ];
+  assert.deepEqual(preselectedOf({ players }, 1).map((p) => p.name), ["Icon One", "Captain"], "only this team's, never one it bought in the bidding");
+  assert.deepEqual(preselectedOf({ players }, 3), []);
+  assert.equal(PRESELECTED, "Pre-selected");
 });

@@ -30,7 +30,7 @@ export function PlayerRow({ auction, player, right, onPick }: { auction: Auction
                 <Amount value={player.price} unit={auction.settings.unit} />
               </p>
               <p className="max-w-[9rem] truncate text-[11px] font-semibold" style={{ color: team.color }}>
-                {player.retained ? "Kept · " : ""}
+                {player.retained ? "Pre-selected · " : ""}
                 {team.name}
               </p>
             </>
@@ -61,7 +61,7 @@ export function PlayerRow({ auction, player, right, onPick }: { auction: Auction
   );
 }
 
-/** A team's squad: its money in one line, then its players, kept ones first. */
+/** A team's squad: its money in one line, then its players, pre-selected ones first. */
 export function SquadList({ auction, team, className = "" }: { auction: Auction; team: Team; className?: string }) {
   const squad = squadOf(auction, team.id);
   const m = teamMoney(team, auction.players, auction.settings);
@@ -95,7 +95,7 @@ export function SquadList({ auction, team, className = "" }: { auction: Auction;
                     </p>
                     {p.retained && (
                       <p className="text-[11px]" style={{ color: "var(--au-dim)" }}>
-                        kept
+                        pre-selected
                       </p>
                     )}
                   </>

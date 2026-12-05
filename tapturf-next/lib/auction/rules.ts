@@ -58,6 +58,19 @@ export function teamMoney(team: Pick<Team, "id" | "purse">, players: Pick<Player
 }
 
 /**
+ * A player a team already had before the bidding (an icon player, a
+ * captain, an owner who plays): never on the block, in the squad from the
+ * start, the price the organiser gave off the purse. The database's word is
+ * "retained"; this is the one word every page, report and poster shows.
+ */
+export const PRESELECTED = "Pre-selected";
+
+/** A team's pre-selected players, in list order. */
+export function preselectedOf(a: Pick<Auction, "players">, teamId: number): Player[] {
+  return a.players.filter((p) => p.status === "sold" && p.retained && p.team === teamId);
+}
+
+/**
  * What a team can still take as a kept player (the desk's "keep for a
  * team"), by the database's own sums (retain in auction_act): its leading
  * bid on the open lot is a place taken and money as good as spent, and as
@@ -151,23 +164,34 @@ export function fullAmount(n: number): string {
 /* Reading the room                                                    */
 /* ------------------------------------------------------------------ */
 
-export type Totals = { players: number; sold: number; unsold: number; upcoming: number; spent: number; top: Player | null };
+/**
+ * sold: bought in the bidding. pre: pre-selected for a team before it. The two are never added together as
+ * "sold" (a hall that has not seen one bid must not read "4 sold"); spent is all the money off the purses, both kinds.
+ */
+export type Totals = { players: number; sold: number; pre: number; unsold: number; upcoming: number; spent: number; top: Player | null };
+
+/** "2 pre-selected · 5 sold": how players came to their squads, in the words every page uses. */
+export function soldWords(t: Pick<Totals, "sold" | "pre">): string {
+  return `${t.pre > 0 ? `${t.pre} pre-selected · ` : ""}${t.sold} sold`;
+}
 
 export function totals(a: Pick<Auction, "players">): Totals {
   let sold = 0;
+  let pre = 0;
   let unsold = 0;
   let upcoming = 0;
   let spent = 0;
   let top: Player | null = null;
   for (const p of a.players) {
     if (p.status === "sold") {
-      sold++;
+      if (p.retained) pre++;
+      else sold++;
       spent += p.price ?? 0;
       if (!p.retained && (top === null || (p.price ?? 0) > (top.price ?? 0))) top = p;
     } else if (p.status === "unsold") unsold++;
     else upcoming++;
   }
-  return { players: a.players.length, sold, unsold, upcoming, spent, top };
+  return { players: a.players.length, sold, pre, unsold, upcoming, spent, top };
 }
 
 /** A team's players, kept ones first, then in the order they were bought. */

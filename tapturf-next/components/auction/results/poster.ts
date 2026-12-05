@@ -1,4 +1,4 @@
-import { money, squadOf, teamMoney, topBuys, totals } from "@/lib/auction/rules";
+import { PRESELECTED, money, squadOf, teamMoney, topBuys, totals } from "@/lib/auction/rules";
 import { ROLE_LABEL, ROLE_SHORT, type Auction, type Player, type Role, type Team } from "@/lib/auction/types";
 import { imageUrl } from "../api";
 import { initials, inkOn } from "../ui";
@@ -31,6 +31,8 @@ const INK = "#f8fafc";
 const DIM = "#94a3b8";
 const SOFT = "rgba(248, 250, 252, 0.82)";
 const GOLD = "#f5c451";
+/** The tag on a player a team had before the bidding (lib/auction/rules.ts PRESELECTED). */
+const PRE_TAG = PRESELECTED.toUpperCase();
 const ROLE_TINT: Record<Role, string> = { bat: "#38bdf8", bowl: "#f472b6", all: "#a3e635", wk: "#fbbf24" };
 
 type Ctx = CanvasRenderingContext2D;
@@ -445,7 +447,7 @@ function start(canvas: HTMLCanvasElement): Ctx | null {
   return c;
 }
 
-/** A small outlined tag: "KEPT". Answers its width. */
+/** A small outlined tag: "PRE-SELECTED". Answers its width. */
 function tag(c: Ctx, text: string, x: number, yMid: number, px: number): number {
   const padX = px * 0.5;
   const w = widthOf(c, text, px, 800) + px * 0.08 * (text.length - 1) + padX * 2;
@@ -553,7 +555,7 @@ export function drawSquadPoster(canvas: HTMLCanvasElement, a: Auction, team: Tea
       const textX = pad + noW + pad * 0.5 + d + pad * 0.75;
       const fullW = colW - textX - priceW - pad * (cols === 1 ? 1.9 : 1.7);
       // On one line the role and "kept" follow the name, so the name gives them room.
-      const after = (p: Player) => (two ? 0 : (p.role ? widthOf(c, ROLE_SHORT[p.role], rolePx, 800) + basePx * 0.45 : 0) + (p.retained ? widthOf(c, "KEPT", rolePx * 0.9, 800) + rolePx * 1.6 + basePx * 0.4 : 0));
+      const after = (p: Player) => (two ? 0 : (p.role ? widthOf(c, ROLE_SHORT[p.role], rolePx, 800) + basePx * 0.45 : 0) + (p.retained ? widthOf(c, PRE_TAG, rolePx * 0.9, 800) + rolePx * 1.6 + basePx * 0.4 : 0));
       // One size for every name where that reads (the longest decides), so the list is even; a much longer one is made smaller alone.
       const even = Math.min(...squad.map((p) => fitPx(c, p.name, fullW - after(p), basePx, basePx * 0.8, 700)));
 
@@ -580,13 +582,13 @@ export function drawSquadPoster(canvas: HTMLCanvasElement, a: Auction, team: Tea
             const ry = mid + h * 0.27;
             let rx = x + textX;
             if (p.role) rx += line(c, ROLE_LABEL[p.role], rx, ry, { px: rolePx, weight: 700, color: ROLE_TINT[p.role] }).w + rolePx * 0.6;
-            if (p.retained) tag(c, "KEPT", rx, ry - rolePx * 0.34, rolePx * 0.74);
+            if (p.retained) tag(c, PRE_TAG, rx, ry - rolePx * 0.34, rolePx * 0.74);
           }
         } else {
           const drew = line(c, p.name, x + textX, mid + even * 0.05, { px: even, weight: 700, max: nameMax, min: basePx * 0.5, baseline: "middle" });
           let rx = x + textX + drew.w + basePx * 0.45;
           if (p.role) rx += line(c, ROLE_SHORT[p.role], rx, mid + rolePx * 0.08, { px: rolePx, weight: 800, color: ROLE_TINT[p.role], baseline: "middle" }).w + basePx * 0.4;
-          if (p.retained) tag(c, "KEPT", rx, mid, rolePx * 0.9);
+          if (p.retained) tag(c, PRE_TAG, rx, mid, rolePx * 0.9);
         }
         drawMoney(c, prices[i], x + colW - pad * (cols === 1 ? 1.15 : 1), mid + pricePx * 0.35, pricePx);
       });
@@ -650,7 +652,7 @@ export function drawTeamsPoster(canvas: HTMLCanvasElement, a: Auction, images: P
       y += name.px * 1.1;
     }
     y = y - name.px * 1.1 + 52;
-    const facts = [`${all.sold} sold`, `${all.unsold} unsold`, ...(a.status === "done" ? [] : [`${all.upcoming} to come`]), `${money(all.spent, unit)} spent in all`].join("  ·  ");
+    const facts = [...(all.pre > 0 ? [`${all.pre} pre-selected`] : []), `${all.sold} sold`, `${all.unsold} unsold`, ...(a.status === "done" ? [] : [`${all.upcoming} to come`]), `${money(all.spent, unit)} spent in all`].join("  ·  ");
     line(c, facts, M, y, { px: 29, weight: 600, color: SOFT, max: W - 2 * M, min: 18 });
     y += 34;
 

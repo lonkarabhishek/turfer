@@ -1,21 +1,24 @@
 "use client";
 
-import { teamMoney } from "@/lib/auction/rules";
+import { preselectedOf, teamMoney } from "@/lib/auction/rules";
 import type { Auction } from "@/lib/auction/types";
 import { Amount, TeamMark } from "./ui";
 
 /**
  * Every team at a glance: what it has left, how many players it holds, and
  * which one leads the bidding now. "strip" is the projector's row of
- * cards, "list" a phone's rows. `me` marks the viewer's own team.
+ * cards, "list" a phone's rows. `me` marks the viewer's own team. A team's
+ * pre-selected players (its icon player, its captain) are named on its
+ * card from the start, so the hall sees who each team already has.
  */
+const preLine = (names: string[]) => `★ ${names.join(", ")}`;
 export function TeamsRail({ auction, layout = "list", me = null, onPick, className = "" }: { auction: Auction; layout?: "strip" | "list"; me?: number | null; onPick?: (team: number) => void; className?: string }) {
   const { settings, lot } = auction;
-  const rows = auction.teams.map((t) => ({ t, m: teamMoney(t, auction.players, settings) }));
+  const rows = auction.teams.map((t) => ({ t, m: teamMoney(t, auction.players, settings), pre: preselectedOf(auction, t.id).map((p) => p.name) }));
   if (layout === "strip") {
     return (
       <ul className={`grid gap-[clamp(0.4rem,0.8vw,0.9rem)] ${className}`} style={{ gridTemplateColumns: `repeat(${Math.min(rows.length, rows.length > 8 ? Math.ceil(rows.length / 2) : rows.length)}, minmax(0, 1fr))` }}>
-        {rows.map(({ t, m }) => {
+        {rows.map(({ t, m, pre }) => {
           const leads = lot?.team === t.id;
           return (
             <li key={t.id} className={`auction-panel relative min-w-0 overflow-hidden px-[clamp(0.5rem,0.9vw,1rem)] py-[clamp(0.4rem,0.8vw,0.9rem)] ${leads ? "auction-leading" : ""}`} style={{ ["--au-team" as string]: t.color, borderColor: leads ? t.color : undefined, background: leads ? `${t.color}2e` : undefined }}>
@@ -30,6 +33,12 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
               <p className="text-[clamp(0.6rem,0.85vw,0.95rem)]" style={{ color: "var(--au-dim)" }}>
                 {m.squad}/{settings.maxSquad} players
               </p>
+              {pre.length > 0 && (
+                <p className="mt-[0.15em] line-clamp-2 text-[clamp(0.6rem,0.85vw,0.95rem)] font-semibold leading-snug text-amber-200/90" title={`Pre-selected: ${pre.join(", ")}`}>
+                  <span className="sr-only">Pre-selected: </span>
+                  {preLine(pre)}
+                </p>
+              )}
             </li>
           );
         })}
@@ -38,7 +47,7 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
   }
   return (
     <ul className={`space-y-2 ${className}`}>
-      {rows.map(({ t, m }) => {
+      {rows.map(({ t, m, pre }) => {
         const leads = lot?.team === t.id;
         const mine = me === t.id;
         const used = t.purse > 0 ? Math.min(100, Math.round((m.spent / t.purse) * 100)) : 0;
@@ -62,6 +71,12 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
                 {m.squad}/{settings.maxSquad} players{m.needed > 0 ? ` · needs ${m.needed} more` : ""}
                 {t.owner ? ` · ${t.owner}` : ""}
               </p>
+              {pre.length > 0 && (
+                <p className="mt-0.5 line-clamp-2 break-words text-[12px] font-semibold leading-snug text-amber-200/90 [overflow-wrap:anywhere]">
+                  <span className="sr-only">Pre-selected: </span>
+                  {preLine(pre)}
+                </p>
+              )}
             </div>
             <div className="shrink-0 text-right">
               <p className="text-[15px] font-extrabold">

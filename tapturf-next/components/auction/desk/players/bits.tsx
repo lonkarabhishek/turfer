@@ -64,7 +64,7 @@ export function statusText(a: Pick<Auction, "teams" | "lot" | "settings">, p: Pl
   if (p.status === "sold") {
     const team = teamOf(a, p.team)?.name ?? "a team";
     const price = p.price ? ` for ${money(p.price, a.settings.unit)}` : "";
-    return p.retained ? `Kept by ${team}${price}` : `Sold to ${team}${price}`;
+    return p.retained ? `Pre-selected by ${team}${price}` : `Sold to ${team}${price}`;
   }
   return "To come";
 }

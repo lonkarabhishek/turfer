@@ -113,13 +113,13 @@ export function PlayerMenu({ desk, player, onClose, onEdit, onRetain }: { desk: 
             <Action icon={<Pencil className="h-4 w-4" />} label="Edit details" sub={onBlock || sold ? "Everything but the base price" : undefined} onClick={onEdit} disabled={locked} />
             <Action icon={<Camera className="h-4 w-4" />} label={player.photo > 0 ? "Change photo" : "Add a photo"} onClick={() => fileRef.current?.click()} disabled={locked} />
             {player.photo > 0 && <Action icon={<ImageOff className="h-4 w-4" />} label="Remove photo" onClick={() => void send({ op: "photo_clear", kind: "p", id: player.id }, `${player.name}'s photo is removed.`, false)} disabled={locked} />}
-            {!sold && !onBlock && <Action icon={<Shield className="h-4 w-4" />} label="Keep for a team" sub="Straight into a squad, off that team's purse" onClick={onRetain} disabled={locked} />}
+            {!sold && !onBlock && <Action icon={<Shield className="h-4 w-4" />} label="Pre-select for a team" sub="An icon player, a captain: straight into that squad, never on the block" onClick={onRetain} disabled={locked} />}
             {sold && <Action icon={<Undo2 className="h-4 w-4" />} label={team ? `Release from ${team.name}` : "Release"} sub="Back on the list, money back in the purse" onClick={() => setStep("release")} disabled={locked} />}
             {!sold && !onBlock && <Action icon={<Trash2 className="h-4 w-4" />} label="Remove from the list" onClick={() => setStep("remove")} disabled={locked} danger />}
           </ul>
           {(onBlock || sold) && (
             <p className="mt-2.5 text-[13px] leading-snug text-primary-500">
-              {onBlock ? "They are on the block now, so they can't be kept or removed until the hammer falls." : `A player with a team can't be removed. Release them first if ${player.retained ? "keeping them" : "the sale"} was a mistake.`}
+              {onBlock ? "They are on the block now, so they can't be pre-selected or removed until the hammer falls." : `A player with a team can't be removed. Release them first if ${player.retained ? "pre-selecting them" : "the sale"} was a mistake.`}
             </p>
           )}
           <div className="mt-3">

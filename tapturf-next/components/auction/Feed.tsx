@@ -48,7 +48,7 @@ export function RecentSales({ auction, limit = 6, big = false, className = "" }:
             <div className="min-w-0 flex-1">
               <p className="truncate font-bold leading-tight">{p.name}</p>
               <p className="truncate text-[0.85em]" style={{ color: t ? t.color : "var(--au-dim)" }}>
-                {t ? (f.k === "retain" ? `Kept by ${t.name}` : t.name) : "Unsold"}
+                {t ? (f.k === "retain" ? `Pre-selected · ${t.name}` : t.name) : "Unsold"}
               </p>
             </div>
             {t ? <Amount value={f.amount} unit={auction.settings.unit} className="shrink-0 font-extrabold" /> : <span className="shrink-0 text-[0.8em] font-bold uppercase tracking-wider text-white/50">Unsold</span>}
