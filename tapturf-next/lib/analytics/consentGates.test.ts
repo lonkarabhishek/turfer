@@ -415,6 +415,48 @@ test("ads: only the Cricket Toss page. Every other page loads nothing, with cons
   }
 });
 
+test("ads: an auction's public page, and no page under it, only while the switch names it", () => {
+  const AUCTION = "/auction/69y2htg85dj8";
+  for (const value of ["toss", "off", null, "toss, auction", "auction,toss,auction", "toss,auctions"]) {
+    const { b, m } = boot();
+    try {
+      m.consent.setConsent("accepted");
+      withAds(() => assert.equal(m.ads.startAds(AUCTION), false, JSON.stringify(value)), value);
+      assert.equal(b.scripts.length, 0, JSON.stringify(value));
+    } finally {
+      b.uninstall();
+    }
+  }
+  for (const value of ["auction", "toss,auction", "auction,toss"]) {
+    const { b, m } = boot();
+    try {
+      m.consent.setConsent("accepted");
+      withAds(() => {
+        for (const path of ["/auction", "/auction/new", `${AUCTION}/owner`, `${AUCTION}/screen`, `${AUCTION}/manage`, `${AUCTION}/register`, "/auction/short", "/auction/69y2htg85dj8x", "/tournament/69y2htg85dj8", "/live/69y2htg85dj8"]) {
+          assert.equal(m.ads.startAds(path), false, `${value}: ${path}`);
+        }
+        assert.equal(b.scripts.length, 0, "the bidding page, the desk, the big screen and the registration form load nothing");
+        assert.equal(m.ads.startAds(AUCTION), true, value);
+        assert.equal(m.ads.startAds(`${AUCTION}?rev=4`), true, "a query string is the same page");
+        assert.equal(m.ads.startAds(TOSS), value !== "auction", "and the toss page goes by its own word");
+      }, value);
+      assert.equal(b.scripts.length, 1, "one script, however often it is asked");
+      assert.equal((b.win.adsbygoogle as unknown[] | undefined)?.length ?? 0, 0, "the loader never pushes");
+    } finally {
+      b.uninstall();
+    }
+  }
+  const { b, m } = boot();
+  try {
+    withAds(() => assert.equal(m.ads.startAds(AUCTION), false, "no Accept, nothing loads"), "toss,auction");
+    m.consent.setConsent("rejected");
+    withAds(() => assert.equal(m.ads.startAds(AUCTION), false, "nor after a Reject"), "toss,auction");
+    assert.equal(b.scripts.length, 0);
+  } finally {
+    b.uninstall();
+  }
+});
+
 test("ads: on the toss page, Accept adds the owner's script once, exactly as AdSense gave it; asking again adds no second", () => {
   const { b, m } = boot();
   try {

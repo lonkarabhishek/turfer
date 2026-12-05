@@ -4,8 +4,8 @@ import { analyticsAllowed } from "../consent";
 /**
  * Google AdSense's loader, only after the visitor taps Accept on the
  * cookie banner (lib/consent.ts), as Google Analytics is (ga.ts), and only
- * on the page lib/ads.ts allows (the Cricket Toss page, with the switch
- * on). Before that no request goes to Google's ad servers: the script is
+ * on the pages lib/ads.ts allows (the Cricket Toss page and an auction's
+ * public page, each with its switch on). Before that no request goes to Google's ad servers: the script is
  * not in the server HTML, and startAds() adds it to the page once, exactly
  * as AdSense gave it (async, crossorigin anonymous, lib/ads.ts
  * ADSENSE_SRC). Production only.
@@ -15,11 +15,11 @@ import { analyticsAllowed } from "../consent";
  * told to ask for no more ads (AdSense's own pauseAdRequests) and none
  * personalised, its cookies are deleted, and no later page load brings it
  * back. An ad already drawn stays until the next page load; the slot's
- * component hides it (components/ads/TossAd.tsx). A new Accept lifts the
+ * component hides it (components/ads/TossAd.tsx, AuctionAd.tsx). A new Accept lifts the
  * pause without a second script.
  *
- * This file never places a unit and never calls adsbygoogle.push: the one
- * unit and its one push are the slot's own.
+ * This file never places a unit and never calls adsbygoogle.push: each
+ * page's one unit and its one push are that slot's own.
  */
 
 type AdsFlags = { pauseAdRequests?: number; requestNonPersonalizedAds?: number };

@@ -264,20 +264,23 @@ eq(await r(A, "draw"), "ok", "a draw from everyone left");
 v = await get(A);
 ok(v.players.find((p) => p.id === v.lot.player).status === "upcoming", "it drew an upcoming player");
 const drawn = v.lot.player;
+// The draw is random, and the players left have different base prices: the bids start from the drawn one's own.
+const bid1 = v.players.find((p) => p.id === drawn).base;
+const bid2 = bid1 + 500;
 
 // ── Undo ──
-eq(await r(A, "bid", { player: drawn, team: 2, amount: 1000 }), "ok", "bid 1");
-eq(await r(A, "bid", { player: drawn, team: 3, amount: 1500 }), "ok", "bid 2");
+eq(await r(A, "bid", { player: drawn, team: 2, amount: bid1 }), "ok", "bid 1");
+eq(await r(A, "bid", { player: drawn, team: 3, amount: bid2 }), "ok", "bid 2");
 eq(await r(A, "undo"), "ok", "undo takes the last bid back");
 v = await get(A);
-eq([v.lot.bid, v.lot.team, v.lot.bids], [1000, 2, 1], "the bid before it leads again");
-eq(await r(A, "bid", { player: drawn, team: 3, amount: 1500 }), "ok", "bid again");
+eq([v.lot.bid, v.lot.team, v.lot.bids], [bid1, 2, 1], "the bid before it leads again");
+eq(await r(A, "bid", { player: drawn, team: 3, amount: bid2 }), "ok", "bid again");
 eq(await r(A, "sold", { player: drawn }), "ok", "sold to Royals");
 const before3 = (await q(`select private.auction_left($1, 3::smallint) as l`, [A]))[0].l;
-eq(before3, 8500, "Royals' purse is down");
+eq(before3, 10000 - bid2, "Royals' purse is down");
 eq(await r(A, "undo"), "ok", "undo reverses the sale");
 v = await get(A);
-eq([v.lot.player, v.lot.bid, v.lot.team, v.paused], [drawn, 1500, 3, true], "the lot is back on the block as it stood, paused");
+eq([v.lot.player, v.lot.bid, v.lot.team, v.paused], [drawn, bid2, 3, true], "the lot is back on the block as it stood, paused");
 eq((await q(`select private.auction_left($1, 3::smallint) as l`, [A]))[0].l, 10000, "and the money is back");
 eq(v.players.find((p) => p.id === drawn).status, "upcoming", "the player is not sold");
 eq(v.last.player, 1, "the last result is the one before");

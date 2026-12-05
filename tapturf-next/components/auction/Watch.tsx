@@ -5,6 +5,7 @@ import Link from "next/link";
 import { MonitorPlay, Search, Share2, Trophy } from "lucide-react";
 import { soldWords, totals } from "@/lib/auction/rules";
 import type { Auction, PlayerStatus } from "@/lib/auction/types";
+import { AuctionAd } from "@/components/ads/AuctionAd";
 import { BidTicker, RecentSales } from "./Feed";
 import { PlayerRow, SquadList } from "./Lists";
 import { PlayerCards } from "./PlayerCard";
@@ -173,6 +174,8 @@ export function Watch({ initial, serverNow }: { initial: Auction; serverNow: num
               )}
             </>
           )}
+          {/* The last thing on the page, well clear of everything above it. */}
+          <AuctionAd />
         </div>
       </Arena>
     </PlayerCards>

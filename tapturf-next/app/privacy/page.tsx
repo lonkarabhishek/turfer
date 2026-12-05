@@ -637,8 +637,11 @@ const SECTIONS: LegalSection[] = [
           choose.
         </p>
         <p id="ads" className="scroll-mt-24">
-          <strong>Ads.</strong> TapTurf may show one ad, on the Cricket Toss page, under the toss. It shows only
-          after you accept cookies: then that page loads Google AdSense, Google&rsquo;s advertising service.
+          <strong>Ads.</strong> TapTurf may show one ad, on the Cricket Toss page, under the toss, and one at
+          the very foot of a player auction&rsquo;s public page (never on the team owners&rsquo; bidding page,
+          the organiser&rsquo;s desk, the big screen or the registration form). It shows only
+          after you accept cookies: then that page loads Google AdSense, Google&rsquo;s advertising service
+          (on an auction&rsquo;s page only once you scroll near the foot of it).
           Its code sets cookies on your device (named __gads, __gpi and __eoi) and, with your IP address and
           the page you are on, Google and its partners use them to show ads, to limit how often you see one
           and to measure them. Google may use them to show you personalised ads, based on your visits to
@@ -653,8 +656,8 @@ const SECTIONS: LegalSection[] = [
           . Nothing of Google AdSense loads before you accept, nothing of it loads on any other page of
           TapTurf, and nothing of it loads on a page you open or reload after you reject. If you reject after
           accepting, it is told to ask for no more ads, its cookies are deleted and the ad is hidden. We
-          count, per day, how many times that page was opened, a toss was finished and an ad was asked for,
-          to see whether the ad changes how the page is used: three numbers a day, with nothing about who
+          count, per day, how many times the Cricket Toss page was opened, a toss was finished and an ad was
+          asked for there, to see whether the ad changes how the page is used: three numbers a day, with nothing about who
           (see &ldquo;When you use our free tools&rdquo;).
         </p>
         <p id="signup">

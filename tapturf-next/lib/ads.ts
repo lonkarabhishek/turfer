@@ -6,19 +6,27 @@
  * intrusive ads, sticky ads or fullscreen ads ... Add a feature flag").
  *
  * What there is: one AdSense display unit on /tools/cricket-toss, under
- * the tool (components/ads/TossAd.tsx). Nothing else on the site loads
- * Google's ad script or places a unit.
+ * the tool (components/ads/TossAd.tsx), and, since the site owner asked
+ * on 5 Dec 2026 ("Can we also add our ad to the live auction page. No
+ * distractions or accidental clicks at the very bottom"), one at the very
+ * foot of an auction's public page, /auction/<code>
+ * (components/ads/AuctionAd.tsx): after everything on the page, and never
+ * on the team owners' bidding page, the organiser's desk, the big screen
+ * or the registration form. Nothing else on the site loads Google's ad
+ * script or places a unit.
  *
  * The rule it lives under is the cookie banner's: no third-party script
  * before Accept. So the script is never in the server HTML; the browser
- * adds it once, on that page only, after Accept (lib/analytics/ads.ts
+ * adds it once, on those pages only, after Accept (lib/analytics/ads.ts
  * startAds). Two things that load nothing say whose site this is: the
  * <meta name="google-adsense-account"> tag in the root layout and
  * public/ads.txt.
  *
- * The switch is NEXT_PUBLIC_ADS, read when the site is built: "toss" turns
- * the Cricket Toss unit on, anything else (or nothing) is off, and off
- * means the page is exactly as it was: no slot, no script, no request.
+ * The switch is NEXT_PUBLIC_ADS, read when the site is built: the places
+ * that are on, as exact words with a comma between them and nothing else
+ * ("toss", "auction", "toss,auction"). Anything else (or nothing) is off
+ * everywhere, a half-right value included, and off means the page is
+ * exactly as it was: no slot, no script, no request.
  * Changing it takes a new deploy. It is set in .env.production (committed,
  * public build settings only, never a secret; on since 2 Dec 2026, the
  * site owner: "Turn the add on"); a variable of the same name in Vercel
@@ -45,18 +53,57 @@ export const TOSS_AD_SLOT = "5699668678";
 /** The one page an ad may show on. */
 export const TOSS_AD_PATH = "/tools/cricket-toss";
 
-export type AdsMode = "off" | "toss";
+/**
+ * The auction page's unit. Until the owner makes a unit of its own in AdSense ("Tapturf - Auction") this is the
+ * Cricket Toss unit, which AdSense allows on more than one page; its report then adds the two pages together.
+ */
+export const AUCTION_AD_SLOT = TOSS_AD_SLOT;
 
-/** What the switch says. Only the exact word "toss" turns anything on. */
-export function adsMode(value: string | undefined = process.env.NEXT_PUBLIC_ADS): AdsMode {
-  return value === "toss" ? "toss" : "off";
+/** An auction's public page, and only that: /auction/<its 12-character code>, nothing under it. */
+const AUCTION_AD_PATH = /^\/auction\/[a-z0-9]{12}$/;
+
+/** A place an ad can be switched on. */
+export type AdPlace = "toss" | "auction";
+const AD_PLACES: readonly AdPlace[] = ["toss", "auction"];
+
+/**
+ * The places the switch turns on: exact words, a comma between them, each at most once. Anything else in the
+ * value (a space, a capital, a word that is no place) turns everything off, so a slip never half-works.
+ */
+export function adPlaces(value: string | undefined = process.env.NEXT_PUBLIC_ADS): readonly AdPlace[] {
+  if (typeof value !== "string" || value === "") return [];
+  const words = value.split(",");
+  if (new Set(words).size !== words.length || !words.every((w): w is AdPlace => (AD_PLACES as readonly string[]).includes(w))) return [];
+  return AD_PLACES.filter((p) => words.includes(p));
 }
 
-/** Whether the ad script may load on this page (a pathname): only the Cricket Toss page, only with the switch on. */
-export function adsAllowedOn(path: string | null | undefined, mode: AdsMode = adsMode()): boolean {
-  if (mode !== "toss" || typeof path !== "string") return false;
+/** Whether the switch has this place on. */
+export function adOn(place: AdPlace, value: string | undefined = process.env.NEXT_PUBLIC_ADS): boolean {
+  return adPlaces(value).includes(place);
+}
+
+export type AdsMode = "off" | "toss";
+
+/** What the switch says of the Cricket Toss unit. */
+export function adsMode(value: string | undefined = process.env.NEXT_PUBLIC_ADS): AdsMode {
+  return adOn("toss", value) ? "toss" : "off";
+}
+
+/** The place a page (a pathname) is, if it is one an ad can show on. */
+export function adPlaceOf(path: string | null | undefined): AdPlace | null {
+  if (typeof path !== "string") return null;
   const p = path.split(/[?#]/)[0].toLowerCase().replace(/\/+$/, "");
-  return p === TOSS_AD_PATH;
+  if (p === TOSS_AD_PATH) return "toss";
+  return AUCTION_AD_PATH.test(p) ? "auction" : null;
+}
+
+/**
+ * Whether the ad script may load on this page (a pathname): only the Cricket Toss page and an auction's public
+ * page, each only while the switch (its value, as NEXT_PUBLIC_ADS holds it) has that place on.
+ */
+export function adsAllowedOn(path: string | null | undefined, value: string | undefined = process.env.NEXT_PUBLIC_ADS): boolean {
+  const place = adPlaceOf(path);
+  return place !== null && adOn(place, value);
 }
 
 /**
