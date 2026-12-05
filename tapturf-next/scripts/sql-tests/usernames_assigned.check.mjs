@@ -135,6 +135,8 @@ const READERS = {
   "public.profile_get": "taggable", "public.players_search": "taggable", "public.usernames_verified": "taggable", "public.profile_owner": "taggable",
   "public.player_badges_for": "taggable", "public.tournament_host": "taggable", "public.turf_managers": "taggable", "public.game_tags_shown": "taggable",
   "public.game_tags_for": "taggable", "private.game_tags_add": "taggable", "public.live_tags_check": "taggable", "public.played_with_extras": "taggable",
+  // A player auction (5 Dec 2026): a player's own username put on their registration, and the medals of tagged players.
+  "public.auction_register_as": "taggable", "public.auction_tags": "taggable",
   // The person's own profile, the owner's own home, the site owner's lists, and the username writes: any row.
   "private.profile_json": "own", "public.owner_home": "own", "private.account_is_empty": "any",
   "public.admin_live_links2": "admin", "public.admin_map_usage": "admin", "public.admin_owner_claims": "admin", "public.admin_people": "admin",
