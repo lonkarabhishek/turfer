@@ -6,8 +6,8 @@ import { MAX_TRACKED, windowCounter } from "../limits";
 import { getTournament } from "../tournament/server";
 import { mintAuctionCode } from "./codes";
 import { opData } from "./payload";
-import { toAuction, toHistory, toManage, toMine } from "./read";
-import { toTags, type PlayerTags } from "./tags";
+import { toAuction, toHistory, toManage, toMine, toOwners } from "./read";
+import { toOwnerTags, toTags, type OwnerTags, type PlayerTags } from "./tags";
 import { AUCTION_EVENT, auctionTopic, type ActAnswer, type Auction, type AuctionError, type CreateBody, type HistoryItem, type Manage, type MineItem, type Op, type Role, type Stats } from "./types";
 
 /**
@@ -319,7 +319,11 @@ export async function actAuction(code: string, secret: string, op: Op): Promise<
   const key = auctionKey();
   if (!key) return { error: "unavailable" };
   try {
-    const { data, error } = await liveWriteClient().rpc("auction_act", { p_key: key, p_code: code, p_secret: secret, ...opData(op) });
+    // A team owner's tag is its own small function (20261222_auction_owner_tags.sql): auction_act knows nothing of it.
+    const { data, error } =
+      op.op === "team_tag"
+        ? await liveWriteClient().rpc("auction_team_tag", { p_key: key, p_code: code, p_secret: secret, p_team: op.id, p_username: op.username })
+        : await liveWriteClient().rpc("auction_act", { p_key: key, p_code: code, p_secret: secret, ...opData(op) });
     if (error) {
       if (!missingFn(error.code)) console.warn("auction: act failed", code, op.op, error.code, error.message);
       return { error: "unavailable" };
@@ -408,12 +412,32 @@ export async function manageAuction(code: string, secret: string): Promise<{ ok:
       return { error: "unavailable" };
     }
     const m = toManage(data);
-    if (m) return { ok: { ...m, view: (await withTournament(m.view)) as Auction } };
+    if (m) return { ok: { ...m, owners: await ownerTagsStored(code, secret, key), view: (await withTournament(m.view)) as Auction } };
     const r = asAnswer((data as { r?: unknown } | null)?.r);
     return { error: r === "ok" ? "unavailable" : r };
   } catch (e) {
     console.warn("auction: manage read threw", code, e);
     return { error: "unavailable" };
+  }
+}
+
+/** Before 20261222_auction_owner_tags.sql the function is not there: left alone a minute per instance. */
+let ownersOffUntil = 0;
+
+/** Team owners' tags as stored, for the organiser's desk. Nothing when it can't be read: the desk then shows no tag. */
+async function ownerTagsStored(code: string, secret: string, key: string, now = Date.now()): Promise<Record<string, string>> {
+  if (now < ownersOffUntil) return {};
+  try {
+    const { data, error } = await liveWriteClient().rpc("auction_owner_tags_manage", { p_key: key, p_code: code, p_secret: secret });
+    if (error) {
+      if (missingFn(error.code)) ownersOffUntil = now + 60_000;
+      else console.warn("auction: owner tags read failed", code, error.code, error.message);
+      return {};
+    }
+    return toOwners((data as { owners?: unknown } | null)?.owners);
+  } catch (e) {
+    console.warn("auction: owner tags read threw", code, e);
+    return {};
   }
 }
 
@@ -515,6 +539,37 @@ export async function auctionTags(code: string, now = Date.now()): Promise<Playe
   const out = await read();
   if (out === "off") {
     tagsOffUntil = now + 60_000;
+    return {};
+  }
+  return out;
+}
+
+/** Before 20261222_auction_owner_tags.sql the function is not there: left alone a minute per instance. */
+let ownerTagsOffUntil = 0;
+
+/**
+ * The teams of an auction whose owner is tagged with a TapTurf profile that is public right now, with its best
+ * medal. Kept a minute in the data cache under the auction's own tag, as the players' tags are. A database without
+ * the function answers no tags; throws when it could not be asked.
+ */
+export async function auctionOwnerTags(code: string, now = Date.now()): Promise<OwnerTags> {
+  const key = auctionKey();
+  if (!key || now < ownerTagsOffUntil) return {};
+  const read = unstable_cache(
+    async (): Promise<OwnerTags | "off"> => {
+      const { data, error } = await createReadOnlyClient().rpc("auction_owner_tags", { p_key: key, p_code: code });
+      if (error) {
+        if (missingFn(error.code)) return "off";
+        throw new Error(`auction owner tags failed: ${error.code} ${error.message}`);
+      }
+      return toOwnerTags(data);
+    },
+    ["auction-owner-tags", code],
+    { revalidate: 60, tags: [`auction:${code}`] },
+  );
+  const out = await read();
+  if (out === "off") {
+    ownerTagsOffUntil = now + 60_000;
     return {};
   }
   return out;

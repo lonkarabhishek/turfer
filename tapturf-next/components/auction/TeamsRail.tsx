@@ -2,6 +2,8 @@
 
 import { preselectedOf, teamMoney } from "@/lib/auction/rules";
 import type { Auction } from "@/lib/auction/types";
+import { ownerText } from "./OwnerTag";
+import { usePlayerCards } from "./PlayerCard";
 import { Amount, TeamMark } from "./ui";
 
 /**
@@ -14,6 +16,8 @@ import { Amount, TeamMark } from "./ui";
 const preLine = (names: string[]) => `★ ${names.join(", ")}`;
 export function TeamsRail({ auction, layout = "list", me = null, onPick, className = "" }: { auction: Auction; layout?: "strip" | "list"; me?: number | null; onPick?: (team: number) => void; className?: string }) {
   const { settings, lot } = auction;
+  // Team owners tagged with a public TapTurf profile (inside <PlayerCards>; none outside it).
+  const cards = usePlayerCards();
   const rows = auction.teams.map((t) => ({ t, m: teamMoney(t, auction.players, settings), pre: preselectedOf(auction, t.id).map((p) => p.name) }));
   if (layout === "strip") {
     return (
@@ -69,7 +73,7 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
               </div>
               <p className="mt-1 break-words text-[12px] [overflow-wrap:anywhere]" style={{ color: "var(--au-dim)" }}>
                 {m.squad}/{settings.maxSquad} players{m.needed > 0 ? ` · needs ${m.needed} more` : ""}
-                {t.owner ? ` · ${t.owner}` : ""}
+                {ownerText(t.owner, cards?.owners[t.id])}
               </p>
               {pre.length > 0 && (
                 <p className="mt-0.5 line-clamp-2 break-words text-[12px] font-semibold leading-snug text-amber-200/90 [overflow-wrap:anywhere]">

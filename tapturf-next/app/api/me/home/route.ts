@@ -8,7 +8,7 @@ import { PRIVATE_HEADERS } from "@/lib/account/server";
 // (Authorization: Bearer, as every account route; the server works out the account, the browser never names
 // one): the auctions they run or are a player in, the turfs they tapped Call or WhatsApp on, live matches they
 // score or are tagged in, and the tournaments they run (lib/me/home.ts has the shape and every word).
-// home null: it can't be read right now (before 20261222_me_home.sql too). For that person alone: private,
+// home null: it can't be read right now (before 20261223_me_home.sql too). For that person alone: private,
 // never stored by a cache.
 
 export async function GET(req: Request) {

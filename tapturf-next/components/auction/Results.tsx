@@ -6,7 +6,8 @@ import { ArrowRight, Check, Copy, Image as ImageIcon, Share2, Trophy } from "luc
 import { money, squadOf, teamMoney, topBuys, totals } from "@/lib/auction/rules";
 import { squadText } from "@/lib/auction/report";
 import type { Auction, Player, Team } from "@/lib/auction/types";
-import { CardRow, MedalPhoto } from "./PlayerCard";
+import { OwnerLine } from "./OwnerTag";
+import { CardRow, MedalPhoto, usePlayerCards } from "./PlayerCard";
 import { Amount, BigAmount, PlayerPhoto, RoleBadge, TeamMark, teamOf } from "./ui";
 import type { LiveAuction } from "./useAuction";
 import { Downloads } from "./results/Downloads";
@@ -219,6 +220,7 @@ function SquadCard({ auction, team, canShare, onPoster }: { auction: Auction; te
   const used = team.purse > 0 ? Math.max(0, Math.min(100, (m.spent / team.purse) * 100)) : 0;
   const [all, setAll] = useState(false);
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
+  const ownerTag = usePlayerCards()?.owners[team.id];
   const shown = all || squad.length <= SQUAD_SHOWN ? squad : squad.slice(0, SQUAD_SHOWN - 1);
   const text = () => squadText(auction, team, (n) => money(n, unit));
 
@@ -251,11 +253,7 @@ function SquadCard({ auction, team, canShare, onPoster }: { auction: Auction; te
           <TeamMark code={auction.code} team={team} size={48} />
           <div className="min-w-0 flex-1">
             <h3 className="break-words text-[18px] font-extrabold leading-tight tracking-tight">{team.name}</h3>
-            {team.owner && (
-              <p className="break-words text-[13px] leading-snug" style={{ color: "var(--au-dim)" }}>
-                Owner: <span className="font-semibold text-white/80">{team.owner}</span>
-              </p>
-            )}
+            <OwnerLine owner={team.owner} tag={ownerTag} />
           </div>
           <p className="shrink-0 text-right leading-none">
             <span className="auction-num text-[22px] font-black">{m.squad}</span>

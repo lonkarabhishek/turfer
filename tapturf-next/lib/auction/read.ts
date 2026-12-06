@@ -182,6 +182,13 @@ function toWaiting(v: unknown): Waiting | null {
   return { id, name, role: role(v.role), set: str(v.set, 24), base, stats: toStats(v.stats), photo: int(v.photo, 0) ?? 0, status: v.status, at: int(v.at, 0) ?? 0 };
 }
 
+/** Team owners' tags as stored ({ "<team id>": username }); anything else is left out. */
+export function toOwners(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (isObj(v)) for (const [id, u] of Object.entries(v)) if (/^([1-9]|1[0-6])$/.test(id) && typeof u === "string" && /^[a-z0-9_]{3,20}$/.test(u)) out[id] = u;
+  return out;
+}
+
 /** The organiser's own read; null when it is not one. */
 export function toManage(v: unknown): Manage | null {
   if (!isObj(v) || v.r !== "ok") return null;
@@ -192,7 +199,7 @@ export function toManage(v: unknown): Manage | null {
   const usernames: Record<string, string> = {};
   if (isObj(v.usernames)) for (const [id, u] of Object.entries(v.usernames)) if (/^[0-9]{1,4}$/.test(id) && typeof u === "string" && /^[a-z0-9_]{3,20}$/.test(u)) usernames[id] = u;
   const pending = Array.isArray(v.pending) ? v.pending.map(toWaiting).filter((w): w is Waiting => w !== null) : [];
-  return { view, tokens, usernames, pending, writes: int(v.writes, 0) ?? 0 };
+  return { view, tokens, usernames, owners: toOwners(v.owners), pending, writes: int(v.writes, 0) ?? 0 };
 }
 
 const HISTORY_KINDS = ["start", "open", "bid", "sold", "unsold", "pause", "resume", "extend", "undo", "retain", "release", "back", "finish", "again"];

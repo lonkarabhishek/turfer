@@ -214,3 +214,38 @@ test("no word here says book, customers or a made-up hurry", () => {
     assert.doesNotMatch(s, /customer|hurry|only \d+ left|—|–/i, s);
   }
 });
+
+test("a team's tagged owner: the row, the words and what is next", () => {
+  const OWNER = { team: "Strikers", team_short: "STR", team_color: "#0ea5e9", purse: 10000, left: 1000, squad: 5 };
+  const h = read({
+    r: "ok",
+    auctions: [
+      auctionRow({ code: "bbbbbbbbbbb1", name: "Owners Cup", status: "live", unit: "rupees", at: null, organiser: false, waiting: 4, player: null, owner: OWNER, updated_at: iso(MIN) }),
+      auctionRow({ code: "bbbbbbbbbbb2", name: "Next Cup", status: "setup", organiser: false, player: null, owner: { ...OWNER, left: 10000, squad: 0 } }),
+      auctionRow({ code: "bbbbbbbbbbb3", name: "No Role", organiser: false, player: null, owner: { team: "" } }),
+      auctionRow({ code: "bbbbbbbbbbb4", name: "Both", status: "done", organiser: false, player: PLAYER, owner: { team: "Royals", purse: -5, left: "x", squad: 2.5 }, updated_at: iso(60 * MIN) }),
+    ],
+  }) as MeHome;
+  const B = (code: string) => h.auctions.find((a) => a.code === code) as MyAuction;
+  assert.deepEqual(h.auctions.map((a) => a.code), ["bbbbbbbbbbb1", "bbbbbbbbbbb2", "bbbbbbbbbbb4"], "an owner's auction is theirs to see; one with no role at all is left out");
+  const live = B("bbbbbbbbbbb1");
+  assert.deepEqual(live.owner, { team: "Strikers", teamShort: "STR", teamColor: "#0ea5e9", purse: 10000, left: 1000, squad: 5 });
+  assert.equal(live.waiting, 0, "who waits is the organiser's alone");
+  assert.deepEqual(B("bbbbbbbbbbb4").owner, { team: "Royals", teamShort: null, teamColor: null, purse: 0, left: 0, squad: 2 }, "odd numbers read as none or are made whole");
+  assert.equal(A("uo0bwr629fis").owner, null, "an answer with no owner key is no owner");
+
+  assert.deepEqual(roleChips(live), ["You own a team"]);
+  assert.deepEqual(roleChips(B("bbbbbbbbbbb4")), ["You own a team", "You're a player"]);
+  assert.equal(homeModule.ownerLine(live), "You own Strikers · ₹1,000 left · 5 players");
+  assert.equal(homeModule.ownerLine(B("bbbbbbbbbbb2")), "You own Strikers · Purse 10,000 points", "before it starts: the purse");
+  assert.equal(homeModule.ownerLine({ ...live, owner: { ...live.owner!, squad: 1 } }), "You own Strikers · ₹1,000 left · 1 player");
+  assert.equal(homeModule.ownerLine(A("uo0bwr629fis")), null);
+  assert.doesNotMatch(homeModule.OWNER_BID_NOTE, /book/i);
+
+  const next = nextItems(h, null, NOW);
+  assert.deepEqual(next.map((n) => [n.key, n.eyebrow, n.line, n.href]), [
+    ["auction:bbbbbbbbbbb1", "Live now · Auction", "You own Strikers · ₹1,000 left · 5 players", "/auction/bbbbbbbbbbb1"],
+    ["auction:bbbbbbbbbbb2", "Auction · Sun 13 Dec, 6:30 pm", "You own Strikers · Purse 10,000 points", "/auction/bbbbbbbbbbb2"],
+    ["auction:bbbbbbbbbbb4", "Auction result", "You own Royals · 0 points left · 2 players", "/auction/bbbbbbbbbbb4"],
+  ], "an owner goes to the auction's page, never the desk");
+});

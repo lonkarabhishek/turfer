@@ -308,8 +308,11 @@ export function PlayerSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
   );
 }
 
-/** The TapTurf profile that is this player's: a search for signed-in organisers, and the one picked. */
-function LinkPlayer({ uid, username, onPick, onClear }: { uid: string; username: string | null; onPick: (hit: PlayerHit) => void; onClear: () => void }) {
+/**
+ * The TapTurf profile that is this player's (or, on a team's form, its owner's): a search for signed-in
+ * organisers, and the one picked. `label` and `hint` are the player form's own words unless given.
+ */
+export function LinkPlayer({ uid, username, onPick, onClear, label = "Link a TapTurf player", hint = "Picking one fills in the name if it is empty. Only people who let others find them show up." }: { uid: string; username: string | null; onPick: (hit: PlayerHit) => void; onClear: () => void; label?: string; hint?: string }) {
   const { user, settled } = useAuth();
   const [q, setQ] = useState("");
   const [result, setResult] = useState<{ q: string; players: PlayerHit[] } | { q: string; error: true } | null>(null);
@@ -338,7 +341,7 @@ function LinkPlayer({ uid, username, onPick, onClear }: { uid: string; username:
   return (
     <div>
       <label htmlFor={`${uid}-link`} className={labelCls}>
-        Link a TapTurf player <span className="font-normal text-primary-500">(optional)</span>
+        {label} <span className="font-normal text-primary-500">(optional)</span>
       </label>
       {username ? (
         <div className="flex items-center gap-2 rounded-xl border border-accent-200 bg-accent-50 py-1.5 pl-3.5 pr-1.5">
@@ -385,7 +388,7 @@ function LinkPlayer({ uid, username, onPick, onClear }: { uid: string; username:
               </ul>
             )}
           </div>
-          {!current && <p className={hintCls}>Picking one fills in the name if it is empty. Only people who let others find them show up.</p>}
+          {!current && <p className={hintCls}>{hint}</p>}
         </>
       )}
     </div>

@@ -209,6 +209,12 @@ export function readOp(v: unknown): { ok: { secret: string; op: Op } } | Bad {
       const tid = id(v.id, 16);
       return tid === null ? bad("id") : done({ op: v.op, id: tid });
     }
+    case "team_tag": {
+      const tid = id(v.id, 16);
+      if (tid === null) return bad("id");
+      if (v.username === null || v.username === undefined || v.username === "") return done({ op: "team_tag", id: tid, username: null });
+      return typeof v.username === "string" && /^[a-z0-9_]{3,20}$/.test(v.username) ? done({ op: "team_tag", id: tid, username: v.username }) : bad("username");
+    }
     case "player_add": {
       const p = readPlayer(v);
       return "error" in p ? p : done({ op: "player_add", ...p });

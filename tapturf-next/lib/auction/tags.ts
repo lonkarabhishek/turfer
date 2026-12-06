@@ -7,6 +7,12 @@
  */
 export type PlayerTag = { u: string; medal: string | null; medals: number };
 export type PlayerTags = Record<number, PlayerTag>;
+/**
+ * A team whose owner is tagged with a TapTurf profile (public.auction_owner_tags,
+ * 20261222_auction_owner_tags.sql): the same three values, by team id, and
+ * again only for a profile that is public right now.
+ */
+export type OwnerTags = Record<number, PlayerTag>;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -36,4 +42,32 @@ export function readTags(v: unknown): PlayerTags {
     if (one[Number(id)]) out[Number(id)] = one[Number(id)];
   }
   return out;
+}
+
+/** Team owners' tags as the database answers them ([{t, u, m, n}]), read whole. */
+export function toOwnerTags(v: unknown): OwnerTags {
+  const out: OwnerTags = {};
+  if (!Array.isArray(v)) return out;
+  for (const t of v) {
+    if (!isObj(t)) continue;
+    const id = t.t;
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || id > 16) continue;
+    const one = toTags([{ p: id, u: t.u, m: t.m, n: t.n }]);
+    if (one[id]) out[id] = one[id];
+  }
+  return out;
+}
+
+/** The same shape again from a route's JSON ({ "<team id>": { u, medal, medals } }). */
+export function readOwnerTags(v: unknown): OwnerTags {
+  const out: OwnerTags = {};
+  for (const [id, t] of Object.entries(readTags(v))) if (Number(id) >= 1 && Number(id) <= 16) out[Number(id)] = t;
+  return out;
+}
+
+/** "Owner: Asha" and "@asha_rao": what a screen says of a team's owner, the typed name first. Null with neither. */
+export function ownerWords(owner: string | null | undefined, tag: PlayerTag | null | undefined): { name: string | null; handle: string | null; href: string | null } | null {
+  const name = owner && owner.trim() ? owner.trim() : null;
+  if (!name && !tag) return null;
+  return { name, handle: tag ? `@${tag.u}` : null, href: tag ? `/u/${tag.u}` : null };
 }

@@ -14,7 +14,7 @@ import { progressWords } from "../tournament/about";
  * tagged in the scores or tournaments whatever."; and of the Me tab: "show
  * Auctions if the person is tagged in one ... If organiser show him that
  * nicely as well"). One read, public.me_home
- * (supabase/migrations/20261222_me_home.sql) through GET /api/me/home, for
+ * (supabase/migrations/20261223_me_home.sql) through GET /api/me/home, for
  * the account that asks and nobody else. This file reads the answer, puts
  * what is next in order, and has every word the home and the Me tab say
  * about it. Pure: the clock is passed in.
@@ -39,6 +39,16 @@ export type MyAuctionPlayer = {
   teamShort: string | null;
   teamColor: string | null;
 };
+/** The team this account is tagged as the owner of (20261222_auction_owner_tags.sql). */
+export type MyAuctionOwner = {
+  team: string;
+  teamShort: string | null;
+  teamColor: string | null;
+  purse: number;
+  /** Money still to spend. */
+  left: number;
+  squad: number;
+};
 export type MyAuction = {
   code: string;
   name: string;
@@ -59,6 +69,8 @@ export type MyAuction = {
   waiting: number;
   /** This account's own entry on the players list, or null. */
   player: MyAuctionPlayer | null;
+  /** The team whose owner is tagged with this account's username, or null. */
+  owner: MyAuctionOwner | null;
 };
 
 export type ContactedTurf = {
@@ -97,7 +109,7 @@ export type MeHome = {
   tournaments: MyTournament[];
 };
 
-/** GET /api/me/home. home null: it can't be read right now (before 20261222_me_home.sql too). */
+/** GET /api/me/home. home null: it can't be read right now (before 20261223_me_home.sql too). */
 export type MeHomeResponse = { home: MeHome | null };
 
 // ---------------------------------------------------------------------------
@@ -136,6 +148,21 @@ function toPlayer(raw: unknown): MyAuctionPlayer | null {
   };
 }
 
+function toOwner(raw: unknown): MyAuctionOwner | null {
+  const o = obj(raw);
+  const team = o ? line(o.team, 30) : "";
+  if (!o || !team) return null;
+  const amount = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+  return {
+    team,
+    teamShort: line(o.team_short, 4) || null,
+    teamColor: typeof o.team_color === "string" && COLOR.test(o.team_color) ? o.team_color : null,
+    purse: amount(o.purse),
+    left: amount(o.left),
+    squad: count(o.squad),
+  };
+}
+
 function toAuction(raw: unknown): MyAuction | null {
   const o = obj(raw);
   if (!o || typeof o.code !== "string" || !CODE.test(o.code)) return null;
@@ -143,8 +170,9 @@ function toAuction(raw: unknown): MyAuction | null {
   if (!status) return null;
   const organiser = o.organiser === true;
   const player = toPlayer(o.player);
-  // Theirs to see only as its organiser or as a player on its list.
-  if (!organiser && !player) return null;
+  const owner = toOwner(o.owner);
+  // Theirs to see only as its organiser, as a player on its list or as a team's tagged owner.
+  if (!organiser && !player && !owner) return null;
   return {
     code: o.code,
     name: line(o.name, 60) || "Auction",
@@ -161,6 +189,7 @@ function toAuction(raw: unknown): MyAuction | null {
     sold: count(o.sold),
     waiting: organiser ? count(o.waiting) : 0,
     player,
+    owner,
   };
 }
 
@@ -263,10 +292,19 @@ export const contactedLine = (t: ContactedTurf, now: number) => `${t.lastKind ==
 export const AUCTIONS_TITLE = "Auctions";
 export const STATUS_WORD: Record<AuctionStatus, string> = { setup: "Not started", live: "Live", done: "Finished" };
 export const statusWord = (a: MyAuction) => (a.status === "live" && a.paused ? "Live, paused" : STATUS_WORD[a.status]);
-/** The chips that say what it is to them: "You run this", "You're a player". Both for someone who is both. */
+/** The chips that say what it is to them: "You run this", "You own a team", "You're a player". Each that is true. */
 export function roleChips(a: MyAuction): string[] {
-  return [a.organiser ? "You run this" : null, a.player ? "You're a player" : null].filter((x): x is string => x !== null);
+  return [a.organiser ? "You run this" : null, a.owner ? "You own a team" : null, a.player ? "You're a player" : null].filter((x): x is string => x !== null);
 }
+/** A team owner's line: "You own Royals · ₹1,000 left · 5 players" once it is on, "You own Royals · Purse ₹10,000" before. */
+export function ownerLine(a: MyAuction): string | null {
+  const o = a.owner;
+  if (!o) return null;
+  if (a.status === "setup") return `You own ${o.team} · Purse ${moneyText(o.purse, a.unit)}`;
+  return `You own ${o.team} · ${moneyText(o.left, a.unit)} left · ${things(o.squad, "player")}`;
+}
+/** Said under an owner's line: the tag is not the right to bid. */
+export const OWNER_BID_NOTE = "To bid, open the bidding link the organiser sent you.";
 /** "Sun 13 Dec, 6:30 pm" for one still to start with a day that has not passed; null otherwise. */
 export function auctionDay(a: MyAuction, now: number): string | null {
   return a.status === "setup" && a.at && atState(a.at, now) !== "past" ? atLabel(a.at, now) : null;
@@ -346,14 +384,14 @@ function auctionItem(a: MyAuction, now: number): NextItem | null {
   const base = { key: `auction:${a.code}`, title: a.name, href: auctionHref(a) };
   const mine = a.organiser ? "Your auction" : "Auction";
   if (a.status === "live") {
-    return { ...base, kind: "auction", live: true, eyebrow: `Live now · ${mine}`, line: (a.organiser ? waitingLine(a) : null) ?? playerLine(a) ?? auctionHolds(a), rank: 0, at: a.updatedAt ?? 0 };
+    return { ...base, kind: "auction", live: true, eyebrow: `Live now · ${mine}`, line: (a.organiser ? waitingLine(a) : null) ?? ownerLine(a) ?? playerLine(a) ?? auctionHolds(a), rank: 0, at: a.updatedAt ?? 0 };
   }
   if (a.status === "done") {
     if (a.updatedAt === null || now - a.updatedAt > FRESH_MS) return null;
-    return { ...base, kind: "result", live: false, eyebrow: "Auction result", line: playerLine(a) ?? auctionHolds(a), rank: 3, at: a.updatedAt };
+    return { ...base, kind: "result", live: false, eyebrow: "Auction result", line: ownerLine(a) ?? playerLine(a) ?? auctionHolds(a), rank: 3, at: a.updatedAt };
   }
   const day = auctionDay(a, now);
-  const line = waitingLine(a) ?? (a.organiser ? auctionHolds(a) : playerLine(a));
+  const line = waitingLine(a) ?? (a.organiser ? auctionHolds(a) : (ownerLine(a) ?? playerLine(a) ?? auctionHolds(a)));
   if (day && a.at) return { ...base, kind: "auction", live: false, eyebrow: `${mine} · ${day}`, line, rank: 1, at: atMs(a.at) };
   return { ...base, kind: "auction", live: false, eyebrow: a.organiser ? "Your auction · Not started" : "Auction · Not started", line, rank: 2, at: a.updatedAt ?? 0 };
 }

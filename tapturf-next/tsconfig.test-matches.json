@@ -21,6 +21,7 @@
     "lib/dashboard/tabs.test.ts",
     "lib/matches/saved.test.ts",
     "lib/me/home.test.ts",
-    "lib/whatsNew.test.ts"
+    "lib/whatsNew.test.ts",
+    "lib/credit.test.ts"
   ]
 }

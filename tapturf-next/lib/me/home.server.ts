@@ -5,7 +5,7 @@ import { toMeHome, type MeHome } from "./home";
 
 /**
  * Server side of GET /api/me/home: what is on for the verified caller,
- * from public.me_home (supabase/migrations/20261222_me_home.sql, the
+ * from public.me_home (supabase/migrations/20261223_me_home.sql, the
  * account key): their auctions, the turfs they contacted, live matches
  * they score or are tagged in, and the tournaments they run. A turf's
  * photo is picked here by the cards' own rule (lib/utils/images.ts), so

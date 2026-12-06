@@ -157,7 +157,7 @@ const READERS = {
   // 20261219_usernames_public.sql: the given name as a public username (the account's own row), whether a username
   // is a given one nobody acted on, and its switch going off for an account nobody can sign in to any more.
   "public.username_ensure": "write", "public.username_choose": "write", "private.username_given": "own", "private.username_given_unreachable": "write",
-  // 20261222_me_home.sql: the signed-in home's read, the account's own username whatever its switch says (its own view).
+  // 20261223_me_home.sql: the signed-in home's read, the account's own username whatever its switch says (its own view).
   "public.me_home": "own",
 };
 {

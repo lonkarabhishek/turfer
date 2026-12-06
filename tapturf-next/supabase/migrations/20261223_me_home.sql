@@ -12,9 +12,11 @@ set local lock_timeout = '5s';
 -- Nothing new is collected. One read, for the account that asks and
 -- nobody else, of rows TapTurf already keeps:
 --   private.auctions, private.auction_teams, private.auction_players
---                              auctions the account started, and auctions
+--                              auctions the account started, auctions
 --                              where a player on the list carries the
---                              account's own username
+--                              account's own username, and auctions
+--                              where a team's owner is tagged with it
+--                              (20261222_auction_owner_tags.sql)
 --   public.turf_contact_clicks the account's own signed-in Call and
 --                              WhatsApp taps (the privacy page says a
 --                              signed-in tap is kept with the account)
@@ -43,14 +45,17 @@ set local lock_timeout = '5s';
 -- auctions (20 at most, a live one first, then the one changed last):
 --   every auction not taken down that the account started, or where a
 --   player who is on the list (upcoming, sold or unsold) carries its
---   username. Each: code, name, status, paused, at (the auction day the
+--   username, or where a team still in it has its username as the
+--   owner's tag. Each: code, name, status, paused, at (the auction day the
 --   organiser gave, settings.at, or null), unit, tournament, created_at,
 --   updated_at, organiser (true when the account started it), teams,
 --   players (on the list), sold, waiting (registrations waiting for a
---   yes: the organiser's own only, 0 for anyone else), and player: null,
---   or the account's own entry {name, role, status, price, retained,
---   team, team_short, team_color}. Never another player, a team owner's
---   link, a secret or a network hash.
+--   yes: the organiser's own only, 0 for anyone else), player: null, or
+--   the account's own entry {name, role, status, price, retained, team,
+--   team_short, team_color}, and owner: null, or the team it is tagged
+--   as the owner of {team, team_short, team_color, purse, left (money
+--   still to spend), squad}. Never another player, a team owner's link,
+--   a secret or a network hash.
 -- contacted (12 at most, the turf tapped last first):
 --   listed turfs the account tapped Call or WhatsApp on while signed in.
 --   Each: id, name, slug, area, city, cover_image, images (the first 4),
@@ -93,6 +98,12 @@ begin
      or to_regclass('private.auction_players') is null then
     raise exception 'me_home needs 20261216_auctions.sql';
   end if;
+  if not exists (select 1 from information_schema.columns c
+                  where c.table_schema = 'private' and c.table_name = 'auction_teams' and c.column_name = 'owner_username')
+     or to_regprocedure('private.auction_left(text, smallint)') is null
+     or to_regprocedure('private.auction_squad(text, smallint)') is null then
+    raise exception 'me_home needs 20261222_auction_owner_tags.sql';
+  end if;
   if to_regclass('public.live_matches') is null
      or to_regclass('private.live_link_starts') is null
      or to_regclass('private.live_listed') is null
@@ -133,7 +144,8 @@ begin
   -- The account's own username, whatever its switch says: this is its own view.
   select n.username into v_name from public.usernames n where n.user_id = p_user_id;
 
-  -- Auctions it started, and auctions where a player on the list carries its username.
+  -- Auctions it started, auctions where a player on the list carries its username, and auctions where
+  -- a team's owner is tagged with it.
   select coalesce(jsonb_agg(z.item order by z.live desc, z.updated_at desc, z.code), '[]'::jsonb)
     into v_auctions
     from (
@@ -171,14 +183,30 @@ begin
                              and p.username = v_name
                              and p.status in ('upcoming', 'sold', 'unsold')
                            order by p.id
-                           limit 1)
+                           limit 1),
+               'owner', (select jsonb_build_object(
+                                  'team', t.name,
+                                  'team_short', t.short,
+                                  'team_color', t.color,
+                                  'purse', t.purse,
+                                  'left', private.auction_left(a.code, t.id),
+                                  'squad', private.auction_squad(a.code, t.id))
+                           from private.auction_teams t
+                          where t.code = a.code
+                            and v_name is not null
+                            and t.owner_username = v_name
+                            and not t.removed
+                          order by t.id
+                          limit 1)
              ) as item
         from private.auctions a
        where a.status <> 'removed'
          and (coalesce(a.user_id = p_user_id, false)
               or (v_name is not null
-                  and exists (select 1 from private.auction_players p
-                               where p.code = a.code and p.username = v_name and p.status in ('upcoming', 'sold', 'unsold'))))
+                  and (exists (select 1 from private.auction_players p
+                                where p.code = a.code and p.username = v_name and p.status in ('upcoming', 'sold', 'unsold'))
+                       or exists (select 1 from private.auction_teams t
+                                   where t.code = a.code and t.owner_username = v_name and not t.removed))))
        order by (a.status = 'live') desc, a.updated_at desc, a.code
        limit 20
     ) z;

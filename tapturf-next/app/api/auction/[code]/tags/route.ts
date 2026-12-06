@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { verifyAuctionCode } from "@/lib/auction/codes";
-import { auctionKey, auctionTags } from "@/lib/auction/server";
+import { auctionKey, auctionOwnerTags, auctionTags } from "@/lib/auction/server";
 
-// GET -> { tags: { "<player id>": { u, medal, medals } } }: the players of
+// GET -> { tags: { "<player id>": { u, medal, medals } }, owners: { "<team
+// id>": { u, medal, medals } } }: the teams whose owner is tagged with a
+// public profile (20261222_auction_owner_tags.sql), and the players of
 // this auction who are tagged with a TapTurf profile that is public right
 // now, with that profile's best medal and how many it has (the medal on a
 // player's card: 20261218_auction_tags.sql). One shared copy: a minute in
@@ -17,9 +19,10 @@ export async function GET(_req: Request, { params }: Ctx) {
   const { code } = await params;
   if (!verifyAuctionCode(code, auctionKey())) return NextResponse.json({ error: "not_found" }, { status: 404, headers: { "Cache-Control": "public, max-age=0, s-maxage=86400", "X-Robots-Tag": "noindex" } });
   try {
-    return NextResponse.json({ tags: await auctionTags(code) }, { headers: KEEP });
+    const [tags, owners] = await Promise.all([auctionTags(code), auctionOwnerTags(code)]);
+    return NextResponse.json({ tags, owners }, { headers: KEEP });
   } catch {
     // Not kept: the next page asks again.
-    return NextResponse.json({ tags: {} }, { status: 503, headers: NO_STORE });
+    return NextResponse.json({ tags: {}, owners: {} }, { status: 503, headers: NO_STORE });
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Check, ImagePlus, Link2, Loader2, Pencil, Plus, RefreshCw, Star, Trash2, Undo2, UserRound } from "lucide-react";
 import { Sheet } from "@/components/account/Sheet";
 import { keepRoom, money, preselectedOf, teamMoney } from "@/lib/auction/rules";
@@ -11,6 +11,7 @@ import { Amount, TeamMark, inkOn } from "../ui";
 import { AmountField, ConfirmSheet, INPUT, LABEL, amountOf } from "./SettingsTab";
 import { LinkActions, QUIET_BUTTON, useOrigin } from "./ShareTab";
 import type { DeskCtx } from "./types";
+import { LinkPlayer } from "./players/PlayerSheet";
 import { PreselectSheet } from "./players/PreselectSheet";
 
 /**
@@ -127,6 +128,8 @@ function TeamCard({ desk, team, link, onEdit, onRemove, onNewLink, onPreselect }
   const max = auction.settings.maxSquad;
   const pre = preselectedOf(auction, team.id);
   const squadFull = keepRoom(team, auction).full;
+  // The owner's TapTurf profile, as the organiser saved it (20261222_auction_owner_tags.sql).
+  const ownerTag = desk.manage?.owners[String(team.id)] ?? null;
   const release = async (p: Player) => {
     const r = await run({ op: "release", id: p.id }, { quiet: true });
     if (r.ok) say(`${p.name} is back on the players list${(p.price ?? 0) > 0 ? `, and ${money(p.price ?? 0, unit)} is back in ${team.name}'s purse` : ""}.`);
@@ -166,7 +169,10 @@ function TeamCard({ desk, team, link, onEdit, onRemove, onNewLink, onPreselect }
             </h3>
             <p className="mt-1 flex items-center gap-1 truncate text-[13px] text-primary-500">
               <UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="truncate">{team.owner ? `Owner: ${team.owner}` : "No owner named yet"}</span>
+              <span data-team-owner="" className="truncate">
+                {team.owner ? `Owner: ${team.owner}` : ownerTag ? "Owner:" : "No owner named yet"}
+                {ownerTag && <span className="font-semibold text-accent-700"> @{ownerTag}</span>}
+              </span>
             </p>
           </div>
           <button type="button" onClick={onEdit} disabled={busy} aria-label={`Edit ${team.name}`} className={`${QUIET_BUTTON} shrink-0`}>
@@ -264,6 +270,13 @@ function TeamCard({ desk, team, link, onEdit, onRemove, onNewLink, onPreselect }
   );
 }
 
+/** Why an owner's tag was not saved, after its team was. */
+function tagRefusal(error: string, tag: string | null): string {
+  if (error === "taken") return `@${tag} is already another team's owner in this auction, so the tag wasn't saved.`;
+  if (error === "bad") return tag ? `@${tag} can't be tagged right now: their profile isn't public.` : "The tag couldn't be changed.";
+  return "The owner's tag couldn't be saved right now. Open the team again in a moment.";
+}
+
 /** The first of the offered colours no team is using (the first of all when every one is taken). */
 function freeColor(a: Pick<Auction, "teams">): string {
   const used = new Set(a.teams.map((t) => t.color.toLowerCase()));
@@ -281,6 +294,10 @@ function TeamSheet({ desk, team, onClose }: { desk: DeskCtx; team: Team | null; 
   const [owner, setOwner] = useState(team?.owner ?? "");
   const [purse, setPurse] = useState(String(team?.purse ?? auction.settings.purse));
   const [error, setError] = useState<string | null>(null);
+  // The owner's TapTurf profile: what was saved, and what the form has now.
+  const uid = useId();
+  const tagWas = team ? (desk.manage?.owners[String(team.id)] ?? null) : null;
+  const [tag, setTag] = useState<string | null>(tagWas);
 
   const colors: string[] = (TEAM_COLORS as readonly string[]).includes(color) ? [...TEAM_COLORS] : [color, ...TEAM_COLORS];
   const usedBy = (c: string) => auction.teams.find((t) => t.id !== team?.id && t.color.toLowerCase() === c);
@@ -295,7 +312,17 @@ function TeamSheet({ desk, team, onClose }: { desk: DeskCtx; team: Team | null; 
     const input = { name: clean, short: short || null, color, owner: owner.replace(/\s+/g, " ").trim() || null, purse: p };
     const r = await run(team ? { op: "team_edit", id: team.id, ...input } : { op: "team_add", ...input }, { quiet: true });
     if (r.ok) {
-      say(team ? `${clean} saved.` : `${clean} added. Its owner's link is ready below.`);
+      const saved = team ? `${clean} saved.` : `${clean} added. Its owner's link is ready below.`;
+      // The owner's tag is its own change, after the team is there (a new team's number comes with the answer).
+      const id = team?.id ?? r.view?.teams.find((t) => t.name.toLowerCase() === clean.toLowerCase())?.id ?? null;
+      if (tag !== tagWas && id !== null) {
+        const t = await run({ op: "team_tag", id, username: tag }, { quiet: true });
+        if (!t.ok) {
+          say(`${saved} ${tagRefusal(t.error, tag)}`, "error");
+          return onClose();
+        }
+      }
+      say(tag && tag !== tagWas ? `${saved} @${tag} is tagged as its owner.` : saved);
       return onClose();
     }
     setError(
@@ -385,6 +412,21 @@ function TeamSheet({ desk, team, onClose }: { desk: DeskCtx; team: Team | null; 
             Owner&apos;s name <span className="font-normal text-primary-500">(optional)</span>
           </label>
           <input id="team-owner" type="text" value={owner} maxLength={OWNER_MAX} onChange={(e) => setOwner(e.target.value)} autoComplete="off" placeholder="Who bids for this team" className={INPUT} />
+        </div>
+
+        <div className="mt-4" data-owner-tag="">
+          <LinkPlayer
+            uid={uid}
+            username={tag}
+            label="Tag the owner's TapTurf profile"
+            hint="Their profile is linked from this team on the auction's page, and the auction shows on their own home. Bidding still needs the team's link. Only people who let others find them show up."
+            onPick={(hit) => {
+              setTag(hit.u);
+              setError(null);
+              if (!owner.trim()) setOwner(hit.name.slice(0, OWNER_MAX));
+            }}
+            onClear={() => setTag(null)}
+          />
         </div>
 
         <div className="mt-4">

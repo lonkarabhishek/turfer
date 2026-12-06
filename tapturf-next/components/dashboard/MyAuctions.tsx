@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarClock, ChevronRight, Gavel, UserCheck } from "lucide-react";
+import { CalendarClock, ChevronRight, Gavel, Shield, UserCheck } from "lucide-react";
 import {
   AUCTIONS_TITLE,
+  OWNER_BID_NOTE,
   auctionAction,
   auctionDay,
   auctionHolds,
   auctionHref,
   auctionPageHref,
   orderAuctions,
+  ownerLine,
   playerAs,
   playerLine,
   roleChips,
@@ -22,13 +24,17 @@ import {
  * "Auctions" on the Me tab's Matches (the site owner, 6 Dec 2026: "In the
  * Me tab show Auctions if the person is tagged in one, show him nicely. If
  * organiser show him that nicely as well"): the auctions this account
- * started and the ones where a player on the list carries its username,
+ * started, the ones where a team's owner is tagged with its username (the
+ * site owner the same day: "for auction team owners give them taggable
+ * option") and the ones where a player on the list carries its username,
  * from GET /api/me/home (lib/me/home.ts has the shape, the order and every
  * word). A live one leads. An organiser sees what the auction holds and
- * how many registrations wait for a yes, and goes to the desk; a player
+ * how many registrations wait for a yes, and goes to the desk; a team's
+ * owner sees their team, its money and its squad (the bidding link is
+ * still the organiser's to send, and the card says so); a player
  * sees the name they are listed under and what became of them (their team
  * and price once sold), and goes to the auction's page. Someone who is
- * both sees both. Draws nothing for someone in no auction.
+ * more than one sees each. Draws nothing for someone in no auction.
  */
 
 const STATUS_TONE: Record<MyAuction["status"], string> = {
@@ -61,6 +67,7 @@ function AuctionRow({ a, now }: { a: MyAuction; now: number }) {
   const waiting = waitingLine(a);
   const as = playerAs(a);
   const became = playerLine(a);
+  const owns = ownerLine(a);
   const desk = a.organiser && a.status !== "done";
   return (
     <li data-auction={a.code} data-auction-status={a.status} className={`overflow-hidden rounded-2xl border bg-white ${live ? "border-hot-500/50 shadow-card" : "border-primary-200"}`}>
@@ -87,6 +94,15 @@ function AuctionRow({ a, now }: { a: MyAuction; now: number }) {
             <span className="mt-1.5 flex items-center gap-1.5 text-[14px] font-semibold leading-snug text-primary-900">
               <CalendarClock className="h-4 w-4 shrink-0 text-accent-600" aria-hidden />
               {day}
+            </span>
+          )}
+          {a.owner && owns && (
+            <span data-auction-owner="" className="mt-1.5 block rounded-xl bg-primary-50 px-3 py-2">
+              <span className="flex items-center gap-1.5 text-[14px] font-semibold leading-snug text-primary-900">
+                {a.owner.teamColor ? <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: a.owner.teamColor }} aria-hidden /> : <Shield className="h-4 w-4 shrink-0 text-accent-600" aria-hidden />}
+                <span className="min-w-0 [overflow-wrap:anywhere] tabular-nums">{owns}</span>
+              </span>
+              {a.status !== "done" && <span className="block text-[12px] leading-snug text-primary-500">{OWNER_BID_NOTE}</span>}
             </span>
           )}
           {a.player && (

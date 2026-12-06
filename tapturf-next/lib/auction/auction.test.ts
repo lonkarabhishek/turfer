@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { mintAuctionCode, verifyAuctionCode } from "./codes";
 import { cleanText, opData, readBid, readCreate, readImage, readOp, readRegister } from "./payload";
 import { toAuction, toHistory, toManage, toMine } from "./read";
-import { readTags, toTags } from "./tags";
+import { ownerWords, readOwnerTags, readTags, toOwnerTags, toTags } from "./tags";
+import { toOwners } from "./read";
 import { PRESELECTED, soldWords, bidCheck, bidChoices, clockLeft, keepRoom, money, nextBid, preselectedOf, settingsWhy, setsOf, shortAmount, squadOf, stepAt, stepsFor, teamMoney, topBuys, totals } from "./rules";
 import { auctionSquads, squadNames, teamsForTournament } from "./squads";
 import { keepDesk, keepOwner, readStore, STORE_MAX, tokenFromHash } from "./store";
@@ -393,4 +394,29 @@ test("registration: the profile option is asked for only by a plain true", () =>
   }
   const withPhoto = readRegister({ name: "Asha", profile: true, photo: null });
   assert.ok("ok" in withPhoto && withPhoto.ok.profile === true);
+});
+
+test("a team owner's tag: the change, the organiser's read and what followers read", () => {
+  const SECRET = "ab".repeat(32);
+  const op = (v: Record<string, unknown>) => readOp({ secret: SECRET, ...v });
+  assert.deepEqual(op({ op: "team_tag", id: 3, username: "asha_rao" }), { ok: { secret: SECRET, op: { op: "team_tag", id: 3, username: "asha_rao" } } });
+  for (const none of [null, undefined, ""]) assert.deepEqual(op({ op: "team_tag", id: 3, username: none }), { ok: { secret: SECRET, op: { op: "team_tag", id: 3, username: null } } }, "no username clears the tag");
+  for (const bad of ["Asha Rao", "ab", "x".repeat(21), 7, {}]) assert.deepEqual(op({ op: "team_tag", id: 3, username: bad }), { error: "bad", field: "username" });
+  for (const bad of [0, 17, 1.5, "1", null]) assert.deepEqual(op({ op: "team_tag", id: bad, username: "asha_rao" }), { error: "bad", field: "id" });
+
+  assert.deepEqual(toOwners({ "1": "asha_rao", "16": "meera_p", "0": "x_y_z", "17": "x_y_z", "2": "Not A Name", x: "asha_rao", "3": 4 }), { "1": "asha_rao", "16": "meera_p" });
+  for (const none of [null, undefined, [], "x"]) assert.deepEqual(toOwners(none), {});
+
+  const db = [{ t: 1, u: "asha_rao", m: "turf-veteran", n: 7 }, { t: 2, u: "meera_p", m: null, n: 0 }, { t: 0, u: "asha_rao" }, { t: 17, u: "asha_rao" }, { t: 3, u: "Bad Name" }, { p: 4, u: "asha_rao" }, null];
+  const tags = toOwnerTags(db);
+  assert.deepEqual(tags, { 1: { u: "asha_rao", medal: "turf-veteran", medals: 7 }, 2: { u: "meera_p", medal: null, medals: 0 } });
+  assert.deepEqual(toOwnerTags(null), {});
+  assert.deepEqual(readOwnerTags(JSON.parse(JSON.stringify(tags))), tags, "the route's JSON reads back the same");
+  assert.deepEqual(readOwnerTags({ "17": { u: "asha_rao" }, "200": { u: "asha_rao" }, "4": { u: "ravi_k", medal: null, medals: 0 } }), { 4: { u: "ravi_k", medal: null, medals: 0 } }, "only a team's number");
+  assert.deepEqual(readOwnerTags(undefined), {}, "a route from before the file answers none");
+
+  assert.deepEqual(ownerWords("Asha", tags[1]), { name: "Asha", handle: "@asha_rao", href: "/u/asha_rao" });
+  assert.deepEqual(ownerWords("  ", tags[1]), { name: null, handle: "@asha_rao", href: "/u/asha_rao" }, "a tag with no typed name");
+  assert.deepEqual(ownerWords("Asha", null), { name: "Asha", handle: null, href: null });
+  assert.equal(ownerWords(null, undefined), null, "neither: nothing to say");
 });

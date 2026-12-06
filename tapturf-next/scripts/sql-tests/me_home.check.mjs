@@ -1,4 +1,4 @@
-// Applies 20261222_me_home.sql (twice) to an in-memory Postgres (PGlite) on top of the real live links
+// Applies 20261223_me_home.sql (twice) to an in-memory Postgres (PGlite) on top of the real live links
 // (20261021_live_matches.sql, 20261026, 20261029 x2), the real live tournaments (20261102), the real auctions
 // (20261216, 20261217), the real taps table (20260930_turf_contact_clicks.sql), the real public.usernames,
 // private.live_listed and private.live_hidden (their create statements) and the real key checks, with stand-ins
@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 
 const [M] = process.argv.slice(2);
 if (!M) throw new Error("usage: me_home.check.mjs <supabase/migrations>");
-const NAME = "20261222_me_home.sql";
+const NAME = "20261223_me_home.sql";
 const NEW = fs.readFileSync(`${M}/${NAME}`, "utf8");
 let passed = 0;
 const ok = (c, w) => { assert.ok(c, w); passed++; };
@@ -110,6 +110,10 @@ await db.exec(`begin; ${fs.readFileSync(`${M}/20260930_turf_contact_clicks.sql`,
 await refuses(/me_home needs 20261216_auctions.sql/, "without the auctions it refuses");
 await db.exec(fs.readFileSync(`${M}/20261216_auctions.sql`, "utf8"));
 await db.exec(fs.readFileSync(`${M}/20261217_auction_guardrails.sql`, "utf8"));
+await refuses(/me_home needs 20261222_auction_owner_tags.sql/, "without the team owners' tags it refuses");
+// private.player_badges as 20261121_player_badges.sql shapes it (the owner tags file reads it).
+await db.exec(`create table private.player_badges (user_id uuid primary key, medal text, medals smallint not null default 0);`);
+await db.exec(`begin; ${fs.readFileSync(`${M}/20261222_auction_owner_tags.sql`, "utf8")}; commit;`);
 await refuses(/me_home needs the live links/, "without the live links' own tables it refuses");
 await db.exec(fs.readFileSync(`${M}/20261026_admin_live_links.sql`, "utf8"));
 await db.exec(fs.readFileSync(`${M}/20261029_live_link_starts.sql`, "utf8"));
@@ -194,16 +198,38 @@ ${player(5, 1, "Asha Unsold", "unsold", { username: "asha_rao", retained: false 
 const asha = await home(ASHA);
 eq(asha.auctions.map((a) => a.code), [X(2), X(1), X(5)], "Asha: the live one first, then the one changed last; never one taken down, never one where her tag is on a player who is waiting, turned away or taken out");
 const strip = ({ created_at, updated_at, ...rest }) => { assert.ok(!Number.isNaN(Date.parse(created_at)) && !Number.isNaN(Date.parse(updated_at))); return rest; };
-eq(strip(asha.auctions[1]), { code: X(1), name: "Sunday Cup", status: "setup", paused: false, at: "2026-12-13T18:30", unit: "points", tournament: null, organiser: true, teams: 2, players: 2, sold: 0, waiting: 2, player: null }, "one she runs: its day, its counts, the registrations waiting for her yes; a team taken out is no team");
+eq(strip(asha.auctions[1]), { code: X(1), name: "Sunday Cup", status: "setup", paused: false, at: "2026-12-13T18:30", unit: "points", tournament: null, organiser: true, teams: 2, players: 2, sold: 0, waiting: 2, player: null, owner: null }, "one she runs: its day, its counts, the registrations waiting for her yes; a team taken out is no team");
 eq(strip(asha.auctions[0]), {
   code: X(2), name: "Night League", status: "live", paused: false, at: null, unit: "rupees", tournament: "abcdefghijkl", organiser: false, teams: 2, players: 3, sold: 2, waiting: 0,
   player: { name: "Asha R", role: "all", status: "sold", price: 3000, retained: false, team: "Royals", team_short: "ROY", team_color: "#e11d48" },
+  owner: null,
 }, "one she plays in: her own entry with her team and price, and no count of who waits (that is the organiser's)");
 eq([asha.auctions[2].organiser, asha.auctions[2].player], [false, { name: "Asha Unsold", role: null, status: "unsold", price: null, retained: false, team: null, team_short: null, team_color: null }], "an auction with no account, where she went unsold");
 const ravi = await home(RAVI);
 eq(ravi.auctions.map((a) => [a.code, a.organiser, a.waiting, a.player?.name ?? null]), [[X(2), true, 1, "Ravi"]], "Ravi: organiser and a player of the same auction, though his profile is private (his own view); his taken-down one is gone");
 eq((await home(KIRAN)).auctions.map((a) => [a.code, a.organiser, a.player]), [[X(4), true, null]], "someone with no username sees the one they run, as organiser only");
 eq((await home(MEERA)).auctions, [], "someone in none sees none");
+
+// A team's owner tagged with a profile (20261222_auction_owner_tags.sql).
+await db.exec(`
+insert into public.usernames (user_id, username, taggable) values ('${MEERA}', 'meera_p', true);
+update private.auction_teams set owner_username = 'meera_p' where code = '${X(2)}' and id = 2;
+update private.auction_teams set owner_username = 'meera_p' where code = '${X(3)}' and id = 1;
+update private.auction_teams set owner_username = 'asha_rao' where code = '${X(4)}' and id = 1;
+insert into private.auction_teams (code, id, name, short, color, purse, token, removed, owner_username) values ('${X(5)}', 3, 'Left', 'LEF', '#e11d48', 10000, '${"f".repeat(32)}', true, 'meera_p');
+`);
+const meera = await home(MEERA);
+eq(meera.auctions.map((a) => a.code), [X(2)], "Meera: the auction where she is a team's owner; never one taken down, never a team that was taken out");
+eq([meera.auctions[0].organiser, meera.auctions[0].waiting, meera.auctions[0].player, meera.auctions[0].owner], [false, 0, null, { team: "Strikers", team_short: "STR", team_color: "#e11d48", purse: 10000, left: 1000, squad: 1 }], "her team with its purse, what is left of it and its squad; no count of who waits");
+const ashaOwner = (await home(ASHA)).auctions.find((a) => a.code === X(4));
+eq([ashaOwner?.organiser, ashaOwner?.player, ashaOwner?.owner?.team], [false, null, "One"], "Asha: an owner in an auction where she is no listed player");
+eq((await home(ASHA)).auctions.map((a) => a.code), [X(2), X(4), X(1), X(5)], "and it takes its place by when it changed");
+await db.exec(`update public.usernames set taggable = false where user_id = '${MEERA}'`);
+eq((await home(MEERA)).auctions.map((a) => a.code), [X(2)], "her own view is hers whatever her switch says");
+await db.exec(`update private.auction_teams set removed = true where code = '${X(2)}' and id = 2`);
+eq((await one(`select owner_username from private.auction_teams where code = $1 and id = 2`, [X(2)])).owner_username, null, "a team taken out keeps no tag");
+eq((await home(MEERA)).auctions, [], "and its auction leaves her list");
+await db.exec(`update private.auction_teams set removed = false where code = '${X(2)}' and id = 2; update private.auction_teams set owner_username = null where code = '${X(4)}' and id = 1;`);
 
 // Turfs tapped.
 const T = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

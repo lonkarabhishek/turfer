@@ -349,8 +349,12 @@ const SECTIONS: LegalSection[] = [
           linked to your profile, for as long as &ldquo;Let others find and tag me&rdquo; is on; untick it,
           or turn that switch off later, and they do not. An organiser can also link a player on their
           list to a public TapTurf profile, which shows the same way. An organiser can give the auction a day and time,
-          which shows on its pages. An auction you run, and one where a player on the list carries your username,
-          shows on your own home page and Me tab, to you alone, with what became of you in it. To limit misuse we also keep a one-way hash of the network a new auction or a
+          which shows on its pages. The organiser can also tag a team&rsquo;s owner with a public TapTurf profile:
+          the team then shows that username, linked to the profile, with its best medal, on the auction&rsquo;s
+          pages, only while the profile is public (turning off &ldquo;Let others find and tag me&rdquo; takes it
+          away). A tag does not let anyone bid; that is still the team&rsquo;s own link. An auction you run, one
+          where you are tagged as a team&rsquo;s owner, and one where a player on the list carries your username,
+          shows on your own home page and Me tab, to you alone, with your team or what became of you in it. To limit misuse we also keep a one-way hash of the network a new auction or a
           registration came from for up to 48 hours. A photo is a picture of a person: add
           one only of someone who would be happy to see it on the big screen. A photo or logo you take
           off, and the photo of a player you remove or turn away, is cleared from our server at once; a
