@@ -1,7 +1,7 @@
 "use client";
 
 import { funnelStep } from "@/lib/tools/tossFunnel";
-import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, useRef, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { AppUser } from "@/types/user";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
@@ -186,8 +186,9 @@ function readGoogleUser(uid: string): AppUser | null {
 }
 
 /**
- * Read the phone-auth user out of localStorage synchronously so it's
- * available on the very first render (no auth flash on hydration).
+ * Read the phone-auth user out of localStorage. AuthProvider calls it
+ * right after the first render, never during it: the server's HTML has
+ * nobody signed in, and the browser's first render must say the same.
  * Silent-fails on corrupt JSON — we return null instead of nuking the
  * keys so a transient parse hiccup can't log the user out.
  */
@@ -274,11 +275,14 @@ export function quietPath(): boolean {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // Seed from localStorage synchronously.
-  const initial = typeof window !== "undefined" ? readPhoneUser() : null;
-  const [user, setUser] = useState<AppUser | null>(initial);
-  const [loading, setLoading] = useState(initial === null);
-  const [settled, setSettled] = useState(initial !== null);
+  // The first render says "still finding out" in the browser exactly as on the server, whoever is
+  // signed in: the server's HTML never knows of a phone sign-in (it lives in this device's
+  // localStorage), and a first render that already had it made React drop the server's HTML and
+  // build every page again in the browser for those visitors. The phone sign-in is read right
+  // after that first render instead, in the two effects marked "phone sign-in kept on this device".
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [settled, setSettled] = useState(false);
   const [profileFresh, setFreshState] = useState(false);
   // The same, for code that runs outside a render (confirmedUser).
   const freshRef = useRef(false);
@@ -286,7 +290,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     freshRef.current = v;
     setFreshState(v);
   }, []);
-  const userRef = useRef<AppUser | null>(initial);
+  const userRef = useRef<AppUser | null>(null);
   useEffect(() => {
     userRef.current = user;
   }, [user]);
@@ -295,11 +299,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [welcomeMessage, setWelcomeMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [signedInWith, setSignedInWith] = useState<SignedInWith | null>(initial ? "phone" : null);
+  const [signedInWith, setSignedInWith] = useState<SignedInWith | null>(null);
   const [accountProblem, setAccountProblem] = useState<AccountProblem | null>(null);
 
   const supabaseRef = useRef(createClient());
-  const sourceRef = useRef<AuthSource>(initial ? "phone" : null);
+  const sourceRef = useRef<AuthSource>(null);
+  // The phone sign-in kept on this device, part 1: read once, before any effect of the page runs
+  // (a layout effect), so code that asks for the sign-in outside a render (getToken,
+  // confirmedUser) finds it from a page's very first effect, as it always did. Nothing is drawn
+  // from it here; the mount effect below puts it in the state.
+  const initialRef = useRef<AppUser | null>(null);
+  useLayoutEffect(() => {
+    const p = readPhoneUser();
+    initialRef.current = p;
+    if (p) {
+      userRef.current = p;
+      sourceRef.current = "phone";
+    }
+  }, []);
   /** The one place the sign-in source changes, so the context's signedInWith always agrees with it. */
   const setSource = useCallback((src: AuthSource) => {
     sourceRef.current = src;
@@ -589,11 +606,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!cancelled) setLoading(false);
     }, 3000);
 
-    // ── 1. Phone auth: instant from localStorage ──
+    // ── 1. Phone auth: from localStorage, right after the first render ──
+    // (The phone sign-in kept on this device, part 2.)
     let idle: number | null = null;
+    const initial = initialRef.current;
     if (initial) {
+      userRef.current = initial;
+      setUser(initial);
       setSource("phone");
       setLoading(false);
+      setSettled(true);
       clearTimeout(emergencyTimeout);
       // Check with the server in the background, when the page is idle,
       // never on live scoring pages or on a data-saving connection.
@@ -750,7 +772,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState !== "visible") return;
       const p = readPhoneUser();
       if (p) {
-        if (sourceRef.current !== "phone" || user?.id !== p.id) {
+        if (sourceRef.current !== "phone" || userRef.current?.id !== p.id) {
           setUser(p);
           setSource("phone");
         }
