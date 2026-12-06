@@ -17,7 +17,9 @@ import { ToolCta } from "./ToolCta";
 import { AwardChoices } from "@/components/tournament/AwardChoices";
 import { FixtureChoices } from "@/components/tournament/FixtureChoices";
 import { GoLive, StartLiveCta } from "@/components/tournament/GoLive";
+import { SHELF_KEY, keptLine, removeAsk, shelve, unshelve } from "@/lib/tournament/shelf";
 import { Field, NumberInput, OversInput, PrimaryButton, SecondaryButton, Segmented, TextInput } from "./inputs";
+import { TournamentShelf } from "./TournamentShelf";
 
 const TOOL = "tournament_scorer";
 const STORE = "tapturf_tournament_v1";
@@ -36,21 +38,42 @@ const FORMATS: { value: Format; label: string; teams: number; blurb: string }[] 
 type Draft = ScoreDraft & { teamA: string; teamB: string; /** The player of the match, for a tournament that names one. */ potm: string };
 const emptyDraft = (teams: string[]): Draft => ({ teamA: teams[0] ?? "", teamB: teams[1] ?? "", potm: "", ...emptyScoreDraft() });
 
+/** A tournament as stored, read whole; null when it is not one. */
+function readStored(v: unknown): Tournament | null {
+  const t = v as Tournament | null;
+  if (!t || typeof t !== "object" || t.v !== 1 || !Array.isArray(t.teams) || !Array.isArray(t.matches)) return null;
+  // A plan is read again as stored: one that does not read whole is no plan, and the tournament works as it did before plans.
+  const plan = readPlan(t.plan, t.format, t.teams.length);
+  const awards = readAwards(t.awards, t.teams.length);
+  const { plan: _stored, awards: _awards, ...rest } = t;
+  void _stored;
+  void _awards;
+  return { ...rest, ...(plan ? { plan } : {}), ...(awards ? { awards } : {}) };
+}
 function load(): Tournament | null {
   try {
     const raw = localStorage.getItem(STORE);
-    if (!raw) return null;
-    const t = JSON.parse(raw) as Tournament;
-    if (!t || t.v !== 1 || !Array.isArray(t.teams) || !Array.isArray(t.matches)) return null;
-    // A plan is read again as stored: one that does not read whole is no plan, and the tournament works as it did before plans.
-    const plan = readPlan(t.plan, t.format, t.teams.length);
-    const awards = readAwards(t.awards, t.teams.length);
-    const { plan: _stored, awards: _awards, ...rest } = t;
-    void _stored;
-    void _awards;
-    return { ...rest, ...(plan ? { plan } : {}), ...(awards ? { awards } : {}) };
+    return raw ? readStored(JSON.parse(raw)) : null;
   } catch {
     return null;
+  }
+}
+/** The tournaments put aside on this phone (lib/tournament/shelf.ts), each read as the open one is. */
+function loadShelf(): Tournament[] {
+  try {
+    const raw = localStorage.getItem(SHELF_KEY);
+    const list: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.map(readStored).filter((t): t is Tournament => t !== null && typeof t.startedAt === "number") : [];
+  } catch {
+    return [];
+  }
+}
+function saveShelf(list: readonly Tournament[]) {
+  try {
+    if (list.length) localStorage.setItem(SHELF_KEY, JSON.stringify(list));
+    else localStorage.removeItem(SHELF_KEY);
+  } catch {
+    /* storage blocked: they are kept for this visit only */
   }
 }
 function save(t: Tournament | null) {
@@ -73,6 +96,8 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
   const [draft, setDraft] = useState<Draft | null>(null);
   const [entry, setEntry] = useState<Entry | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [shelf, setShelf] = useState<Tournament[]>([]);
+  const [shelfNote, setShelfNote] = useState<string | null>(null);
   const used = useRef(false);
   const formRef = useRef<HTMLDivElement>(null);
 
@@ -85,6 +110,8 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
         setT(saved);
         setRestored(true);
       }
+      // The ones put aside, without the one that is open (it is listed as open).
+      setShelf(loadShelf().filter((x) => x.startedAt !== saved?.startedAt));
       setHydrated(true);
     }, 0);
     return () => clearTimeout(timer);
@@ -92,6 +119,40 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
   useEffect(() => {
     if (hydrated) save(t);
   }, [t, hydrated]);
+  useEffect(() => {
+    if (hydrated) saveShelf(shelf);
+  }, [shelf, hydrated]);
+
+  // More than one tournament on this phone (lib/tournament/shelf.ts): the open one is put aside, never cleared.
+  const leaveForm = () => {
+    setDraft(null);
+    setEditing(null);
+    setEntry(null);
+    setFormError(null);
+    setRestored(false);
+  };
+  const startNew = () => {
+    if (!t) return;
+    setShelf(shelve(shelf, t));
+    setShelfNote(keptLine(t));
+    setT(null);
+    leaveForm();
+    trackTool("tool_action", TOOL, { action: "new_tournament" });
+  };
+  const openSaved = (startedAt: number) => {
+    const { list, picked } = unshelve(shelf, startedAt);
+    if (!picked) return;
+    setShelf(t ? shelve(list, t) : list);
+    setShelfNote(null);
+    setT(picked);
+    leaveForm();
+    trackTool("tool_action", TOOL, { action: "open_tournament" });
+  };
+  const removeSaved = (x: Tournament) => {
+    if (!window.confirm(removeAsk(x))) return;
+    setShelf(shelf.filter((y) => y.startedAt !== x.startedAt));
+    setShelfNote(null);
+  };
 
   const update = (next: Tournament | null) => {
     if (!used.current) {
@@ -110,7 +171,19 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
     return <div className="rounded-3xl border border-primary-200 bg-white p-6 shadow-soft min-h-[200px]" aria-busy="true" />;
   }
 
-  if (!t) return <Setup onStart={(nt) => update(nt)} />;
+  if (!t) {
+    return (
+      <>
+        {shelf.length > 0 && <TournamentShelf open={null} saved={shelf} note={shelfNote} onNew={startNew} onOpen={openSaved} onRemove={removeSaved} />}
+        <Setup
+          onStart={(nt) => {
+            setShelfNote(null);
+            update(nt);
+          }}
+        />
+      </>
+    );
+  }
 
   /** The tournament names a player of the match: the result form asks for one. */
   const namesPotm = !!t.awards?.has.includes("match");
@@ -200,6 +273,8 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
   const titleOf = (r: Resolved) => (view ? fixtureTitle(r.fixture, view.tournament.fixtures, view.settings.playoffs) : "");
 
   return (
+    <>
+    <TournamentShelf open={t} saved={shelf} note={shelfNote} onNew={startNew} onOpen={openSaved} onRemove={removeSaved} />
     <div className="rounded-3xl border border-primary-200 bg-white p-4 sm:p-6 shadow-soft">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -347,6 +422,7 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
 
       <ToolCta tool={TOOL} label={cta.label} href={cta.href} />
     </div>
+    </>
   );
 }
 
