@@ -49,6 +49,8 @@ import { OutcomeTotals } from "@/components/admin/OutcomeTotals";
 import { ListingRequests } from "@/components/admin/ListingRequests";
 import { LISTING_ADMIN_COPY, LISTING_FOLD_ID, LISTING_FOLD_LINE, LISTING_FOLD_TITLE } from "@/lib/admin/listingRequests";
 import { GrowthNumbers } from "@/components/admin/GrowthNumbers";
+import { AuctionNumbers } from "@/components/admin/AuctionNumbers";
+import { AUCTIONS_ID, AUCTIONS_INTRO, AUCTIONS_LINE, AUCTIONS_TITLE } from "@/lib/admin/auctions";
 import { GROWTH_ID, GROWTH_INTRO, GROWTH_LINE, GROWTH_TITLE } from "@/lib/admin/growth";
 import { MapSection, mapSummary } from "@/components/admin/MapUsage";
 import { TrafficSection, trafficSummary } from "@/components/admin/Traffic";
@@ -117,6 +119,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <Fold id={GROWTH_ID} title={GROWTH_TITLE} line={GROWTH_LINE}>
         <p className="text-[13px] text-primary-500 mb-3">{GROWTH_INTRO}</p>
         <GrowthNumbers />
+      </Fold>
+
+      {/* Auctions (20261221_admin_auctions.sql): how many were started and where they stand, their players, bids and page views, and each auction one by one (read in the browser, once opened). */}
+      <Fold id={AUCTIONS_ID} title={AUCTIONS_TITLE} line={AUCTIONS_LINE}>
+        <p className="text-[13px] text-primary-500 mb-3">{AUCTIONS_INTRO}</p>
+        <AuctionNumbers />
       </Fold>
 
       {/* The people who signed up and what each did, open: the chart above the list folds away (SignupsTrend). */}
