@@ -106,3 +106,42 @@ test("the funnel: a step counts once for a toss, only in the hour after it", () 
   assert.deepEqual(readNote(JSON.stringify({ at: T0, done: ["share", "nonsense", 5] })), { at: T0, done: ["share"] });
   for (const bad of [null, "", "{", "[]", JSON.stringify({ at: "x", done: [] }), "x".repeat(400)]) assert.equal(readNote(bad), null);
 });
+
+test("a toss for a tournament's match: its address, the way on to the scorer, and who bats first", async () => {
+  const { SCORER_PATH, TOSS_PATH, scorerHrefFor, tossFirstFor, tossForOf, tossHref, tossRefOf } = await import("./tossMatch");
+  const ref = { tournament: "6zu4w3m1eouc", fixture: 3 };
+  const match = { a: "Parate Sir's Team", b: "Sameer Sir's Team", ...ref };
+  // Only which match it is rides in the address: never a team's name.
+  const href = tossHref(ref);
+  assert.equal(href, `${TOSS_PATH}?t=6zu4w3m1eouc&f=3`);
+  assert.deepEqual(tossRefOf(href.slice(TOSS_PATH.length)), ref);
+  for (const bad of [null, "", "?a=A&b=B", "?t=short&f=1", "?t=6zu4w3m1eouc&f=0", "?t=6zu4w3m1eouc&f=x", "?t=6ZU4W3M1EOUC&f=1", "?t=6zu4w3m1eouc"]) assert.equal(tossRefOf(bad), null, String(bad));
+  // The teams come from what this phone was handed for the scorer; with nothing handed, it is a plain toss.
+  assert.deepEqual(tossForOf(ref, { teamA: match.a, teamB: match.b }), match);
+  assert.equal(tossForOf(ref, { teamA: " Titans\n", teamB: "Kings" })?.a, "Titans", "names are tidied");
+  assert.equal(tossForOf(ref, null), null);
+  assert.equal(tossForOf(null, { teamA: "A", teamB: "B" }), null);
+  assert.equal(tossForOf(ref, { teamA: "", teamB: "B" }), null);
+  // After the toss: that match in the scorer; a plain toss opens a plain new match.
+  assert.equal(scorerHrefFor(match), `${SCORER_PATH}?tournament=6zu4w3m1eouc&fixture=3`);
+  assert.equal(scorerHrefFor(null), SCORER_PATH);
+
+  // Who bats first reaches the match only from a toss between its own two teams, in its order.
+  const made = handoffOf(rec({ face: "tails", pick: "bowl", teams: { a: match.a, b: match.b, caller: "a" } }), T0)!;
+  assert.equal(made.first, "a", "the caller lost, the winner chose to bowl: the caller's side bats");
+  assert.equal(tossFirstFor(made, match.a, match.b), "a");
+  assert.equal(tossFirstFor(made, match.a.toUpperCase(), ` ${match.b} `), "a", "the same names, however typed");
+  assert.equal(tossFirstFor(made, match.b, match.a), null, "the other way round is another match");
+  assert.equal(tossFirstFor(made, "Titans", "Kings"), null);
+  assert.equal(tossFirstFor({ ...made, first: null }, match.a, match.b), null, "no choice made yet");
+  assert.equal(tossFirstFor(null, match.a, match.b), null);
+  // The toss shows 24 characters of a name: a longer team name still matches its own toss.
+  const long = "The Very Long Named Cricket Club Eleven";
+  const cut = handoffOf(rec({ pick: "bat", teams: { a: long, b: "Kings", caller: "a" } }), T0)!;
+  assert.equal(cut.teamA.length, 24);
+  assert.equal(tossFirstFor(cut, long, "Kings"), "a");
+
+  assert.equal(TOSS_COPY.forMatch("Titans", "Kings"), "Toss for Titans v Kings. When the coin lands, Start scoring opens this match.");
+  assert.equal(TOSS_COPY.fromToss("Titans"), "From your toss: Titans bat first.");
+  for (const s of [TOSS_COPY.forMatch("A", "B"), TOSS_COPY.fromToss("A"), TOSS_COPY.scoreSubMatch]) assert.doesNotMatch(s, /\bbook|!/i);
+});

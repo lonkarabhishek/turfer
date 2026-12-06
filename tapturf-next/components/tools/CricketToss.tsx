@@ -11,6 +11,12 @@ import { tossPageCount } from "@/lib/tools/tossPage";
 import {
   COIN_KEY,
   HANDOFF_KEY,
+  NAME_MAX,
+  SCORER_PATH,
+  scorerHrefFor,
+  tossForOf,
+  tossRefOf,
+  type TossFor,
   HAPTIC_KEY,
   HISTORY_KEY,
   LAND_BUZZ,
@@ -26,6 +32,7 @@ import {
   type TossRecord,
   type TossTeams,
 } from "@/lib/tools/tossMatch";
+import { loadHandoff, takeHandoff } from "@/lib/tournament/store";
 import { ToolCta } from "./ToolCta";
 import { TossCoin, type TossCoinHandle } from "./TossCoin";
 import { CoinSettings, MatchFields, ShortcutHint, TossShare } from "./toss/TossExtras";
@@ -37,7 +44,6 @@ const InstallGuide = dynamic(() => import("@/components/install/InstallGuide").t
 
 const TOOL = "toss";
 /** Where a toss leads: the match itself. Shown once the coin has landed. */
-const SCORER_HREF = "/tools/cricket-live-scorer";
 /** Tosses in this visit before the home screen hint shows. */
 const SHORTCUT_FROM = 3;
 const NO_TEAMS: TossTeams = { a: "", b: "", caller: "a" };
@@ -104,6 +110,8 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
   const [matchOn, setMatchOn] = useState(false);
   const [teams, setTeams] = useState<TossTeams>(NO_TEAMS);
   const [record, setRecord] = useState<TossRecord | null>(null);
+  /** Opened from a tournament match's card: the toss is for that match, and the scorer link opens it (lib/tools/tossMatch.ts TossFor). */
+  const [tossFor, setTossFor] = useState<TossFor | null>(null);
   const [coinStyle, setCoinStyle] = useState<CoinStyle>("gold");
   const [buzz, setBuzz] = useState(false);
   const [canBuzz, setCanBuzz] = useState(false);
@@ -127,6 +135,14 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
         if (keptTeams) {
           setTeams(keptTeams);
           setMatchOn(kept?.on === true);
+        }
+        // A tournament match's toss: its two teams, Match Mode on. Not kept as this phone's own teams.
+        const ref = tossRefOf(window.location.search);
+        const ask = tossForOf(ref, ref ? takeHandoff(loadHandoff(), ref.tournament, ref.fixture, Date.now()) : null);
+        if (ask) {
+          setTossFor(ask);
+          setTeams({ a: ask.a.slice(0, NAME_MAX), b: ask.b.slice(0, NAME_MAX), caller: "a" });
+          setMatchOn(true);
         }
         setCoinStyle(coinStyleOf(localStorage.getItem(COIN_KEY)));
         setBuzz(localStorage.getItem(HAPTIC_KEY) === "1");
@@ -375,6 +391,11 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
                 {matchOn ? `${TOSS_COPY.matchOn}: on. Turn off` : `${TOSS_COPY.matchOn}: add team names`}
               </button>
               {matchOn && <MatchFields teams={teams} onChange={(t) => saveTeams(t, true)} disabled={flying} />}
+              {tossFor && matchOn && (
+                <p data-toss-for="" className="mt-2 rounded-xl bg-accent-50 px-3 py-2 text-center text-[13px] leading-snug text-accent-900">
+                  {TOSS_COPY.forMatch(tossFor.a, tossFor.b)}
+                </p>
+              )}
             </div>
           </>
         )}
@@ -404,9 +425,9 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
         {landed && (
           <div data-toss-next className="toss-pop">
             <Link
-              href={SCORER_HREF}
+              href={scorerHrefFor(tossFor)}
               onClick={() => {
-                trackTool("tool_cta_clicked", TOOL, { href: SCORER_HREF, match: !!handoff });
+                trackTool("tool_cta_clicked", TOOL, { href: SCORER_PATH, match: !!handoff, ...(tossFor ? { from: "tournament" } : {}) });
                 funnelStep("scorer");
                 // Match Mode: the scorer's new match starts with these teams and who bats first (this tab only).
                 try {
@@ -422,7 +443,7 @@ export function CricketToss({ cta }: { cta: { label: string; href: string } }) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-bold leading-snug text-primary-900 break-words">{handoff ? TOSS_COPY.scoreWith(handoff.teamA, handoff.teamB) : TOSS_COPY.score}</span>
-                <span className="block text-[13px] leading-snug text-primary-600">{TOSS_COPY.scoreSub}</span>
+                <span className="block text-[13px] leading-snug text-primary-600">{tossFor ? TOSS_COPY.scoreSubMatch : TOSS_COPY.scoreSub}</span>
               </span>
               <ChevronRight className="h-5 w-5 shrink-0 text-primary-400" aria-hidden />
             </Link>

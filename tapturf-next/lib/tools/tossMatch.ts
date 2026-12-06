@@ -141,6 +141,58 @@ export function readHandoff(raw: string | null | undefined, now: number): TossHa
 /** "From your toss: Titans bat first." */
 export const handoffNote = (h: TossHandoff): string => (h.first ? `From your toss: ${h.first === "a" ? h.teamA : h.teamB} bat first.` : `From your toss: ${h.teamA} vs ${h.teamB}.`);
 
+// ── A toss for a tournament's match ─────────────────────────────────────
+
+/**
+ * "Toss" on a tournament match's card (the site owner, 7 Dec 2026: "at a start of a new match, give a toss option
+ * and link it"): the toss opens with the match's two teams, and once the coin has landed "Start scoring" opens the
+ * scorer for that very match, with who bats first. Only which match it is rides in the toss page's address (t: the
+ * tournament's code; f: the fixture), so a reload keeps it; the two teams' names never do: the toss reads them from
+ * what "Score live" keeps on this phone for the scorer (lib/tournament/store.ts), the first listed as Team A.
+ */
+export type TossFor = { a: string; b: string; tournament: string; fixture: number };
+export type TossMatchRef = Pick<TossFor, "tournament" | "fixture">;
+export const TOSS_PATH = "/tools/cricket-toss";
+export const SCORER_PATH = "/tools/cricket-live-scorer";
+
+export const tossHref = (m: TossMatchRef): string => `${TOSS_PATH}?t=${m.tournament}&f=${m.fixture}`;
+
+/** The match a toss page's address names, or null: a tournament's code and a fixture's number. */
+export function tossRefOf(search: string | null | undefined): TossMatchRef | null {
+  if (!search) return null;
+  let q: URLSearchParams;
+  try {
+    q = new URLSearchParams(search);
+  } catch {
+    return null;
+  }
+  const tournament = q.get("t") ?? "";
+  const fixture = Number(q.get("f"));
+  if (!/^[a-z0-9]{12}$/.test(tournament) || !Number.isInteger(fixture) || fixture < 1 || fixture > 9999) return null;
+  return { tournament, fixture };
+}
+
+/** The toss for that match, with its two teams as this phone was handed them; null when it was handed none (the toss is then a plain one). */
+export function tossForOf(ref: TossMatchRef | null, kept: { teamA: string; teamB: string } | null): TossFor | null {
+  if (!ref || !kept) return null;
+  const a = oneLine(kept.teamA).slice(0, 40);
+  const b = oneLine(kept.teamB).slice(0, 40);
+  return a && b ? { a, b, ...ref } : null;
+}
+
+/** Where "Start scoring" goes after the toss: that match in the scorer, or a plain new match. */
+export const scorerHrefFor = (f: TossFor | null): string => (f ? `${SCORER_PATH}?tournament=${f.tournament}&fixture=${f.fixture}` : SCORER_PATH);
+
+/**
+ * Who bats first in a tournament match, from a toss just made for it: only when the toss's two teams are that match's
+ * two (the toss shows 24 characters of a name), in the same order. Null: no toss, another match's, or no choice made.
+ */
+export function tossFirstFor(h: TossHandoff | null, teamA: string, teamB: string): TeamKey | null {
+  if (!h || !h.first) return null;
+  const same = (x: string, y: string) => oneLine(x).slice(0, NAME_MAX).toLowerCase() === oneLine(y).slice(0, NAME_MAX).toLowerCase();
+  return same(h.teamA, teamA) && same(h.teamB, teamB) ? h.first : null;
+}
+
 // ── The coin's look, and a buzz when it lands ───────────────────────────
 
 export const COINS = [
@@ -179,6 +231,11 @@ export const TOSS_COPY = {
   score: "Score this match live",
   scoreWith: (a: string, b: string) => `Start scoring ${a} vs ${b}`,
   scoreSub: "Ball by ball on your phone. Free, and your group can follow along.",
+  /** The toss was opened from a tournament match's card. */
+  forMatch: (a: string, b: string) => `Toss for ${a} v ${b}. When the coin lands, Start scoring opens this match.`,
+  scoreSubMatch: "Opens this tournament match in the scorer, with who bats first.",
+  /** In the scorer, for a tournament match whose toss was just made. */
+  fromToss: (team: string) => `From your toss: ${team} bat first.`,
   coin: "Coin",
   buzz: "Buzz when it lands",
   shortcut: "Use the toss often? Add TapTurf to your home screen.",

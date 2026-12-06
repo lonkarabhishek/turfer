@@ -8,7 +8,10 @@ import { Field, NumberInput, OversInput, PrimaryButton, Segmented, SecondaryButt
 import { emptyScoreDraft, readScoreDraft, scoreDraftOf, type ScoreDraft } from "@/lib/cricket/resultForm";
 import type { ResultChoice } from "@/lib/cricket/nrr";
 import { AWARD_NAME_MAX, AWARDS_COPY, AWARDS_DEFAULT, END_AWARDS, awardTitle, readAwardName, readAwards, type AwardKey, type AwardLeaders, type EndAward } from "@/lib/tournament/awards";
+import { AUTO_COPY, addButton, addingLine, addsLine, autoChoices, autoPlan, choiceLabel, leagueNow, nowLine, stoppedLine } from "@/lib/tournament/autoFixtures";
+import { eachOf } from "@/lib/tournament/fixtures";
 import { ownOvers, withFixtureOvers } from "@/lib/tournament/overs";
+import { eachNote } from "@/lib/tournament/plan";
 import { readShort } from "@/lib/tournament/payload";
 import type { HostNote } from "@/lib/tournament/host";
 import type { Resolved } from "@/lib/tournament/standings";
@@ -253,6 +256,101 @@ export function FixtureSheet({ t, r, order, title, send, onClose }: { t: Tournam
             </button>
           </div>
         )}
+      </div>
+    </Sheet>
+  );
+}
+
+/**
+ * "Add matches automatically" (lib/tournament/autoFixtures.ts has the rules
+ * and every word; the site owner, 7 Dec 2026: "it should ask how many
+ * matches per side for leagues, and based on that we should be able to make
+ * the fixtures"): the organiser picks the league matches each team should
+ * have, sees how many that adds, and the missing matches are sent one
+ * change at a time, with the count as it goes. What was planned is fixed
+ * when Add is tapped, so the page taking each new match as it lands does
+ * not change the plan under it. Nothing is ever taken out.
+ */
+export function AutoFixturesSheet({ t, send, onClose }: { t: Tournament; send: Send; onClose: () => void }) {
+  const choices = autoChoices(t);
+  const now = leagueNow(t);
+  const teamName = (id: number) => t.teams.find((x) => x.id === id)?.name ?? "Team";
+  // Start on what the settings say each team plays, or the first number that adds something.
+  const [each, setEach] = useState<number>(() => {
+    const set = eachOf(t.settings, t.teams.length);
+    return choices.find((k) => k > now.min) ?? (choices.includes(set) ? set : (choices[choices.length - 1] ?? 0));
+  });
+  const [run, setRun] = useState<{ done: number; of: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const plan = autoPlan(t, each);
+  const busy = run !== null;
+
+  const add = async () => {
+    if (!plan || plan.over || plan.ops.length === 0) return;
+    const ops = plan.ops;
+    const of = plan.adds.length;
+    setError(null);
+    setRun({ done: 0, of });
+    let done = 0;
+    for (const op of ops) {
+      const e = await send(op);
+      if (e) {
+        setRun(null);
+        return setError(stoppedLine(Math.min(done, of), of, e));
+      }
+      done += 1;
+      setRun({ done: Math.min(done, of), of });
+    }
+    setRun(null);
+    onClose();
+  };
+
+  return (
+    <Sheet title={AUTO_COPY.title} subtitle={nowLine(now)} onClose={busy ? undefined : onClose}>
+      <div className="px-4 pt-3 space-y-3" data-auto-fixtures="">
+        <Field label={AUTO_COPY.label} htmlFor="af-each" hint={eachNote(t.teams.length) ?? undefined}>
+          <select id="af-each" value={each} onChange={(e) => (setEach(Number(e.target.value)), setError(null))} disabled={busy} className={SELECT}>
+            {choices.map((k) => (
+              <option key={k} value={k}>
+                {choiceLabel(t.teams.length, k)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {plan && (
+          <div className="rounded-2xl bg-primary-50 px-3.5 py-3 text-[14px] leading-snug text-primary-700" role="status">
+            {plan.over ? (
+              <p>{AUTO_COPY.over}</p>
+            ) : plan.adds.length === 0 ? (
+              <p>{AUTO_COPY.none}</p>
+            ) : (
+              <>
+                <p className="font-semibold text-primary-900">{addsLine(plan)}</p>
+                <ul className="mt-1.5 space-y-0.5 text-[13px] text-primary-600">
+                  {plan.adds.slice(0, 6).map((a, i) => (
+                    <li key={i}>
+                      {teamName(a.home)} v {teamName(a.away)}
+                    </li>
+                  ))}
+                  {plan.adds.length > 6 && <li>and {plan.adds.length - 6} more</li>}
+                </ul>
+                <p className="mt-2 text-[13px] text-primary-500">
+                  {AUTO_COPY.keeps} {AUTO_COPY.after}
+                </p>
+              </>
+            )}
+          </div>
+        )}
+        <ErrorLine error={error} />
+        <PrimaryButton onClick={() => void add()} disabled={busy || !plan || plan.over || plan.adds.length === 0} className="w-full">
+          {busy ? (
+            <>
+              <Spinner /> {addingLine(run.done, run.of)}
+            </>
+          ) : (
+            addButton(plan && !plan.over ? plan.adds.length : 0)
+          )}
+        </PrimaryButton>
       </div>
     </Sheet>
   );
