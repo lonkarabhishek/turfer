@@ -1,6 +1,7 @@
 "use client";
 
 import { CertificateSheet } from "./CertificateSheet";
+import { FIXTURES_COPY, FixturesImageSheet } from "./FixturesImageSheet";
 import { CERT_COPY, certWhen, certificatesReady } from "@/lib/tournament/certificate";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -38,7 +39,7 @@ import { useTournamentViews } from "./useTournamentViews";
 
 const TOOL = "live_tournament";
 type Tab = "table" | "matches" | "playoffs" | "manage" | "activity";
-type Open = { kind: "share" } | { kind: "certificate" } | { kind: "result"; r: Resolved } | { kind: "fixture"; r: Resolved | null } | { kind: "auto" } | { kind: "settings" } | { kind: "awards" } | { kind: "team"; team: Team } | null;
+type Open = { kind: "share" } | { kind: "certificate" } | { kind: "fixtures" } | { kind: "result"; r: Resolved } | { kind: "fixture"; r: Resolved | null } | { kind: "auto" } | { kind: "settings" } | { kind: "awards" } | { kind: "team"; team: Team } | null;
 
 // A colour per team, so a team is found at a glance in the table and the fixtures.
 const MARKS = ["bg-accent-500 text-white", "bg-primary-900 text-white", "bg-amber-400 text-amber-950", "bg-sky-500 text-white", "bg-rose-500 text-white", "bg-violet-500 text-white", "bg-teal-600 text-white", "bg-orange-500 text-white"];
@@ -609,6 +610,19 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 <Plus className="w-4 h-4" aria-hidden /> Add a match
               </button>
             )}
+            {/* The matches as a picture to share or save, for anyone on the page (lib/tournament/fixturesImage.ts). */}
+            {res.fixtures.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  trackTool("tool_cta_clicked", TOOL, { href: "fixtures", how: "open" });
+                  setOpen({ kind: "fixtures" });
+                }}
+                className={`${organiser ? "" : "ml-auto "}inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full border border-primary-200 text-[13px] font-bold text-primary-800 hover:border-accent-500`}
+              >
+                <Share2 className="w-4 h-4" aria-hidden /> {FIXTURES_COPY.open}
+              </button>
+            )}
           </div>
           <div className="space-y-5">
             {groups.map((g) => (
@@ -637,6 +651,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       <Ctas venue={t.settings.venue ? { id: t.settings.venue.id, slug: t.settings.venue.slug, name: t.settings.venue.name } : null} code={code} />
 
       {open?.kind === "share" && <ShareSheet name={t.name} url={url} tool={TOOL} onClose={() => setOpen(null)} />}
+      {open?.kind === "fixtures" && <FixturesImageSheet t={t} fixtures={res.fixtures} tool={TOOL} onClose={() => setOpen(null)} />}
       {open?.kind === "certificate" && (
         <CertificateSheet
           code={code}

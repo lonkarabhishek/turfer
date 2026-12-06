@@ -23,6 +23,7 @@
     "lib/tournament/payload.test.ts",
     "lib/tournament/local.test.ts",
     "lib/tournament/shelf.test.ts",
+    "lib/tournament/autoFixtures.test.ts",
     "lib/tournament/store.test.ts",
     "lib/tournament/draft.test.ts",
     "lib/tournament/codes.test.ts",
@@ -39,6 +40,7 @@
     "lib/tournament/planned.test.ts",
     "lib/tournament/awards.test.ts",
     "lib/tournament/assist.test.ts",
-    "lib/tournament/overs.test.ts"
+    "lib/tournament/overs.test.ts",
+    "lib/tournament/fixturesImage.test.ts"
   ]
 }
