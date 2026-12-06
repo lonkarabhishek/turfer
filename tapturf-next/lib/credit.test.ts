@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CREDIT_HREF, CREDIT_LABEL, CREDIT_LEAD, creditOnPhone } from "./credit";
+import { CREDIT_HREF, CREDIT_LABEL, CREDIT_LEAD, creditOnPage } from "./credit";
 
 test("the credit names the studio's address and no person", () => {
   assert.equal(CREDIT_LEAD, "This site was developed by");
@@ -8,11 +8,9 @@ test("the credit names the studio's address and no person", () => {
   assert.equal(CREDIT_HREF, `https://${CREDIT_LABEL}`);
 });
 
-test("a phone shows the credit under a page, not under a tool in use or a private desk", () => {
-  for (const p of ["/", "/turfs", "/games", "/dashboard", "/turf/kings-turf-arena", "/tools", "/auction", "/auction/abcdefghijkl", "/live", "/mapping", "/mystery", null, undefined, ""]) {
-    assert.equal(creditOnPhone(p), true, String(p));
-  }
-  for (const p of ["/map", "/map/x", "/admin", "/admin/tools", "/my", "/my/turf/1", "/login", "/auction/abcdefghijkl/manage", "/auction/abcdefghijkl/bid", "/auction/abcdefghijkl/screen"]) {
-    assert.equal(creditOnPhone(p), false, p);
+test("only the home page carries the credit, under the address the browser has and the one the server renders", () => {
+  for (const p of ["/", "/c/nashik", "/c/pick/pune", "/c/pick/none"]) assert.equal(creditOnPage(p), true, p);
+  for (const p of ["/turfs", "/games", "/dashboard", "/turf/kings-turf-arena", "/tools", "/tools/cricket-toss", "/auction", "/auction/abcdefghijkl", "/live", "/nashik", "/privacy", "/map", "/admin", "/my", "/login", "/c", "/c/", "/cricket", null, undefined, ""]) {
+    assert.equal(creditOnPage(p), false, String(p));
   }
 });

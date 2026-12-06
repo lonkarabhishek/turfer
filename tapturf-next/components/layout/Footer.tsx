@@ -5,7 +5,7 @@ import { SPORT_PAGES } from "@/lib/sports";
 import { CONTACT_EMAIL, CONTACT_MAILTO } from "@/lib/contact";
 import { CookieSettingsButton } from "@/components/consent/CookieSettingsButton";
 import { PreferredSourceBadge } from "@/components/ui/PreferredSourceBadge";
-import { SiteCredit } from "./SiteCredit";
+import { HomeCredit } from "./HomeCredit";
 
 /** City links on every desktop page: the twelve biggest live cities. */
 const LINKED_CITIES = 12;
@@ -186,11 +186,10 @@ export async function Footer() {
           </div>
         </div>
 
-        {/* The last line of the site: who built it (lib/credit.ts). Phones have no footer; AppMain says it there.
-            In the middle: the Ask button sits over the bottom right corner and the cookie banner over the left. */}
-        <div className="mt-6 text-center">
-          <SiteCredit tone="dark" />
-        </div>
+        {/* The last line of the home page only: who built the site (lib/credit.ts). Phones have no footer; AppMain
+            says it there. In the middle: the Ask button sits over the bottom right corner and the cookie banner
+            over the left. */}
+        <HomeCredit tone="dark" className="mt-6 text-center" />
       </div>
     </footer>
   );
