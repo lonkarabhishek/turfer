@@ -73,7 +73,7 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
               </div>
               <p className="mt-1 break-words text-[12px] [overflow-wrap:anywhere]" style={{ color: "var(--au-dim)" }}>
                 {m.squad}/{settings.maxSquad} players{m.needed > 0 ? ` · needs ${m.needed} more` : ""}
-                {ownerText(t.owner, cards?.owners[t.id])}
+                {ownerText(t.owner, cards?.owners[t.id], cards?.ownerPlays.includes(t.id) ?? false)}
               </p>
               {pre.length > 0 && (
                 <p className="mt-0.5 line-clamp-2 break-words text-[12px] font-semibold leading-snug text-amber-200/90 [overflow-wrap:anywhere]">

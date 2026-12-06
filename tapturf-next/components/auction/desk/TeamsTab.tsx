@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { Check, ImagePlus, Link2, Loader2, Pencil, Plus, RefreshCw, Star, Trash2, Undo2, UserRound } from "lucide-react";
 import { Sheet } from "@/components/account/Sheet";
 import { keepRoom, money, preselectedOf, teamMoney } from "@/lib/auction/rules";
+import { PLAYS_COPY, PLAYS_WORD } from "@/lib/auction/tags";
 import { MAX_AMOUNT, MAX_TEAMS, MIN_TEAMS, OWNER_MAX, ROLE_LABEL, SHORT_MAX, TEAM_COLORS, TEAM_MAX, type Auction, type Player, type Team, type Unit } from "@/lib/auction/types";
 import { errorText } from "../api";
 import { smallImage } from "../imageFile";
@@ -130,6 +131,7 @@ function TeamCard({ desk, team, link, onEdit, onRemove, onNewLink, onPreselect }
   const squadFull = keepRoom(team, auction).full;
   // The owner's TapTurf profile, as the organiser saved it (20261222_auction_owner_tags.sql).
   const ownerTag = desk.manage?.owners[String(team.id)] ?? null;
+  const ownerPlays = desk.manage?.ownerPlays.includes(team.id) ?? false;
   const release = async (p: Player) => {
     const r = await run({ op: "release", id: p.id }, { quiet: true });
     if (r.ok) say(`${p.name} is back on the players list${(p.price ?? 0) > 0 ? `, and ${money(p.price ?? 0, unit)} is back in ${team.name}'s purse` : ""}.`);
@@ -172,6 +174,7 @@ function TeamCard({ desk, team, link, onEdit, onRemove, onNewLink, onPreselect }
               <span data-team-owner="" className="truncate">
                 {team.owner ? `Owner: ${team.owner}` : ownerTag ? "Owner:" : "No owner named yet"}
                 {ownerTag && <span className="font-semibold text-accent-700"> @{ownerTag}</span>}
+                {ownerPlays && (team.owner || ownerTag) && <span data-team-owner-plays=""> · {PLAYS_WORD}</span>}
               </span>
             </p>
           </div>
@@ -298,6 +301,9 @@ function TeamSheet({ desk, team, onClose }: { desk: DeskCtx; team: Team | null; 
   const uid = useId();
   const tagWas = team ? (desk.manage?.owners[String(team.id)] ?? null) : null;
   const [tag, setTag] = useState<string | null>(tagWas);
+  // Whether the owner also plays (20261224_auction_owner_plays.sql): what was saved, and what the form has now.
+  const playsWas = team ? (desk.manage?.ownerPlays.includes(team.id) ?? false) : false;
+  const [plays, setPlays] = useState(playsWas);
 
   const colors: string[] = (TEAM_COLORS as readonly string[]).includes(color) ? [...TEAM_COLORS] : [color, ...TEAM_COLORS];
   const usedBy = (c: string) => auction.teams.find((t) => t.id !== team?.id && t.color.toLowerCase() === c);
@@ -308,6 +314,7 @@ function TeamSheet({ desk, team, onClose }: { desk: DeskCtx; team: Team | null; 
     if (!clean) return setError("Give the team a name.");
     if (Number.isNaN(p) || p < 1 || p > MAX_AMOUNT) return setError("Give the purse as a whole number, 1 or more.");
     if (team && p < spent) return setError(`${team.name} has already spent ${money(spent, unit)}, so its purse can't be less than that.`);
+    if (plays && !owner.trim() && !tag) return setError(PLAYS_COPY.needsName);
     setError(null);
     const input = { name: clean, short: short || null, color, owner: owner.replace(/\s+/g, " ").trim() || null, purse: p };
     const r = await run(team ? { op: "team_edit", id: team.id, ...input } : { op: "team_add", ...input }, { quiet: true });
@@ -319,6 +326,14 @@ function TeamSheet({ desk, team, onClose }: { desk: DeskCtx; team: Team | null; 
         const t = await run({ op: "team_tag", id, username: tag }, { quiet: true });
         if (!t.ok) {
           say(`${saved} ${tagRefusal(t.error, tag)}`, "error");
+          return onClose();
+        }
+      }
+      // Whether the owner also plays is its own change too.
+      if (plays !== playsWas && id !== null) {
+        const o = await run({ op: "team_owner_plays", id, plays }, { quiet: true });
+        if (!o.ok) {
+          say(`${saved} Whether the owner plays couldn't be saved right now. Open the team again in a moment.`, "error");
           return onClose();
         }
       }
@@ -413,6 +428,14 @@ function TeamSheet({ desk, team, onClose }: { desk: DeskCtx; team: Team | null; 
           </label>
           <input id="team-owner" type="text" value={owner} maxLength={OWNER_MAX} onChange={(e) => setOwner(e.target.value)} autoComplete="off" placeholder="Who bids for this team" className={INPUT} />
         </div>
+
+        <label data-owner-plays-toggle="" className="mt-3 flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border border-primary-200 px-3 py-2.5">
+          <input type="checkbox" checked={plays} onChange={(e) => (setPlays(e.target.checked), setError(null))} className="mt-0.5 h-5 w-5 shrink-0 accent-accent-600" />
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold text-primary-900">{PLAYS_COPY.toggle}</span>
+            <span className="block text-[12px] leading-snug text-primary-500">{PLAYS_COPY.toggleSub}</span>
+          </span>
+        </label>
 
         <div className="mt-4" data-owner-tag="">
           <LinkPlayer

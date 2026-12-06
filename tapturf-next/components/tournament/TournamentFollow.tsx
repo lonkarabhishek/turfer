@@ -23,7 +23,7 @@ import { dayLabel, fixtureTitle, groupFixtures, timeLabel, whenLabel } from "@/l
 import { hostNote, sameHost } from "@/lib/tournament/host";
 import { formatLabel, qualifyWord, resolve, type Resolution, type Resolved } from "@/lib/tournament/standings";
 import { loadStore, newSecret, saveEntry, saveHandoff } from "@/lib/tournament/store";
-import { TOURNAMENT_LIVE_POLL_MS, TOURNAMENT_POLL_MS, TOURNAMENT_POLL_TIMEOUT_MS, tournamentUrl, type Op, type Playoffs, type Team, type TournamentGetResponse } from "@/lib/tournament/types";
+import { TOURNAMENT_LIVE_POLL_MS, TOURNAMENT_POLL_MS, TOURNAMENT_POLL_TIMEOUT_MS, tournamentUrl, type Op, type Playoffs, type Team, type Tournament, type TournamentGetResponse } from "@/lib/tournament/types";
 import { changeTournament, claimTournament, errorText, readTournament } from "./api";
 import { TournamentAwards, useAwardLeaders } from "./TournamentAwards";
 import { AutoFixturesSheet, AwardsSheet, FixtureSheet, HostLine, ManageRow, ResultSheet, SettingsSheet, TeamSheet } from "./OrganiserSheets";
@@ -33,7 +33,8 @@ import { ShareSheet } from "./ShareSheet";
 import { TournamentActivity } from "./TournamentActivity";
 import { TournamentAbout } from "./TournamentAbout";
 import { TournamentAsk } from "./TournamentAsk";
-import { TournamentSquads, useTournamentAuction } from "./TournamentSquads";
+import { TournamentSquads, useAuctionOwnerPlays, useTournamentAuction } from "./TournamentSquads";
+import { OWNER_COPY, namesWithOwner, ownerLine, ownerOf } from "@/lib/tournament/owners";
 import { squadNames } from "@/lib/auction/squads";
 import { useTournamentViews } from "./useTournamentViews";
 
@@ -282,12 +283,16 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
 
   // The player auction held for this tournament, if any (the same account's): its squads show under the table, and start the scorer's name lists.
   const auction = useTournamentAuction(code);
+  // The auction's teams whose owner also plays (one small read, kept a minute; none without an auction).
+  const auctionPlays = useAuctionOwnerPlays(auction);
 
   /** The match as the scorer is handed it (Score live, or after a toss made for it): kept on this phone for half an hour. */
   const handToScorer = (r: Resolved, title: string): boolean => {
     if (r.home === null || r.away === null || !r.homeName || !r.awayName) return false;
-    const playersA = auction ? squadNames(auction, r.homeName) : [];
-    const playersB = auction ? squadNames(auction, r.awayName) : [];
+    // Each side's names: the auction's squad when there is one, with an owner who also plays (the auction's own, or the
+    // one this tournament names for the team) at the head of the list.
+    const playersA = namesWithOwner(auction ? squadNames(auction, r.homeName, auctionPlays) : [], ownerOf(t.settings, r.home));
+    const playersB = namesWithOwner(auction ? squadNames(auction, r.awayName, auctionPlays) : [], ownerOf(t.settings, r.away));
     saveHandoff({
       code,
       fixture: r.fixture.id,
@@ -568,7 +573,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                   onClick={() => router.push(auction ? `/auction/${auction.code}` : `/auction/new?tournament=${code}`)}
                 />
                 {t.teams.map((team) => (
-                  <ManageRow key={team.id} icon={<TeamMark team={team} size="sm" />} title={team.name} sub="Rename, or set its short code" onClick={() => setOpen({ kind: "team", team })} />
+                  <ManageRow key={team.id} icon={<TeamMark team={team} size="sm" />} title={team.name} sub={ownerOf(t.settings, team.id) ? ownerLine(ownerOf(t.settings, team.id)!) : "Name, short code and owner"} onClick={() => setOpen({ kind: "team", team })} />
                 ))}
                 <ManageRow
                   icon={<Trash2 className="w-5 h-5" />}
@@ -641,6 +646,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
         </section>
       </div>
 
+      <TeamOwners t={t} className={shown("table")} />
+
       <TournamentSquads auction={auction} className={shown("table")} />
 
       <TournamentActivity code={code} data={data} res={res} now={now} className={shown("activity")} />
@@ -670,7 +677,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       {open?.kind === "auto" && <AutoFixturesSheet t={t} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "settings" && <SettingsSheet t={t} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "awards" && <AwardsSheet t={t} leaders={leaders} send={send} onClose={() => setOpen(null)} />}
-      {open?.kind === "team" && <TeamSheet team={open.team} send={send} onClose={() => setOpen(null)} />}
+      {open?.kind === "team" && <TeamSheet t={t} team={open.team} send={send} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -765,6 +772,31 @@ function SeriesCard({ res, teams }: { res: Resolution; teams: Team[] }) {
       </p>
       {res.table.length === 2 && <p className="mt-1 text-[12px] text-primary-400">NRR: {res.table.map((x) => `${x.team} ${formatNrr(x.nrr)}`).join(" · ")}</p>}
     </div>
+  );
+}
+
+/** Each team's owner, and whether the owner also plays (lib/tournament/owners.ts): shown to everyone, only when one is named. */
+function TeamOwners({ t, className = "" }: { t: Tournament; className?: string }) {
+  const rows = t.teams.map((team) => ({ team, owner: ownerOf(t.settings, team.id) })).filter((x) => x.owner !== null);
+  if (rows.length === 0) return null;
+  return (
+    <section aria-labelledby="t-owners" data-team-owners="" className={`mx-auto mt-6 max-w-5xl px-4 ${className}`}>
+      <h2 id="t-owners" className="mb-2 text-[17px] font-bold text-primary-900">
+        {OWNER_COPY.title}
+      </h2>
+      <ul className="divide-y divide-primary-100 overflow-hidden rounded-2xl border border-primary-200 bg-white">
+        {rows.map(({ team, owner }) => (
+          <li key={team.id} className="flex items-center gap-3 px-4 py-2.5">
+            <TeamMark team={team} size="sm" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-semibold text-primary-900">{team.name}</span>
+              <span className="block truncate text-[13px] text-primary-500">{owner!.name}</span>
+            </span>
+            {owner!.plays && <span className="shrink-0 rounded-full bg-accent-50 px-2 py-0.5 text-[11px] font-semibold text-accent-800">{OWNER_COPY.plays}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

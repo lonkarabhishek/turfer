@@ -12,6 +12,7 @@ import { AUTO_COPY, addButton, addingLine, addsLine, autoChoices, autoPlan, choi
 import { eachOf } from "@/lib/tournament/fixtures";
 import { ownOvers, withFixtureOvers } from "@/lib/tournament/overs";
 import { eachNote } from "@/lib/tournament/plan";
+import { OWNER_COPY, OWNER_NAME_MAX, ownerOf, readOwnerName, withOwner } from "@/lib/tournament/owners";
 import { readShort } from "@/lib/tournament/payload";
 import type { HostNote } from "@/lib/tournament/host";
 import type { Resolved } from "@/lib/tournament/standings";
@@ -479,12 +480,31 @@ export function SettingsSheet({ t, send, onClose }: { t: Tournament; send: Send;
 }
 
 /** Rename a team, or give it a short code. Its results stay with it. */
-export function TeamSheet({ team, send, onClose }: { team: Team; send: Send; onClose: () => void }) {
+export function TeamSheet({ t, team, send, onClose }: { t: Tournament; team: Team; send: Send; onClose: () => void }) {
   const [name, setName] = useState(team.name);
   const [short, setShort] = useState(team.short ?? "");
+  // The team's owner, and whether the owner also plays (lib/tournament/owners.ts): kept in the settings.
+  const ownerWas = ownerOf(t.settings, team.id);
+  const [owner, setOwner] = useState(ownerWas?.name ?? "");
+  const [plays, setPlays] = useState(ownerWas?.plays ?? false);
   const { busy, error, setError, run } = useSend(send, onClose);
+  const save = () => {
+    if (!name.trim()) return setError("A team needs a name.");
+    const ownerName = readOwnerName(owner);
+    if (owner.trim() && !ownerName) return setError(OWNER_COPY.badName);
+    if (plays && !ownerName) return setError(OWNER_COPY.needsName);
+    const changed = (ownerWas?.name ?? "") !== ownerName || (ownerWas?.plays ?? false) !== (ownerName ? plays : false);
+    void (async () => {
+      // The owner first (the settings hold it), then the team's own name and code.
+      if (changed) {
+        const e = await send({ op: "settings", name: t.name, settings: withOwner(t.settings, team.id, ownerName ? { name: ownerName, plays } : null) });
+        if (e) return setError(e);
+      }
+      await run({ op: "team", id: team.id, name: name.trim(), short: readShort(short) });
+    })();
+  };
   return (
-    <Sheet title={`Rename ${team.name}`} subtitle="Its results and place in the table stay with it." onClose={onClose}>
+    <Sheet title={`Edit ${team.name}`} subtitle="Its results and place in the table stay with it." onClose={onClose}>
       <div className="px-4 pt-3 space-y-3">
         <div className="grid grid-cols-[1fr_5.5rem] gap-2">
           <Field label="Name" htmlFor="ts-name">
@@ -494,8 +514,18 @@ export function TeamSheet({ team, send, onClose }: { team: Team; send: Send; onC
             <TextInput id="ts-short" value={short} onChange={(v) => setShort(v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4))} maxLength={4} />
           </Field>
         </div>
+        <Field label={`${OWNER_COPY.label} (${OWNER_COPY.optional})`} htmlFor="ts-owner">
+          <TextInput id="ts-owner" value={owner} onChange={setOwner} maxLength={OWNER_NAME_MAX} />
+        </Field>
+        <label data-owner-plays-toggle="" className="flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border border-primary-200 px-3 py-2.5">
+          <input type="checkbox" checked={plays} onChange={(e) => (setPlays(e.target.checked), setError(null))} className="mt-0.5 h-5 w-5 shrink-0 accent-accent-600" />
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold text-primary-900">{OWNER_COPY.toggle}</span>
+            <span className="block text-[12px] leading-snug text-primary-500">{OWNER_COPY.toggleSub}</span>
+          </span>
+        </label>
         <ErrorLine error={error} />
-        <PrimaryButton onClick={() => (name.trim() ? void run({ op: "team", id: team.id, name: name.trim(), short: readShort(short) }) : setError("A team needs a name."))} disabled={busy} className="w-full">
+        <PrimaryButton onClick={save} disabled={busy} className="w-full">
           {busy && <Spinner />} Save
         </PrimaryButton>
       </div>

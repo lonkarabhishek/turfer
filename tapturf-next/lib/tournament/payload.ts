@@ -2,6 +2,7 @@ import type { Innings, ResultChoice } from "../cricket/nrr";
 import { readAwardName, readAwards } from "./awards";
 import { allowedLegs, allowedPlayoffs, eachOk, makeFixtures, type NewFixture } from "./fixtures";
 import { readFixtureOvers } from "./overs";
+import { readOwners } from "./owners";
 import {
   DEFAULT_TOURNAMENT_POINTS,
   LIVE_LINK_CODE_RE,
@@ -89,6 +90,9 @@ export function readSettings(x: unknown, teams: number): Settings | null {
   const ends = readDay(s.ends);
   const awards = readAwards(s.awards, teams);
   const own = readFixtureOvers(s.fixtureOvers);
+  // Team owners (lib/tournament/owners.ts): only of teams the tournament has.
+  const allOwners = readOwners(s.owners);
+  const owners = allOwners ? Object.fromEntries(Object.entries(allOwners).filter(([k]) => Number(k) <= teams)) : null;
   // A league asked for by the matches each team plays (lib/tournament/fixtures.ts eachRounds); its legs are then 1 and unread.
   const each = format === "league" && eachOk(teams, s.each) ? s.each : null;
   return {
@@ -106,6 +110,7 @@ export function readSettings(x: unknown, teams: number): Settings | null {
     ...(typeof s.listed === "boolean" ? { listed: s.listed } : {}),
     // Matches with overs of their own (lib/tournament/overs.ts).
     ...(own ? { fixtureOvers: own } : {}),
+    ...(owners && Object.keys(owners).length ? { owners } : {}),
     // The awards it gives and the winners named, only when there are any (lib/tournament/awards.ts).
     ...(awards ? { awards } : {}),
   };

@@ -220,7 +220,9 @@ function SquadCard({ auction, team, canShare, onPoster }: { auction: Auction; te
   const used = team.purse > 0 ? Math.max(0, Math.min(100, (m.spent / team.purse) * 100)) : 0;
   const [all, setAll] = useState(false);
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
-  const ownerTag = usePlayerCards()?.owners[team.id];
+  const cards = usePlayerCards();
+  const ownerTag = cards?.owners[team.id];
+  const ownerPlays = cards?.ownerPlays.includes(team.id) ?? false;
   const shown = all || squad.length <= SQUAD_SHOWN ? squad : squad.slice(0, SQUAD_SHOWN - 1);
   const text = () => squadText(auction, team, (n) => money(n, unit));
 
@@ -253,7 +255,7 @@ function SquadCard({ auction, team, canShare, onPoster }: { auction: Auction; te
           <TeamMark code={auction.code} team={team} size={48} />
           <div className="min-w-0 flex-1">
             <h3 className="break-words text-[18px] font-extrabold leading-tight tracking-tight">{team.name}</h3>
-            <OwnerLine owner={team.owner} tag={ownerTag} />
+            <OwnerLine owner={team.owner} tag={ownerTag} plays={ownerPlays} />
           </div>
           <p className="shrink-0 text-right leading-none">
             <span className="auction-num text-[22px] font-black">{m.squad}</span>

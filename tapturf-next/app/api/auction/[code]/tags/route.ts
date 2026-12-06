@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifyAuctionCode } from "@/lib/auction/codes";
-import { auctionKey, auctionOwnerTags, auctionTags } from "@/lib/auction/server";
+import { auctionKey, auctionOwnerPlays, auctionOwnerTags, auctionTags } from "@/lib/auction/server";
 
 // GET -> { tags: { "<player id>": { u, medal, medals } }, owners: { "<team
 // id>": { u, medal, medals } } }: the teams whose owner is tagged with a
@@ -19,10 +19,11 @@ export async function GET(_req: Request, { params }: Ctx) {
   const { code } = await params;
   if (!verifyAuctionCode(code, auctionKey())) return NextResponse.json({ error: "not_found" }, { status: 404, headers: { "Cache-Control": "public, max-age=0, s-maxage=86400", "X-Robots-Tag": "noindex" } });
   try {
-    const [tags, owners] = await Promise.all([auctionTags(code), auctionOwnerTags(code)]);
-    return NextResponse.json({ tags, owners }, { headers: KEEP });
+    // plays: the ids of the teams whose owner also plays (20261224_auction_owner_plays.sql).
+    const [tags, owners, plays] = await Promise.all([auctionTags(code), auctionOwnerTags(code), auctionOwnerPlays(code)]);
+    return NextResponse.json({ tags, owners, plays }, { headers: KEEP });
   } catch {
     // Not kept: the next page asks again.
-    return NextResponse.json({ tags: {}, owners: {} }, { status: 503, headers: NO_STORE });
+    return NextResponse.json({ tags: {}, owners: {}, plays: [] }, { status: 503, headers: NO_STORE });
   }
 }

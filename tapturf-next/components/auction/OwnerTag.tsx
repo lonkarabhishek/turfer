@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { MedalArt } from "@/components/profile/MedalArt";
-import { ownerWords, type PlayerTag } from "@/lib/auction/tags";
+import { PLAYS_WORD, ownerWords, type PlayerTag } from "@/lib/auction/tags";
 import { medalOf } from "@/lib/profile/playerBadge";
 
 /**
@@ -12,16 +12,16 @@ import { medalOf } from "@/lib/profile/playerBadge";
  * medal. On the dark stage.
  */
 
-/** In a row that is itself a button: plain words, no link. " · Asha (@asha_rao)". */
-export function ownerText(owner: string | null, tag: PlayerTag | null | undefined): string {
-  const w = ownerWords(owner, tag);
+/** In a row that is itself a button: plain words, no link. " · Asha (@asha_rao)", and ", also plays" when the owner does. */
+export function ownerText(owner: string | null, tag: PlayerTag | null | undefined, plays = false): string {
+  const w = ownerWords(owner, tag, plays);
   if (!w) return "";
-  return ` · ${w.name && w.handle ? `${w.name} (${w.handle})` : (w.name ?? w.handle)}`;
+  return ` · ${w.name && w.handle ? `${w.name} (${w.handle})` : (w.name ?? w.handle)}${w.plays ? `, ${PLAYS_WORD}` : ""}`;
 }
 
 /** On a squad's card: "Owner: Asha @asha_rao", the handle a link to the profile. Nothing with neither. */
-export function OwnerLine({ owner, tag }: { owner: string | null; tag: PlayerTag | null | undefined }) {
-  const w = ownerWords(owner, tag);
+export function OwnerLine({ owner, tag, plays = false }: { owner: string | null; tag: PlayerTag | null | undefined; plays?: boolean }) {
+  const w = ownerWords(owner, tag, plays);
   if (!w) return null;
   const medal = tag ? medalOf(tag.medal) : null;
   return (
@@ -35,6 +35,11 @@ export function OwnerLine({ owner, tag }: { owner: string | null; tag: PlayerTag
           {medal && <MedalArt art={medal.art} size={18} />}
           {w.handle}
         </Link>
+      )}
+      {w.plays && (
+        <span data-owner-plays="" className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/80">
+          {PLAYS_WORD}
+        </span>
       )}
     </p>
   );

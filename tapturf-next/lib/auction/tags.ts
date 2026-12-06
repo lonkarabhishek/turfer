@@ -65,9 +65,41 @@ export function readOwnerTags(v: unknown): OwnerTags {
   return out;
 }
 
-/** "Owner: Asha" and "@asha_rao": what a screen says of a team's owner, the typed name first. Null with neither. */
-export function ownerWords(owner: string | null | undefined, tag: PlayerTag | null | undefined): { name: string | null; handle: string | null; href: string | null } | null {
+/**
+ * "Owner: Asha" and "@asha_rao": what a screen says of a team's owner, the typed name first. Null with neither.
+ * plays: the organiser said the owner also plays (below); the screens add PLAYS_WORD.
+ */
+export function ownerWords(owner: string | null | undefined, tag: PlayerTag | null | undefined, plays = false): { name: string | null; handle: string | null; href: string | null; plays: boolean } | null {
   const name = owner && owner.trim() ? owner.trim() : null;
   if (!name && !tag) return null;
-  return { name, handle: tag ? `@${tag.u}` : null, href: tag ? `/u/${tag.u}` : null };
+  return { name, handle: tag ? `@${tag.u}` : null, href: tag ? `/u/${tag.u}` : null, plays };
+}
+
+// A team's owner who also plays (the site owner, 7 Dec 2026: "give an option to show if Owner is also a player or no,
+// like a toggle. In Auction as well as tournaments"; public.auction_owner_plays, 20261224_auction_owner_plays.sql).
+
+export const PLAYS_WORD = "also plays";
+export const PLAYS_COPY = {
+  toggle: "The owner also plays",
+  toggleSub: "Shown beside the owner's name, and the owner's name is added to the team's list of names for scoring. It does not count in the squad's size or its money.",
+  needsName: "Type the owner's name first.",
+  owner: "Owner",
+} as const;
+
+/** The ids of the teams whose owner also plays, as the database or a route's JSON answers them: whole numbers 1 to 16, each once, in order. */
+export function toPlays(v: unknown): number[] {
+  if (!Array.isArray(v)) return [];
+  const out = new Set<number>();
+  for (const x of v) if (typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= 16) out.add(x);
+  return [...out].sort((a, b) => a - b);
+}
+
+/**
+ * A team's names for scoring with its owner among them when the owner plays: the owner first, never twice (a name
+ * already on the list, any case, stays where it is).
+ */
+export function namesWithOwner(names: readonly string[], owner: string | null | undefined, plays: boolean): string[] {
+  const o = owner ? owner.trim().replace(/\s+/g, " ") : "";
+  if (!plays || !o || names.some((n) => n.trim().toLowerCase() === o.toLowerCase())) return [...names];
+  return [o, ...names];
 }

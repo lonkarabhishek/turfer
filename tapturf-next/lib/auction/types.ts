@@ -186,7 +186,16 @@ export type Waiting = { id: number; name: string; role: Role | null; set: string
  * tagged with, by team id, as stored (20261222_auction_owner_tags.sql; added by the server to what the database
  * answered). Only the organiser reads either; followers are served the public tags (lib/auction/tags.ts).
  */
-export type Manage = { view: Auction; tokens: Record<string, string>; usernames: Record<string, string>; owners: Record<string, string>; pending: Waiting[]; writes: number };
+export type Manage = {
+  view: Auction;
+  tokens: Record<string, string>;
+  usernames: Record<string, string>;
+  owners: Record<string, string>;
+  /** The ids of the teams whose owner also plays (20261224_auction_owner_plays.sql; added by the server, as owners is). */
+  ownerPlays: number[];
+  pending: Waiting[];
+  writes: number;
+};
 
 export type HistoryKind = "start" | "open" | "bid" | "sold" | "unsold" | "pause" | "resume" | "extend" | "undo" | "retain" | "release" | "back" | "finish" | "again";
 export type HistoryItem = { id: number; at: number; k: HistoryKind; lot: number | null; player: number | null; team: number | null; amount: number | null; who: Who; undone: boolean; what: string | null };
@@ -231,6 +240,8 @@ export type Op =
   | { op: "team_token"; id: number }
   /** A team's owner tagged with a public TapTurf profile, or the tag cleared (public.auction_team_tag, not auction_act). */
   | { op: "team_tag"; id: number; username: string | null }
+  /** Whether a team's owner also plays (public.auction_team_owner_plays, not auction_act). */
+  | { op: "team_owner_plays"; id: number; plays: boolean }
   | ({ op: "player_add" } & PlayerInput)
   | { op: "players_add"; players: PlayerInput[] }
   | ({ op: "player_edit"; id: number } & PlayerInput)

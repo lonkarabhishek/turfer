@@ -7,7 +7,7 @@ import { getTournament } from "../tournament/server";
 import { mintAuctionCode } from "./codes";
 import { opData } from "./payload";
 import { toAuction, toHistory, toManage, toMine, toOwners } from "./read";
-import { toOwnerTags, toTags, type OwnerTags, type PlayerTags } from "./tags";
+import { toOwnerTags, toPlays, toTags, type OwnerTags, type PlayerTags } from "./tags";
 import { AUCTION_EVENT, auctionTopic, type ActAnswer, type Auction, type AuctionError, type CreateBody, type HistoryItem, type Manage, type MineItem, type Op, type Role, type Stats } from "./types";
 
 /**
@@ -323,7 +323,9 @@ export async function actAuction(code: string, secret: string, op: Op): Promise<
     const { data, error } =
       op.op === "team_tag"
         ? await liveWriteClient().rpc("auction_team_tag", { p_key: key, p_code: code, p_secret: secret, p_team: op.id, p_username: op.username })
-        : await liveWriteClient().rpc("auction_act", { p_key: key, p_code: code, p_secret: secret, ...opData(op) });
+        : op.op === "team_owner_plays"
+          ? await liveWriteClient().rpc("auction_team_owner_plays", { p_key: key, p_code: code, p_secret: secret, p_team: op.id, p_plays: op.plays })
+          : await liveWriteClient().rpc("auction_act", { p_key: key, p_code: code, p_secret: secret, ...opData(op) });
     if (error) {
       if (!missingFn(error.code)) console.warn("auction: act failed", code, op.op, error.code, error.message);
       return { error: "unavailable" };
@@ -412,7 +414,10 @@ export async function manageAuction(code: string, secret: string): Promise<{ ok:
       return { error: "unavailable" };
     }
     const m = toManage(data);
-    if (m) return { ok: { ...m, owners: await ownerTagsStored(code, secret, key), view: (await withTournament(m.view)) as Auction } };
+    if (m) {
+      const [owners, ownerPlays] = await Promise.all([ownerTagsStored(code, secret, key), ownerPlaysNow(code, key)]);
+      return { ok: { ...m, owners, ownerPlays, view: (await withTournament(m.view)) as Auction } };
+    }
     const r = asAnswer((data as { r?: unknown } | null)?.r);
     return { error: r === "ok" ? "unavailable" : r };
   } catch (e) {
@@ -439,6 +444,53 @@ async function ownerTagsStored(code: string, secret: string, key: string, now = 
     console.warn("auction: owner tags read threw", code, e);
     return {};
   }
+}
+
+/** Before 20261224_auction_owner_plays.sql the function is not there: left alone a minute per instance. */
+let playsOffUntil = 0;
+
+/** The teams whose owner also plays, asked now (the desk's own read). Nothing when it can't be read. */
+async function ownerPlaysNow(code: string, key: string, now = Date.now()): Promise<number[]> {
+  if (now < playsOffUntil) return [];
+  try {
+    const { data, error } = await liveWriteClient().rpc("auction_owner_plays", { p_key: key, p_code: code });
+    if (error) {
+      if (missingFn(error.code)) playsOffUntil = now + 60_000;
+      else console.warn("auction: owner plays read failed", code, error.code, error.message);
+      return [];
+    }
+    return toPlays(data);
+  } catch (e) {
+    console.warn("auction: owner plays read threw", code, e);
+    return [];
+  }
+}
+
+/**
+ * The same for everyone: kept a minute in the data cache under the auction's own tag, as the tags are. A database
+ * without the function answers none; throws when it could not be asked.
+ */
+export async function auctionOwnerPlays(code: string, now = Date.now()): Promise<number[]> {
+  const key = auctionKey();
+  if (!key || now < playsOffUntil) return [];
+  const read = unstable_cache(
+    async (): Promise<number[] | "off"> => {
+      const { data, error } = await createReadOnlyClient().rpc("auction_owner_plays", { p_key: key, p_code: code });
+      if (error) {
+        if (missingFn(error.code)) return "off";
+        throw new Error(`auction owner plays failed: ${error.code} ${error.message}`);
+      }
+      return toPlays(data);
+    },
+    ["auction-owner-plays", code],
+    { revalidate: 60, tags: [`auction:${code}`] },
+  );
+  const out = await read();
+  if (out === "off") {
+    playsOffUntil = now + 60_000;
+    return [];
+  }
+  return out;
 }
 
 /** A player's own registration. */

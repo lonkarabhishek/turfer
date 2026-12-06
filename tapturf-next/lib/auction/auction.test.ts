@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { mintAuctionCode, verifyAuctionCode } from "./codes";
 import { cleanText, opData, readBid, readCreate, readImage, readOp, readRegister } from "./payload";
 import { toAuction, toHistory, toManage, toMine } from "./read";
-import { ownerWords, readOwnerTags, readTags, toOwnerTags, toTags } from "./tags";
+import { PLAYS_COPY, PLAYS_WORD, namesWithOwner, ownerWords, readOwnerTags, readTags, toOwnerTags, toPlays, toTags } from "./tags";
 import { toOwners } from "./read";
 import { PRESELECTED, soldWords, bidCheck, bidChoices, clockLeft, keepRoom, money, nextBid, preselectedOf, settingsWhy, setsOf, shortAmount, squadOf, stepAt, stepsFor, teamMoney, topBuys, totals } from "./rules";
 import { auctionSquads, squadNames, teamsForTournament } from "./squads";
@@ -415,8 +415,39 @@ test("a team owner's tag: the change, the organiser's read and what followers re
   assert.deepEqual(readOwnerTags({ "17": { u: "asha_rao" }, "200": { u: "asha_rao" }, "4": { u: "ravi_k", medal: null, medals: 0 } }), { 4: { u: "ravi_k", medal: null, medals: 0 } }, "only a team's number");
   assert.deepEqual(readOwnerTags(undefined), {}, "a route from before the file answers none");
 
-  assert.deepEqual(ownerWords("Asha", tags[1]), { name: "Asha", handle: "@asha_rao", href: "/u/asha_rao" });
-  assert.deepEqual(ownerWords("  ", tags[1]), { name: null, handle: "@asha_rao", href: "/u/asha_rao" }, "a tag with no typed name");
-  assert.deepEqual(ownerWords("Asha", null), { name: "Asha", handle: null, href: null });
+  assert.deepEqual(ownerWords("Asha", tags[1]), { name: "Asha", handle: "@asha_rao", href: "/u/asha_rao", plays: false });
+  assert.deepEqual(ownerWords("  ", tags[1]), { name: null, handle: "@asha_rao", href: "/u/asha_rao", plays: false }, "a tag with no typed name");
+  assert.deepEqual(ownerWords("Asha", null), { name: "Asha", handle: null, href: null, plays: false });
   assert.equal(ownerWords(null, undefined), null, "neither: nothing to say");
+});
+
+test("the owner also plays: the change, what is read, the words and the team's list of names", () => {
+  const SECRET = "ab".repeat(32);
+  const op = (v: Record<string, unknown>) => readOp({ secret: SECRET, ...v });
+  assert.deepEqual(op({ op: "team_owner_plays", id: 3, plays: true }), { ok: { secret: SECRET, op: { op: "team_owner_plays", id: 3, plays: true } } });
+  assert.deepEqual(op({ op: "team_owner_plays", id: 3, plays: false }), { ok: { secret: SECRET, op: { op: "team_owner_plays", id: 3, plays: false } } });
+  for (const bad of [null, undefined, "yes", 1]) assert.deepEqual(op({ op: "team_owner_plays", id: 3, plays: bad }), { error: "bad", field: "plays" });
+  for (const bad of [0, 17, "1"]) assert.deepEqual(op({ op: "team_owner_plays", id: bad, plays: true }), { error: "bad", field: "id" });
+
+  assert.deepEqual(toPlays([3, 1, 3, 0, 17, 2.5, "2", null]), [1, 3]);
+  for (const none of [null, undefined, {}, "x"]) assert.deepEqual(toPlays(none), []);
+  const m = toManage({ r: "ok", view: VIEW, tokens: {}, pending: [], writes: 0, ownerPlays: [2, 1, 99] });
+  assert.deepEqual(m?.ownerPlays, [1, 2]);
+  assert.deepEqual(toManage({ r: "ok", view: VIEW, tokens: {}, pending: [], writes: 0 })?.ownerPlays, [], "an answer from before the file reads as none");
+
+  assert.deepEqual(ownerWords("Asha", null, true), { name: "Asha", handle: null, href: null, plays: true });
+  assert.equal(PLAYS_WORD, "also plays");
+  assert.deepEqual(namesWithOwner(["Ravi", "Kiran"], "Asha", true), ["Asha", "Ravi", "Kiran"]);
+  assert.deepEqual(namesWithOwner(["Ravi", "ASHA"], " asha ", true), ["Ravi", "ASHA"], "never twice, whatever the case");
+  assert.deepEqual(namesWithOwner(["Ravi"], "Asha", false), ["Ravi"]);
+  assert.deepEqual(namesWithOwner(["Ravi"], null, true), ["Ravi"]);
+  assert.deepEqual(namesWithOwner([], "Asha", true), ["Asha"]);
+
+  // A team's names for the scorer: the squad, with its playing owner first.
+  const a = { teams: [{ id: 1, name: "Titans", short: null, color: "#e11d48", owner: "Asha", purse: 100, logo: 0 }, { id: 2, name: "Kings", short: null, color: "#2563eb", owner: null, purse: 100, logo: 0 }], players: [] };
+  assert.deepEqual(squadNames(a, "titans", [1]), ["Asha"]);
+  assert.deepEqual(squadNames(a, "Titans", []), []);
+  assert.deepEqual(squadNames(a, "Titans"), [], "nobody is said to play unless told");
+  assert.deepEqual(squadNames(a, "Kings", [2]), [], "an owner with no name adds nobody");
+  for (const s of Object.values(PLAYS_COPY)) assert.doesNotMatch(s, /\bbook|!/i);
 });

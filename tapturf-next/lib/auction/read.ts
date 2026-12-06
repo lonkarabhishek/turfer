@@ -1,4 +1,5 @@
 import { settingsWhy } from "./rules";
+import { toPlays } from "./tags";
 import { readAt } from "./when";
 import { AUCTION_CODE_RE, OWNER_TOKEN_RE, ROLES, defaultSettings, type Auction, type FeedItem, type HistoryItem, type Last, type Lot, type Manage, type MineItem, type Player, type Role, type Settings, type Stats, type Step, type Team, type Waiting } from "./types";
 
@@ -199,7 +200,7 @@ export function toManage(v: unknown): Manage | null {
   const usernames: Record<string, string> = {};
   if (isObj(v.usernames)) for (const [id, u] of Object.entries(v.usernames)) if (/^[0-9]{1,4}$/.test(id) && typeof u === "string" && /^[a-z0-9_]{3,20}$/.test(u)) usernames[id] = u;
   const pending = Array.isArray(v.pending) ? v.pending.map(toWaiting).filter((w): w is Waiting => w !== null) : [];
-  return { view, tokens, usernames, owners: toOwners(v.owners), pending, writes: int(v.writes, 0) ?? 0 };
+  return { view, tokens, usernames, owners: toOwners(v.owners), ownerPlays: toPlays(v.ownerPlays), pending, writes: int(v.writes, 0) ?? 0 };
 }
 
 const HISTORY_KINDS = ["start", "open", "bid", "sold", "unsold", "pause", "resume", "extend", "undo", "retain", "release", "back", "finish", "again"];

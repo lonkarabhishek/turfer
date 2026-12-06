@@ -209,6 +209,11 @@ export function readOp(v: unknown): { ok: { secret: string; op: Op } } | Bad {
       const tid = id(v.id, 16);
       return tid === null ? bad("id") : done({ op: v.op, id: tid });
     }
+    case "team_owner_plays": {
+      const tid = id(v.id, 16);
+      if (tid === null) return bad("id");
+      return typeof v.plays === "boolean" ? done({ op: "team_owner_plays", id: tid, plays: v.plays }) : bad("plays");
+    }
     case "team_tag": {
       const tid = id(v.id, 16);
       if (tid === null) return bad("id");

@@ -286,7 +286,9 @@ const SECTIONS: LegalSection[] = [
           Manager into a live one, what you type is sent to our server so others can follow it: the
           tournament&rsquo;s and teams&rsquo; names and short codes, the venue you picked from TapTurf&rsquo;s
           turfs, the dates, the points and overs, the fixtures and their results, and for a match you score
-          live, its live link&rsquo;s code and its result when it ends. If the tournament gives awards (player
+          live, its live link&rsquo;s code and its result when it ends. If you type a team owner&rsquo;s name,
+          it is sent too and shown with the team, with whether you marked that owner as also playing; type
+          a name only. If the tournament gives awards (player
           of the match, player of the series or tournament, best batter, bowler and fielder), which ones it
           gives and any winner&rsquo;s name you type are sent too and shown on its page; type a
           player&rsquo;s name only. For matches scored live its page also shows who leads each award, worked
@@ -330,7 +332,8 @@ const SECTIONS: LegalSection[] = [
         <p id="player-auctions" className="scroll-mt-24">
           <strong>Player auctions.</strong> If you run a player auction for your tournament, what you type
           is sent to our server so the room can follow it: the auction&rsquo;s name and rules, each
-          team&rsquo;s name, colour, logo, purse and owner&rsquo;s name, each player&rsquo;s name, role, the
+          team&rsquo;s name, colour, logo, purse and owner&rsquo;s name, whether you marked that owner as
+          also playing in the team, each player&rsquo;s name, role, the
           numbers and note you add, their base price and photo, and every bid, sale and undo with its time.
           The purses are play money for the auction; nothing is paid on TapTurf. Starting one needs a
           sign-in, and it is kept with your account so you can run it from another of your devices; your
@@ -533,7 +536,7 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           <strong>Player auctions.</strong> Anyone with an auction&rsquo;s link can watch it, with no account:
-          the teams, their owners&rsquo; names, purses and squads, every approved player with their role,
+          the teams, their owners&rsquo; names and whether an owner also plays, purses and squads, every approved player with their role,
           numbers, note and photo, the bids as they happen and the results, squads and history afterwards.
           A player linked to a public TapTurf profile also shows that profile&rsquo;s username and medals
           on their card, only while the profile is public.

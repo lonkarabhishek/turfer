@@ -1,4 +1,5 @@
 import { squadOf } from "./rules";
+import { namesWithOwner } from "./tags";
 import type { Auction, Player, Team } from "./types";
 
 /**
@@ -19,10 +20,13 @@ export function auctionSquads(a: Pick<Auction, "teams" | "players">): TeamSquad[
   return a.teams.map((team) => ({ team, players: squadOf(a, team.id) })).filter((s) => s.players.length > 0);
 }
 
-/** The names of the squad whose auction team has this name, in order; empty when no team matches. */
-export function squadNames(a: Pick<Auction, "teams" | "players">, teamName: string): string[] {
+/**
+ * The names of the squad whose auction team has this name, in order; empty when no team matches. ownerPlays: the ids
+ * of the auction's teams whose owner also plays (lib/auction/tags.ts): that owner's name leads the list.
+ */
+export function squadNames(a: Pick<Auction, "teams" | "players">, teamName: string, ownerPlays: readonly number[] = []): string[] {
   const team = a.teams.find((t) => key(t.name) === key(teamName));
-  return team ? squadOf(a, team.id).map((p) => p.name) : [];
+  return team ? namesWithOwner(squadOf(a, team.id).map((p) => p.name), team.owner, ownerPlays.includes(team.id)) : [];
 }
 
 /** The teams to start a tournament with: each auction team's name and short code. */

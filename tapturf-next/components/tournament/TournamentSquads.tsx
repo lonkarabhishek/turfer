@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Gavel } from "lucide-react";
-import { readAuction } from "@/components/auction/api";
+import { readAuction, readAuctionTags } from "@/components/auction/api";
 import { money } from "@/lib/auction/rules";
 import { auctionSquads } from "@/lib/auction/squads";
 import { ROLE_LABEL, type Auction } from "@/lib/auction/types";
@@ -44,6 +44,24 @@ export function useTournamentAuction(tournament: string): Auction | null {
   }, [tournament]);
   return auction;
 }
+
+/** The ids of the auction's teams whose owner also plays (lib/auction/tags.ts): read once the auction is known; none without one. */
+export function useAuctionOwnerPlays(auction: Auction | null): number[] {
+  const code = auction?.code ?? null;
+  const [plays, setPlays] = useState<{ code: string; ids: number[] } | null>(null);
+  useEffect(() => {
+    if (!code) return;
+    let off = false;
+    void readAuctionTags(code).then((t) => {
+      if (!off && t) setPlays({ code, ids: t.plays });
+    });
+    return () => {
+      off = true;
+    };
+  }, [code]);
+  return plays && plays.code === code ? plays.ids : NO_PLAYS;
+}
+const NO_PLAYS: number[] = [];
 
 export function TournamentSquads({ auction, className = "" }: { auction: Auction | null; className?: string }) {
   if (!auction) return null;
