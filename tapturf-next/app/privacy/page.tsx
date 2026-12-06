@@ -99,13 +99,13 @@ const SECTIONS: LegalSection[] = [
         <p>
           <strong>Things you do on TapTurf.</strong> Games you host or ask to join, notes you add to a join
           request, reviews you write, corrections you suggest for a turf (and whether you told us you own or
-          play at it), and when you tap Call or WhatsApp on a turf page. A tap you make while signed in is kept with your
-          account, and your own home page lists the turfs you tapped on, for you alone. After you tap Call or WhatsApp, we may
+          play at it), and when you tap Call or WhatsApp on a turf page. After you tap Call or WhatsApp, we may
           ask you once, when you are back on TapTurf, whether you got a slot; your answer (and the time, if you
           pick one) is stored without your name, number or account: only the turf, what you answered and whether
           you were signed in. When you use Ask for a slot on a turf page, we keep the day, time, sport and
           group size you asked that turf about, without your name, number or account; the message itself goes
-          from your WhatsApp to the turf, and we never see the chat. When you host a game you can say who is in already: a friend&rsquo;s name you
+          from your WhatsApp to the turf, and we never see the chat. A Call or WhatsApp tap you make while signed in is kept with your
+          account, and your own home page lists the turfs you tapped on, for you alone. When you host a game you can say who is in already: a friend&rsquo;s name you
           type shows on that game&rsquo;s page to anyone, so type only a first name or nickname, and it is not
           linked to any account. A TapTurf player you tag gets one notification, and their name and photo
           show on that game&rsquo;s page at once, as added by you; they can remove themselves any time before
