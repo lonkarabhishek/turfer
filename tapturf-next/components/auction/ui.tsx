@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { CalendarDays } from "lucide-react";
 import { money } from "@/lib/auction/rules";
 import { ROLE_LABEL, ROLE_SHORT, type Auction, type Player, type Role, type Team, type Unit } from "@/lib/auction/types";
+import { atLine, atMs, indiaDay } from "@/lib/auction/when";
 import { imageUrl } from "./api";
 
 /**
@@ -178,3 +180,55 @@ export function statusWord(a: Pick<Auction, "status" | "paused" | "lot">): strin
 
 export const teamOf = (a: Pick<Auction, "teams">, id: number | null | undefined): Team | null => (id ? (a.teams.find((t) => t.id === id) ?? null) : null);
 export const playerOf = (a: Pick<Auction, "players">, id: number | null | undefined): Player | null => (id ? (a.players.find((p) => p.id === id) ?? null) : null);
+
+/** The first moment of India's day at `ms`: all a day's words ("Today", "Tomorrow") go by. */
+const indiaDayStart = (ms: number): number => atMs(indiaDay(ms));
+
+/**
+ * India's today, as the first moment of its day (ms), for words like
+ * "Today" and "Tomorrow". The first paint counts from `start`, the
+ * server's clock when it rendered the page, so its HTML and the
+ * browser's first render say the same; after that from `clock` (the
+ * auction's own measure of the server's time where a page has one, else
+ * this device's), looked at again every minute and when the tab comes
+ * back, so a page left open over midnight in India changes its words.
+ * With no `start` (a page the server knows no time for) it is null until
+ * the page is awake.
+ */
+export function useToday(start: number | null, clock: () => number = Date.now): number | null {
+  const [today, setToday] = useState<number | null>(() => (start === null ? null : indiaDayStart(start)));
+  useEffect(() => {
+    const look = () => setToday(indiaDayStart(clock()));
+    const first = setTimeout(look, 0);
+    const every = setInterval(look, 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") look();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [clock]);
+  return today;
+}
+
+/**
+ * "Auction day: Sun 13 Dec, 6:30 pm", in India's time, where an auction is
+ * introduced: only when its organiser gave a day and it is still to start
+ * (lib/auction/when.ts atLine); nothing otherwise, so a page without one
+ * looks as it did. `keepPast`: the organiser's desk, which still shows a
+ * day that has gone by.
+ */
+export function AuctionDay({ auction, start, clock, keepPast = false, className = "" }: { auction: Pick<Auction, "status" | "settings">; start: number; clock?: () => number; keepPast?: boolean; className?: string }) {
+  const today = useToday(start, clock);
+  const line = today === null ? null : atLine(auction.settings.at, auction.status, today, keepPast);
+  if (!line) return null;
+  return (
+    <p className={`flex items-center gap-1.5 ${className}`}>
+      <CalendarDays className="h-[1em] w-[1em] shrink-0" aria-hidden />
+      <span className="min-w-0 break-words">{line}</span>
+    </p>
+  );
+}

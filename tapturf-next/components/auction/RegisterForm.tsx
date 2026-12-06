@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { NOTE_MAX, PLAYER_MAX, ROLES, ROLE_LABEL, type Auction, type Role, type Stats } from "@/lib/auction/types";
 import { errorText, register } from "./api";
 import { smallImage } from "./imageFile";
+import { AuctionDay } from "./ui";
 
 /**
  * A player puts their own name in for an auction (/auction/<code>/register):
@@ -42,7 +43,6 @@ type Problem = { text: string; field?: "name" | "note" | "photo" };
 const looksWrong = (name: string) => /https?:|www\.|\.com|\.in\b/i.test(name) || /\d{5,}/.test(name.replace(/\s/g, ""));
 
 export function RegisterForm({ initial, serverNow }: { initial: Auction; serverNow: number }) {
-  void serverNow;
   const { code } = initial;
   const router = useRouter();
   const { user, settled } = useAuth();
@@ -140,6 +140,8 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
 
   const shell = "mx-auto w-full max-w-md px-4 pb-28 pt-4 sm:px-6 md:pb-12 md:pt-10";
   const kicker = <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-accent-600">Player auction</p>;
+  // The day the organiser gave, so a player knows it before putting a name in (nothing when none was given, or it has started).
+  const day = <AuctionDay auction={initial} start={serverNow} className="mt-2 text-[14.5px] font-semibold text-primary-900" />;
 
   if (closed) {
     return (
@@ -159,6 +161,7 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
       <article className={shell}>
         {kicker}
         <h1 className="mt-1 break-words font-display text-[26px] leading-[1.1] tracking-tight text-primary-900 sm:text-3xl">Put your name in for {initial.name}</h1>
+        {day}
         <p className="mt-2 text-[15px] leading-relaxed text-primary-600">Sign in first, then add your name, role and a photo. It takes a minute, and you come straight back here.</p>
         <button type="button" onClick={signIn} className="press-tight mt-5 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-primary-600 px-6 text-[16px] font-semibold text-white hover:bg-primary-900">
           <LogIn className="h-4 w-4" aria-hidden /> Sign in to register
@@ -182,6 +185,7 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
           <p className="mt-2 break-words text-[15px] leading-relaxed text-primary-600">
             <span className="font-semibold text-primary-900">{sent}</span> has gone to the organiser of {initial.name}. Once they say yes, the name shows on the auction&apos;s pages.
           </p>
+          <div className="flex justify-center">{day}</div>
           <Link href={page} prefetch={false} className="press-tight mt-5 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-primary-600 px-6 text-[15px] font-semibold text-white hover:bg-primary-900">
             See the auction
           </Link>
@@ -200,6 +204,7 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
     <article className={shell}>
       <header className="mb-4">
         <h1 className="break-words font-display text-[25px] leading-[1.1] tracking-tight text-primary-900 sm:text-3xl">Put your name in for {initial.name}</h1>
+        {day}
         <p className="mt-1.5 text-[14px] leading-snug text-primary-600">The organiser approves each name before it shows. Then the teams bid for you.</p>
       </header>
 

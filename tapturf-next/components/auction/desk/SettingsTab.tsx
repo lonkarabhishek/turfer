@@ -7,7 +7,9 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { myTournaments } from "@/components/tournament/api";
 import { money, nextBid, settingsWhy, stepsFor, teamMoney } from "@/lib/auction/rules";
 import { MAX_SQUAD, MAX_STEPS, MAX_TIMER, MIN_TIMER, NAME_MAX, type AutoNext, type Mode, type Settings, type Unit } from "@/lib/auction/types";
+import { AT_MAX_DAY, AT_MIN_DAY, atLabel, atOf, atParts, atState, readAt } from "@/lib/auction/when";
 import { errorText } from "../api";
+import { useToday } from "../ui";
 import type { DeskCtx } from "./types";
 
 /**
@@ -21,6 +23,8 @@ import type { DeskCtx } from "./types";
 
 export const INPUT = "w-full h-12 px-3 rounded-xl bg-primary-50 border border-primary-200 text-[16px] text-primary-900 placeholder:text-primary-400 focus:outline-none focus:ring-2 focus:ring-accent-500/40 focus:bg-white disabled:opacity-60";
 export const LABEL = "mb-1.5 block text-[13px] font-semibold text-primary-800";
+/** A date or time field: its value on the left and never wider than its column (iOS draws these to their own width otherwise). */
+export const DATE_INPUT = "block min-w-0 max-w-full appearance-none [&::-webkit-date-and-time-value]:text-left";
 
 /** Digits as typed, or NaN: an amount is a whole number. */
 export const amountOf = (s: string): number => (/^\d{1,12}$/.test(s) ? Number(s) : NaN);
@@ -83,6 +87,9 @@ export function ConfirmSheet({ title, children, action, danger = false, busy, on
 type StepDraft = { upTo: string; by: string };
 type Draft = {
   name: string;
+  /** The auction day as its two fields hold it: "" or YYYY-MM-DD, and "" or HH:MM (lib/auction/when.ts). */
+  day: string;
+  time: string;
   unit: Unit;
   purse: string;
   purseAll: boolean;
@@ -101,6 +108,8 @@ type Draft = {
 
 const draftOf = (name: string, s: Settings): Draft => ({
   name,
+  day: s.at ? atParts(s.at).day : "",
+  time: (s.at ? atParts(s.at).time : null) ?? "",
   unit: s.unit,
   purse: String(s.purse),
   purseAll: false,
@@ -131,6 +140,7 @@ const settingsOf = (d: Draft): Settings => ({
   unit: d.unit,
   registration: d.registration,
   tournament: d.tournament,
+  at: atOf(d.day, d.time),
 });
 
 /** What is wrong, in the organiser's words, and the part of the form it is in. */
@@ -152,15 +162,17 @@ function whyOf(why: string, team?: string): { text: string; at: SectionKey } {
       return { text: errorText("bad", "steps"), at: "steps" };
     case "timer":
       return { text: `Each clock is ${MIN_TIMER} to ${MAX_TIMER} seconds.`, at: "clock" };
+    case "at":
+      return { text: errorText("bad", "at"), at: "day" };
     default:
       return { text: errorText("bad"), at: "name" };
   }
 }
 
 /** The field to bring into view for each reason. */
-const FIELD_OF: Record<string, string> = { name: "set-name-in", purse: "set-purse", purse_small: "set-purse", spent: "set-purse", basePrice: "set-base", squad: "set-min", timer: "set-timer" };
+const FIELD_OF: Record<string, string> = { name: "set-name-in", purse: "set-purse", purse_small: "set-purse", spent: "set-purse", basePrice: "set-base", squad: "set-min", timer: "set-timer", at: "set-day-in" };
 
-type SectionKey = "name" | "money" | "squad" | "steps" | "clock" | "bids" | "next" | "registration" | "tournament";
+type SectionKey = "name" | "day" | "money" | "squad" | "steps" | "clock" | "bids" | "next" | "registration" | "tournament";
 
 function Section({ at, title, blurb, error, children }: { at: SectionKey; title: string; blurb?: ReactNode; error?: string | null; children: ReactNode }) {
   return (
@@ -282,6 +294,11 @@ export function SettingsTab({ desk }: { desk: DeskCtx }) {
 
   const unit = form.unit;
   const settings = settingsOf(form);
+  // The day as people will read it, once it is a real one; and whether it has already gone by in India.
+  const today = useToday(live.startNow, live.serverNow);
+  const dayAt = readAt(settings.at);
+  const daySaid = dayAt !== null && today !== null ? atLabel(dayAt, today) : null;
+  const dayPassed = dayAt !== null && today !== null && atState(dayAt, today) === "past";
   const name = form.name.replace(/\s+/g, " ").trim();
   const overspent = form.purseAll && !Number.isNaN(settings.purse) ? auction.teams.find((t) => teamMoney(t, auction.players, auction.settings).spent > settings.purse) : undefined;
   const why = !name ? "name" : (settingsWhy(settings) ?? (overspent ? "spent" : null));
@@ -391,6 +408,40 @@ export function SettingsTab({ desk }: { desk: DeskCtx }) {
                   { value: "rupees", title: "Rupees", blurb: `Shown as ${money(45_000, "rupees")}` },
                 ]}
               />
+            </Section>
+
+            <Section at="day" title="Auction day" blurb="Optional. Players and team owners see it on the auction's pages until the auction starts." error={errorAt("day")}>
+              <div className="grid gap-4 min-[420px]:grid-cols-2">
+                <div className="min-w-0">
+                  <label htmlFor="set-day-in" className={LABEL}>
+                    Day
+                  </label>
+                  <input id="set-day-in" type="date" value={form.day} min={AT_MIN_DAY} max={AT_MAX_DAY} onChange={(e) => edit(e.target.value ? { day: e.target.value } : { day: "", time: "" })} aria-invalid={shown?.at === "day" || undefined} aria-describedby="set-day-note" className={`${INPUT} ${DATE_INPUT} ${shown?.at === "day" ? "border-red-400" : ""}`} />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="set-time-in" className={LABEL}>
+                    Start time <span className="font-normal text-primary-500">(optional)</span>
+                  </label>
+                  <input id="set-time-in" type="time" value={form.time} disabled={!form.day} onChange={(e) => edit({ time: e.target.value.slice(0, 5) })} aria-describedby="set-day-note" className={`${INPUT} ${DATE_INPUT}`} />
+                </div>
+              </div>
+              <p id="set-day-note" className="mt-1.5 text-[12px] leading-snug text-primary-500">
+                {!form.day ? (
+                  "Pick the day first, then a time if you have one. Times are India time."
+                ) : daySaid ? (
+                  <>
+                    People see <span className="font-semibold text-primary-800">Auction day: {daySaid}</span>. Times are India time.
+                  </>
+                ) : (
+                  "Times are India time."
+                )}
+              </p>
+              {dayPassed && <p className="mt-1 text-[12px] font-medium leading-snug text-amber-800">That day has passed.</p>}
+              {form.day && (
+                <button type="button" onClick={() => edit({ day: "", time: "" })} className="mt-1 inline-flex min-h-[44px] items-center text-[14px] font-semibold text-primary-900 underline underline-offset-4 disabled:opacity-60">
+                  Clear the day
+                </button>
+              )}
             </Section>
 
             <Section at="money" title="Purse and base price" blurb="Every team starts with the same purse unless you give one its own on Teams. A player's base price is where their bidding starts, unless they have their own." error={errorAt("money")}>

@@ -14,7 +14,7 @@
  * pages and its id is kept, so someone who dismissed it is not asked
  * again for one more page of the same thing (the site owner's to change).
  */
-export const PRIVACY_UPDATED = "2026-12-05";
+export const PRIVACY_UPDATED = "2026-12-06";
 
 /** The latest change that needs a notice on the site, as the policy promises. */
 export const PRIVACY_NOTICE = {

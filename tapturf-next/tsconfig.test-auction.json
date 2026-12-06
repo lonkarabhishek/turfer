@@ -19,6 +19,7 @@
   },
   "files": [
     "lib/auction/auction.test.ts",
-    "lib/auction/sheet.test.ts"
+    "lib/auction/sheet.test.ts",
+    "lib/auction/when.test.ts"
   ]
 }

@@ -1,0 +1,216 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as homeModule from "./home";
+import {
+  FRESH_MS,
+  NEXT_MAX,
+  auctionAction,
+  auctionDay,
+  auctionHolds,
+  auctionHref,
+  contactedLine,
+  countdown,
+  homeCounts,
+  moneyText,
+  nextItems,
+  orderAuctions,
+  playerAs,
+  playerLine,
+  roleChips,
+  statusWord,
+  toMeHome,
+  waitingLine,
+  type MeHome,
+  type MyAuction,
+  type NextGame,
+} from "./home";
+
+// What is on for one person (lib/me/home.ts): the parse of public.me_home's answer (its PGlite check,
+// scripts/sql-tests/me_home.check.mjs, pins the answer itself), the order of "Next for you", and every word.
+
+// Sun 6 Dec 2026, 3:00 pm in India.
+const NOW = Date.parse("2026-12-06T09:30:00Z");
+const MIN = 60_000;
+const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+const photoOf = (t: { cover_image: string | null; images: string[] }) => t.cover_image ?? t.images[0] ?? null;
+const cityLabel = (id: string) => id[0].toUpperCase() + id.slice(1);
+const T1 = "10000000-0000-4000-8000-000000000001";
+const T2 = "10000000-0000-4000-8000-000000000002";
+
+const auctionRow = (o: Record<string, unknown> = {}) => ({
+  code: "uo0bwr629fis", name: "Sunday Cup", status: "setup", paused: false, at: "2026-12-13T18:30", unit: "points", tournament: null,
+  created_at: iso(3 * 86_400_000), updated_at: iso(60 * MIN), organiser: true, teams: 3, players: 17, sold: 0, waiting: 2, player: null, ...o,
+});
+const PLAYER = { name: "Asha R", role: "all", status: "sold", price: 3000, retained: false, team: "Royals", team_short: "ROY", team_color: "#e11d48" };
+const RAW = {
+  r: "ok",
+  auctions: [
+    auctionRow({ code: "aaaaaaaaaaa2", name: "Night League", status: "live", at: null, unit: "rupees", organiser: false, waiting: 5, player: PLAYER, updated_at: iso(2 * MIN) }),
+    auctionRow(),
+    auctionRow({ code: "aaaaaaaaaaa3", name: "Old Cup", status: "done", organiser: false, player: { ...PLAYER, status: "unsold", team: "Royals", price: 9 }, updated_at: iso(86_400_000) }),
+    auctionRow({ code: "aaaaaaaaaaa4", name: "Ancient Cup", status: "done", updated_at: iso(10 * 86_400_000) }),
+  ],
+  contacted: [
+    { id: T1, name: "Kings Turf Arena", slug: "kings-turf-arena", area: "Gangapur Road", city: "nashik", cover_image: "https://example.test/c.jpg", images: ["https://example.test/a.jpg"], last_at: iso(26 * 60 * MIN), last_kind: "whatsapp", taps: 2, call: 1, whatsapp: 1 },
+    { id: T2, name: "Greenfield", slug: null, area: null, city: "pune", cover_image: null, images: [], last_at: iso(5 * MIN), last_kind: "call", taps: 1, call: 1, whatsapp: 0 },
+  ],
+  live: [{ code: "l00000000001", tool: "cricket", status: "live", updated_at: iso(MIN), sport: null, team_a: "Titans", team_b: "Royals", title: "" }],
+  tagged: [
+    { code: "l00000000001", tool: null, status: "live", updated_at: iso(MIN), sport: null, team_a: "Titans", team_b: "Royals", title: "" },
+    { code: "l00000000004", tool: null, status: "live", updated_at: iso(3 * MIN), sport: "badminton", team_a: "Asha", team_b: "Ishaan", title: "" },
+    { code: "l00000000005", tool: null, status: "done", updated_at: iso(20 * 60 * MIN), sport: null, team_a: "Kings", team_b: "Strikers", title: "Sunday Smash" },
+  ],
+  tournaments: [{ code: "t00000000002", name: "Sunday Smash League", format: "league", updated_at: iso(30 * MIN), fixtures: 6, played: 1, live_now: 0 }],
+};
+const read = (raw: unknown) => toMeHome(raw, photoOf, cityLabel);
+const HOME = read(RAW) as MeHome;
+const A = (code: string) => HOME.auctions.find((a) => a.code === code) as MyAuction;
+
+test("the answer is read into what the home and the Me tab show", () => {
+  assert.ok(HOME);
+  assert.deepEqual(HOME.auctions.map((a) => a.code), ["aaaaaaaaaaa2", "uo0bwr629fis", "aaaaaaaaaaa3", "aaaaaaaaaaa4"]);
+  const run = A("uo0bwr629fis");
+  assert.deepEqual([run.organiser, run.at, run.waiting, run.player, run.unit, run.teams, run.players], [true, "2026-12-13T18:30", 2, null, "points", 3, 17]);
+  const play = A("aaaaaaaaaaa2");
+  assert.deepEqual([play.organiser, play.waiting, play.unit], [false, 0, "rupees"], "who waits is the organiser's alone, whatever was sent");
+  assert.deepEqual(play.player, { name: "Asha R", role: "all", status: "sold", price: 3000, retained: false, team: "Royals", teamShort: "ROY", teamColor: "#e11d48" });
+  assert.deepEqual(A("aaaaaaaaaaa3").player, { name: "Asha R", role: "all", status: "unsold", price: null, retained: false, team: null, teamShort: null, teamColor: null }, "a team and a price only for a sold player");
+  assert.deepEqual(HOME.contacted, [
+    { id: T1, slug: "kings-turf-arena", name: "Kings Turf Arena", place: "Gangapur Road, Nashik", photo: "https://example.test/c.jpg", lastAt: NOW - 26 * 60 * MIN, lastKind: "whatsapp", taps: 2 },
+    { id: T2, slug: null, name: "Greenfield", place: "Pune", photo: null, lastAt: NOW - 5 * MIN, lastKind: "call", taps: 1 },
+  ]);
+  assert.deepEqual(HOME.live.map((l) => [l.code, l.tool, l.status]), [["l00000000001", "cricket", "live"]]);
+  assert.deepEqual(HOME.tagged.map((l) => [l.code, l.tool, l.status]), [["l00000000004", "board", "live"], ["l00000000005", "cricket", "done"]], "a match they score and are tagged in is said once, as theirs; a tagged board is known by its sport");
+  assert.deepEqual(HOME.tournaments, [{ code: "t00000000002", name: "Sunday Smash League", format: "league", updatedAt: NOW - 30 * MIN, fixtures: 6, played: 1, liveNow: 0 }]);
+});
+
+test("anything that is not an answer is nothing, and a bad row is left out", () => {
+  for (const bad of [null, undefined, "x", [], {}, { r: "unavailable" }, { r: "bad" }]) assert.equal(read(bad), null);
+  assert.deepEqual(read({ r: "ok" }), { auctions: [], contacted: [], live: [], tagged: [], tournaments: [] });
+  const odd = read({
+    r: "ok",
+    auctions: [auctionRow({ code: "BAD" }), auctionRow({ status: "removed" }), auctionRow({ organiser: false, player: null }), auctionRow({ at: "2026-02-31", name: "  A\nname " }), auctionRow(), null],
+    contacted: [{ id: "nope", name: "X", last_at: iso(0) }, { id: T1, name: "", last_at: iso(0) }, { id: T1, name: "Ok", last_at: "never" }, { id: T1, name: "Ok", last_at: iso(0), city: "Not A Slug", cover_image: "javascript:alert(1)", images: ["ftp://x", 4], last_kind: "smoke", taps: -3 }],
+    live: [{ code: "short", updated_at: iso(0) }, { code: "l00000000001", updated_at: "x" }],
+    tagged: "no",
+    tournaments: [{ code: "t00000000002", name: "", updated_at: iso(0), fixtures: 2, played: 9, live_now: 9 }],
+  }) as MeHome;
+  assert.deepEqual(odd.auctions.map((a) => [a.code, a.name, a.at]), [["uo0bwr629fis", "A name", null]], "a bad code, one taken down, one that is neither theirs nor has them in it, and a second row of the same auction are not rows; a day that is no day is no day");
+  assert.deepEqual(odd.contacted, [{ id: T1, slug: null, name: "Ok", place: "", photo: null, lastAt: NOW, lastKind: "whatsapp", taps: 1 }]);
+  assert.deepEqual([odd.live, odd.tagged], [[], []]);
+  assert.deepEqual(odd.tournaments.map((t) => [t.name, t.played, t.liveNow]), [["Tournament", 2, 2]]);
+});
+
+test("one auction's words", () => {
+  const run = A("uo0bwr629fis");
+  const play = A("aaaaaaaaaaa2");
+  const old = A("aaaaaaaaaaa3");
+  assert.deepEqual(roleChips(run), ["You run this"]);
+  assert.deepEqual(roleChips(play), ["You're a player"]);
+  assert.deepEqual(roleChips({ ...run, player: play.player }), ["You run this", "You're a player"]);
+  assert.deepEqual([statusWord(run), statusWord(play), statusWord({ ...play, paused: true }), statusWord(old)], ["Not started", "Live", "Live, paused", "Finished"]);
+  assert.equal(auctionDay(run, NOW), "Sun 13 Dec, 6:30 pm");
+  assert.equal(auctionDay({ ...run, at: "2026-12-06" }, NOW), "Today");
+  assert.equal(auctionDay({ ...run, at: "2026-12-05T10:00" }, NOW), null, "a day that has passed is not said");
+  assert.equal(auctionDay({ ...run, status: "live" }, NOW), null, "nor once it is live");
+  assert.equal(auctionDay({ ...run, at: null }, NOW), null);
+  assert.equal(playerLine(run), null);
+  assert.equal(playerLine(play), "Sold to Royals for ₹3,000");
+  assert.equal(playerLine({ ...play, unit: "points" }), "Sold to Royals for 3,000 points");
+  assert.equal(playerLine({ ...play, player: { ...play.player!, retained: true } }), "Pre-selected by Royals");
+  assert.equal(playerLine({ ...play, player: { ...play.player!, price: null, team: null } }), "Sold to a team");
+  assert.equal(playerLine(old), "Unsold");
+  assert.equal(playerLine({ ...old, status: "live" }), "Unsold so far");
+  const waitingPlayer = { ...play.player!, status: "upcoming" as const, team: null, price: null };
+  assert.equal(playerLine({ ...play, player: waitingPlayer }), "Still to come up");
+  assert.equal(playerLine({ ...run, organiser: false, player: waitingPlayer }), "You're on the players list");
+  assert.equal(playerLine({ ...old, player: waitingPlayer }), "Was not put up");
+  assert.equal(playerAs(play), "As Asha R · All-rounder");
+  assert.equal(playerAs({ ...play, player: { ...play.player!, role: null } }), "As Asha R");
+  assert.equal(auctionHolds(run), "3 teams · 17 players");
+  assert.equal(auctionHolds({ ...run, teams: 1, players: 1, sold: 1 }), "1 team · 1 player · 1 sold");
+  assert.equal(waitingLine(run), "2 registrations waiting for your yes");
+  assert.equal(waitingLine({ ...run, waiting: 1 }), "1 registration waiting for your yes");
+  assert.equal(waitingLine({ ...run, status: "done" }), null);
+  assert.equal(waitingLine(play), null);
+  assert.deepEqual([auctionHref(run), auctionHref(play), auctionHref({ ...run, status: "done" })], ["/auction/uo0bwr629fis/manage", "/auction/aaaaaaaaaaa2", "/auction/uo0bwr629fis"], "the desk for its organiser while it is not finished, its page for anyone else");
+  assert.deepEqual([auctionAction(run), auctionAction({ ...run, status: "live" }), auctionAction(play), auctionAction({ ...play, status: "setup" }), auctionAction(old)], ["Set it up", "Open the desk", "Watch it live", "Open the auction", "See the squads"]);
+  assert.equal(moneyText(1, "points"), "1 point");
+  assert.deepEqual(orderAuctions(HOME.auctions, NOW).map((a) => a.code), ["aaaaaaaaaaa2", "uo0bwr629fis", "aaaaaaaaaaa3", "aaaaaaaaaaa4"], "live, then still to start, then finished, newest first");
+  const soon = { ...run, code: "bbbbbbbbbbb1", at: "2026-12-08" };
+  const noDay = { ...run, code: "bbbbbbbbbbb2", at: null, updatedAt: NOW };
+  assert.deepEqual(orderAuctions([noDay, run, soon], NOW).map((a) => a.code), ["bbbbbbbbbbb1", "uo0bwr629fis", "bbbbbbbbbbb2"], "of those still to start, the nearest day first and one with no day last");
+});
+
+test("turfs contacted: the button tapped last and when, never that anyone spoke", () => {
+  assert.equal(contactedLine(HOME.contacted[0], NOW), "WhatsApp · yesterday");
+  assert.equal(contactedLine(HOME.contacted[1], NOW), "Call · 5 min ago");
+});
+
+test("next for you: live first, then what has a time, then what is open, then a fresh result", () => {
+  const game: NextGame = { href: "/game/x", title: "Football · Kings Turf", line: "Today · 7:00 PM · Gangapur Road", kickoff: NOW + 4 * 60 * MIN };
+  const items = nextItems(HOME, game, NOW);
+  assert.deepEqual(
+    items.map((i) => [i.rank, i.kind, i.eyebrow, i.title]),
+    [
+      [0, "live", "Live now · You're scoring", "Titans vs Royals"],
+      [0, "auction", "Live now · Auction", "Night League"],
+      [0, "live", "Live now · You're in this match", "Asha vs Ishaan"],
+      [1, "game", "Next game · in 4 h", "Football · Kings Turf"],
+      [1, "auction", "Your auction · Sun 13 Dec, 6:30 pm", "Sunday Cup"],
+      [2, "tournament", "Your tournament", "Sunday Smash League"],
+    ],
+    "six at most: the two fresh results give way",
+  );
+  assert.equal(items.length, NEXT_MAX);
+  assert.deepEqual(items.map((i) => i.live), [true, true, true, false, false, false]);
+  assert.deepEqual(items.map((i) => i.href), ["/live/l00000000001", "/auction/aaaaaaaaaaa2", "/live/l00000000004", "/game/x", "/auction/uo0bwr629fis/manage", "/tournament/t00000000002"]);
+  assert.deepEqual(items.map((i) => i.line), ["Cricket · Updated 1 min ago", "Sold to Royals for ₹3,000", "Badminton · Updated 3 min ago", "Today · 7:00 PM · Gangapur Road", "2 registrations waiting for your yes", "1 of 6 matches played"]);
+  assert.equal(new Set(items.map((i) => i.key)).size, items.length, "each has its own key");
+
+  // Results show when there is room: a fresh one only.
+  const quiet: MeHome = { ...HOME, live: [], tournaments: [], auctions: HOME.auctions.filter((a) => a.status === "done"), tagged: HOME.tagged.filter((t) => t.status === "done") };
+  assert.deepEqual(
+    nextItems(quiet, null, NOW).map((i) => [i.rank, i.kind, i.eyebrow, i.title, i.line]),
+    [
+      [3, "result", "Scorecard · You played", "Sunday Smash", "Cricket · Finished 20 h ago"],
+      [3, "result", "Auction result", "Old Cup", "Unsold"],
+    ],
+    "the newest result first; an auction that ended 10 days ago is not news",
+  );
+  assert.ok(FRESH_MS === 3 * 86_400_000);
+
+  // A game that has started is on now; a tournament with a match on is live; an auction with no day is open.
+  const on = nextItems({ ...HOME, live: [], tagged: [], auctions: [{ ...A("uo0bwr629fis"), at: null, waiting: 0 }], tournaments: [{ ...HOME.tournaments[0], liveNow: 2 }] }, { ...game, kickoff: NOW - MIN }, NOW);
+  assert.deepEqual(on.map((i) => [i.rank, i.eyebrow, i.line]), [
+    [0, "On now · Your game", "Today · 7:00 PM · Gangapur Road"],
+    [0, "Live now · Your tournament", "2 matches on now · 1 of 6 matches played"],
+    [2, "Your auction · Not started", "3 teams · 17 players"],
+  ]);
+  assert.deepEqual(nextItems(null, null, NOW), [], "nothing known, nothing said");
+  assert.deepEqual(nextItems(null, game, NOW).map((i) => i.kind), ["game"], "before the read is in the next game still shows");
+  // A player in an auction still to start, with and without a day.
+  const asPlayer = { ...A("uo0bwr629fis"), organiser: false, waiting: 0, player: { ...A("aaaaaaaaaaa2").player!, status: "upcoming" as const, team: null, price: null } };
+  assert.deepEqual(nextItems({ ...HOME, live: [], tagged: [], tournaments: [], auctions: [asPlayer, { ...asPlayer, code: "ccccccccccc1", at: null }] }, null, NOW).map((i) => [i.eyebrow, i.line, i.href]), [
+    ["Auction · Sun 13 Dec, 6:30 pm", "You're on the players list", "/auction/uo0bwr629fis"],
+    ["Auction · Not started", "You're on the players list", "/auction/ccccccccccc1"],
+  ]);
+});
+
+test("countdown and the home's counts", () => {
+  assert.deepEqual([countdown(NOW + 30_000, NOW), countdown(NOW + 40 * MIN, NOW), countdown(NOW + 3 * 60 * MIN, NOW), countdown(NOW + 30 * 60 * MIN, NOW), countdown(NOW + 4 * 24 * 60 * MIN, NOW)], ["in 1 min", "in 40 min", "in 3 h", "in 1 day", "in 4 days"]);
+  assert.deepEqual(homeCounts(HOME), { auctions: 2, live: 2, tournaments: 1 });
+  assert.deepEqual(homeCounts(null), { auctions: 0, live: 0, tournaments: 0 });
+});
+
+test("no word here says book, customers or a made-up hurry", () => {
+  const said: string[] = [];
+  for (const v of Object.values(homeModule)) if (typeof v === "string") said.push(v);
+  for (const a of HOME.auctions) said.push(...roleChips(a), statusWord(a), playerLine(a) ?? "", playerAs(a) ?? "", auctionHolds(a), waitingLine(a) ?? "", auctionAction(a));
+  for (const i of nextItems(HOME, { href: "/g", title: "Game", line: "Line", kickoff: NOW + MIN }, NOW)) said.push(i.eyebrow, i.title, i.line ?? "");
+  for (const t of HOME.contacted) said.push(contactedLine(t, NOW));
+  for (const s of said) {
+    assert.doesNotMatch(s, /book/i, s);
+    assert.doesNotMatch(s, /customer|hurry|only \d+ left|—|–/i, s);
+  }
+});

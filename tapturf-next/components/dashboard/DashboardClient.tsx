@@ -34,6 +34,7 @@ import { ME_TABS, WIDE_ONLY, badgeText, countWord, meTab, meTabHref, type MeTabK
 import { MedalCrown } from "./MedalCrown";
 import { MyMatches } from "./MyMatches";
 import { useMatches } from "./useMatches";
+import { useMeHome } from "@/components/me/useMeHome";
 import type { AppUser } from "@/types/user";
 
 // The tabs, their order and their ?tab= keys are lib/dashboard/tabs.ts; the Passport is a pill on a wide screen
@@ -42,12 +43,6 @@ const ICONS: Record<MeTabKey, typeof Gamepad2> = { games: Gamepad2, requests: In
 const TABS = ME_TABS.map((t) => ({ ...t, icon: ICONS[t.key] }));
 
 type TabKey = MeTabKey;
-
-/** "Good morning" by India's clock. */
-function greeting(now = new Date()): string {
-  const h = Number(now.toLocaleString("en-IN", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kolkata" }));
-  return h < 5 ? "Up late" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-}
 
 /**
  * The Me tab (/dashboard): who you are on TapTurf (your picture with
@@ -119,6 +114,9 @@ function Me({
   const data = useMeData(user.id, signedInWith);
   // Their matches from the free tools: read here, not in the tab, so the tab's badge knows what is live.
   const matches = useMatches(user.id, tab === "matches");
+  // Their auctions (as organiser, or as a player on the list) from GET /api/me/home, the read the signed-in home shares.
+  const meHome = useMeHome();
+  const auctions = useMemo(() => meHome?.home?.auctions ?? [], [meHome]);
   // The played summary (GET /api/me/played, shared with the passport's own read): medals, streak, Turfers.
   const played = usePlayed();
   const crown = useMemo(() => crownMedals(played?.medals ?? []), [played]);
@@ -134,7 +132,6 @@ function Me({
   const city = useCityChoice();
   // The username TapTurf gave them, until they keep it or pick another: shown to them only, never a link.
   const given = useAssignedUsername();
-  const [hello] = useState(() => greeting());
   const [passport, setPassport] = useState<PassportResponse | null>(null);
   const onPassport = tab === "passport";
   // Before a first game the passport's own card says so: no row of zeros up here as well.
@@ -198,7 +195,7 @@ function Me({
     games: data.loading ? null : data.upcoming,
     requests: requestsLoading ? null : data.pending,
     // Only what is live right now (a link taking updates, a match being scored on this phone), never a total.
-    matches: matches.live,
+    matches: matches.live + auctions.filter((x) => x.status === "live").length,
     notifications: data.unread,
     profile: null,
     passport: null,
@@ -269,8 +266,7 @@ function Me({
                   </span>
                 </button>
               </div>
-              <p className="mt-2 text-[12px] font-medium text-accent-700">{hello}</p>
-              <h1 id="me-name" className="mt-0.5 font-display text-[26px] leading-tight text-primary-900 break-words">
+              <h1 id="me-name" className="mt-2 font-display text-[26px] leading-tight text-primary-900 break-words">
                 <NameWithTick name={user.name || "You"} ticked={user.verified === true} />
               </h1>
               {/* Each link a 44 px tap. The username and the streak beside it stay on one line: a long username is cut, the streak never leaves. */}
@@ -495,7 +491,7 @@ function Me({
                 turfRequests={<MyBookingRequests bookings={data.bookings} reload={data.reloadBookings} />}
               />
             )}
-            {tab === "matches" && <MyMatches data={matches} />}
+            {tab === "matches" && <MyMatches data={matches} auctions={auctions} />}
             {tab === "notifications" && (
               <>
                 <PushSwitch className="mb-5" />

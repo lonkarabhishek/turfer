@@ -225,7 +225,9 @@ export function errorText(e: AuctionError | string | undefined, field?: string):
               ? "That picture didn't work. Try another one."
               : field === "steps"
                 ? "Check the bid steps: each limit above the last."
-                : "Something in that didn't look right. Check it and try again.";
+                : field === "at"
+                  ? "Check the auction day: pick the date again."
+                  : "Something in that didn't look right. Check it and try again.";
     default:
       return "Couldn't reach TapTurf. Check your connection and try again.";
   }

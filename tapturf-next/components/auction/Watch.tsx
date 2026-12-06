@@ -14,7 +14,7 @@ import { SoundButton } from "./SoundButton";
 import { Stage, useStageSounds } from "./Stage";
 import { TeamsRail } from "./TeamsRail";
 import { useSound } from "./sound";
-import { Arena, LiveDot, statusWord, teamOf } from "./ui";
+import { Arena, AuctionDay, LiveDot, statusWord, teamOf } from "./ui";
 import { useAuction, useMoment } from "./useAuction";
 
 /**
@@ -88,6 +88,7 @@ export function Watch({ initial, serverNow }: { initial: Auction; serverNow: num
                   {soldWords(all)} · {all.upcoming} to come
                 </span>
               </p>
+              <AuctionDay auction={auction} start={serverNow} clock={live.serverNow} className="mt-1.5 text-[14px] font-semibold text-white/90" />
               {auction.tournament && (
                 <Link href={`/tournament/${auction.tournament.code}`} prefetch={false} className="mt-1.5 inline-flex items-center gap-1.5 text-[13px] font-semibold text-white/90 underline decoration-white/30 underline-offset-4">
                   <Trophy className="h-3.5 w-3.5" aria-hidden />

@@ -1,4 +1,5 @@
 import type { Auction, Lot, Player, Settings, Step, Team, Unit } from "./types";
+import { readAt } from "./when";
 
 /**
  * The auction's rules as the pages work them out: what the next bid must
@@ -243,6 +244,8 @@ export function settingsWhy(s: Settings): string | null {
   if (s.autoNext !== "off" && s.autoNext !== "order" && s.autoNext !== "random") return "mode";
   if (s.unit !== "rupees" && s.unit !== "points") return "unit";
   if (s.tournament !== null && !/^[a-z0-9]{12}$/.test(s.tournament)) return "tournament";
+  // The auction day, when one is said: a real day (and time) on India's clock. The database does not look at it, so this is its one check.
+  if (s.at !== null && s.at !== undefined && readAt(s.at) === null) return "at";
   // A team must be able to fill its minimum squad at the base price.
   if (s.minSquad * s.basePrice > s.purse) return "purse_small";
   return null;

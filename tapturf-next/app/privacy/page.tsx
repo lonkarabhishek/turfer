@@ -99,7 +99,8 @@ const SECTIONS: LegalSection[] = [
         <p>
           <strong>Things you do on TapTurf.</strong> Games you host or ask to join, notes you add to a join
           request, reviews you write, corrections you suggest for a turf (and whether you told us you own or
-          play at it), and when you tap Call or WhatsApp on a turf page. After you tap Call or WhatsApp, we may
+          play at it), and when you tap Call or WhatsApp on a turf page. A tap you make while signed in is kept with your
+          account, and your own home page lists the turfs you tapped on, for you alone. After you tap Call or WhatsApp, we may
           ask you once, when you are back on TapTurf, whether you got a slot; your answer (and the time, if you
           pick one) is stored without your name, number or account: only the turf, what you answered and whether
           you were signed in. When you use Ask for a slot on a turf page, we keep the day, time, sport and
@@ -347,7 +348,9 @@ const SECTIONS: LegalSection[] = [
           your username, your best medal and how many medals you have show on your card in that auction,
           linked to your profile, for as long as &ldquo;Let others find and tag me&rdquo; is on; untick it,
           or turn that switch off later, and they do not. An organiser can also link a player on their
-          list to a public TapTurf profile, which shows the same way. To limit misuse we also keep a one-way hash of the network a new auction or a
+          list to a public TapTurf profile, which shows the same way. An organiser can give the auction a day and time,
+          which shows on its pages. An auction you run, and one where a player on the list carries your username,
+          shows on your own home page and Me tab, to you alone, with what became of you in it. To limit misuse we also keep a one-way hash of the network a new auction or a
           registration came from for up to 48 hours. A photo is a picture of a person: add
           one only of someone who would be happy to see it on the big screen. A photo or logo you take
           off, and the photo of a player you remove or turn away, is cleared from our server at once; a
@@ -714,7 +717,7 @@ const SECTIONS: LegalSection[] = [
       <p>
         Your browser keeps a few things locally so the site remembers you: your sign-in, the city you picked,
         your cookie choice (section 5), banners you closed, whether you dismissed the &ldquo;install app&rdquo;
-        prompt, whether we already asked you to pick a username, whether you tapped &ldquo;Not now&rdquo; on the username we gave you (so we wait 7 days before showing it again), which username this device already knows you kept or picked (so it does not ask our server again), the TapTurf profiles you tagged recently, the
+        prompt, whether we already asked you to pick a username, whether you tapped &ldquo;Not now&rdquo; on the username we gave you (so we wait 7 days before showing it again), which username this device already knows you kept or picked (so it does not ask our server again), that it has shown you the latest &ldquo;What&rsquo;s new&rdquo; note (so the note shows once), the TapTurf profiles you tagged recently, the
         WhatsApp number you last gave players for a game, the matches and tournaments you score with our
         free tools, the team names you typed for a coin toss and the coin you picked, a note of your latest toss that lasts until you close the tab (so what you do next can be counted, as &ldquo;When you use our free tools&rdquo; says), what you tapped in the Umpire Counter (each ball, wide, no-ball, wicket and undo with the time you tapped it, and the rules you set, until you start a new match), the highest toss total the Cricket Toss page has shown you (until you close the tab, so the number never goes back after your own toss), the match expenses you are splitting in the Match Expense Splitter (until you start over), the turfs you marked as favourites and the last 12 turf pages you opened (each with its name, area and photo link, so the site can show them to you again; you can take a favourite out or clear the recently viewed list on the &ldquo;Favourites and recently viewed&rdquo; page), which finished matches it has already saved to your account (see &ldquo;Match history and player stats&rdquo;), which live scores and tournaments it opened in the last two days and when it last opened the map (so a reload is not counted as another view), and, so we can ask whether you got a slot without asking too often, the turf you last tapped Call or WhatsApp on (until you close the tab; it is sent to us only with your answer, if you give one) and when we last asked or you answered. If you asked a turf for a slot, the day and time you asked about are kept with that, and what you picked waits in the tab while you sign in (until you send it or close the tab). The same goes for a tournament you were setting up, and for whether you picked Public or Private for a live link, when turning it on sends you to sign in first. Only if you accept cookies does it also keep Google Analytics&rsquo; and Google AdSense&rsquo;s cookies, what Google AdSense&rsquo;s code keeps in your browser&rsquo;s storage, the short
         visit note described under &ldquo;When you sign up&rdquo; and the random tag described under

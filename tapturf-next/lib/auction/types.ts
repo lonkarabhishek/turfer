@@ -92,6 +92,11 @@ export type Settings = {
   registration: boolean;
   /** The TapTurf tournament this auction is for, or none. */
   tournament: string | null;
+  /**
+   * When the auction is held, on India's clock: "2026-12-13" (the day alone) or "2026-12-13T18:30" (24 hour); null
+   * when the organiser has not said (lib/auction/when.ts). The database keeps it as it is given: the app is its one check.
+   */
+  at: string | null;
 };
 
 export type Team = {
@@ -279,5 +284,6 @@ export function defaultSettings(): Settings {
     unit: "points",
     registration: true,
     tournament: null,
+    at: null,
   };
 }

@@ -1,5 +1,6 @@
 import { toSettings } from "./read";
 import { settingsWhy } from "./rules";
+import { readAt } from "./when";
 import {
   AUCTION_SECRET_RE,
   IMAGE_MAX_BYTES,
@@ -57,6 +58,8 @@ const optional = (v: unknown, max: number): string | null | undefined => {
 const whole = (v: unknown, lo: number, hi: number): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= lo && v <= hi ? v : null);
 
 export function readSettings(v: unknown): Settings | Bad {
+  // toSettings reads the auction day kindly (an old auction has none); one sent here that is no day is refused, not dropped.
+  if (isObj(v) && v.at !== null && v.at !== undefined && readAt(v.at) === null) return bad("at");
   const s = toSettings(v);
   if (!s) return bad("settings");
   const why = settingsWhy(s);

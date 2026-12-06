@@ -10,6 +10,8 @@ import { OTHER_SPORTS, PHONE_HREF, SHORTCUTS, TOOL_MEDALS_HREF, heldMatch, match
 import { agoWords } from "@/lib/games/when";
 import { bringUp, type MatchesData } from "./useMatches";
 import { SavedMatches } from "./SavedMatches";
+import { MyAuctions } from "./MyAuctions";
+import type { MyAuction } from "@/lib/me/home";
 
 const SHORTCUT_ICON: Record<(typeof SHORTCUTS)[number]["key"], typeof Activity> = { score: Activity, tournament: Trophy, toss: Coins, teams: Users };
 const PHONE_ICON: Record<PhoneItem["kind"], typeof Activity> = { cricket: Activity, board: Tally5, session: Repeat };
@@ -35,7 +37,7 @@ const STATE_TONE: Record<LinkState, string> = {
  * signed-in player alone; before 20261124_live_mine.sql the server's list
  * is simply not there.
  */
-export function MyMatches({ data }: { data: MatchesData }) {
+export function MyMatches({ data, auctions = [] }: { data: MatchesData; /** Auctions they run or are a player in (GET /api/me/home); none before it is read. */ auctions?: MyAuction[] }) {
   const router = useRouter();
   const played = usePlayed();
   const { links, tournaments, stores, now } = data;
@@ -66,7 +68,9 @@ export function MyMatches({ data }: { data: MatchesData }) {
   if (shape === "empty") {
     return (
       <div data-matches="empty">
-        <div className="text-center pt-6 pb-5">
+        {/* Someone with nothing from the tools can still be in an auction: it leads, and the way in to the tools follows. */}
+        <MyAuctions auctions={auctions} now={now} className="mb-8" />
+        <div className={auctions.length > 0 ? "hidden" : "text-center pt-6 pb-5"}>
           <div className="w-14 h-14 bg-accent-50 border border-accent-500/30 rounded-2xl flex items-center justify-center mx-auto mb-4">
             <Trophy className="w-6 h-6 text-accent-600" aria-hidden />
           </div>
@@ -102,6 +106,8 @@ export function MyMatches({ data }: { data: MatchesData }) {
   const live = orderLinks(links ?? [], now);
   return (
     <div data-matches="full" className="space-y-8">
+      {/* Auctions they run or are a player in: a live one is the first thing on the tab. */}
+      <MyAuctions auctions={auctions} now={now} />
       {live.length > 0 && (
         <section aria-labelledby="my-live-matches">
           <h2 id="my-live-matches" className="mb-2 text-[17px] font-bold text-primary-900">

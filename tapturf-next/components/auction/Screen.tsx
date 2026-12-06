@@ -13,7 +13,7 @@ import { SoundButton } from "./SoundButton";
 import { Stage, useStageSounds } from "./Stage";
 import { TeamsRail } from "./TeamsRail";
 import { useSound } from "./sound";
-import { Arena, LiveDot, statusWord } from "./ui";
+import { Arena, AuctionDay, LiveDot, statusWord } from "./ui";
 import { useAuction, useMoment } from "./useAuction";
 
 /**
@@ -115,6 +115,8 @@ export function Screen({ initial, serverNow }: { initial: Auction; serverNow: nu
             <span className="auction-gold">TapTurf</span> player auction{auction.tournament ? ` · ${auction.tournament.name}` : ""}
           </p>
           <h1 className="truncate text-[clamp(1.2rem,2.6vw,3rem)] font-extrabold leading-tight tracking-tight">{auction.name}</h1>
+          {/* Only before it starts: once the room is open the stage says what is going on. */}
+          <AuctionDay auction={auction} start={serverNow} clock={live.serverNow} className="mt-[0.15em] text-[clamp(0.85rem,1.5vw,1.75rem)] font-bold text-white/90" />
         </div>
         <div className="flex shrink-0 items-center gap-[clamp(0.5rem,1vw,1.25rem)]">
           <div className="text-right">

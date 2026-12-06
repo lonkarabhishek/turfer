@@ -1,4 +1,5 @@
 import { settingsWhy } from "./rules";
+import { readAt } from "./when";
 import { AUCTION_CODE_RE, OWNER_TOKEN_RE, ROLES, defaultSettings, type Auction, type FeedItem, type HistoryItem, type Last, type Lot, type Manage, type MineItem, type Player, type Role, type Settings, type Stats, type Step, type Team, type Waiting } from "./types";
 
 /**
@@ -37,6 +38,8 @@ export function toSettings(v: unknown): Settings | null {
     unit: v.unit,
     registration: v.registration,
     tournament: v.tournament ?? null,
+    // The auction day: an auction from before it has none, and one that is no day is read as not said, never a reason to show nothing.
+    at: readAt(v.at),
   } as Settings;
   const why = settingsWhy(s);
   // A purse too small for its squad is the organiser's to fix, not a reason to show nothing.

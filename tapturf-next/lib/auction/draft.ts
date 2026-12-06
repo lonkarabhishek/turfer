@@ -1,4 +1,5 @@
 import { settingsWhy, stepsFor } from "./rules";
+import { TIME_RE, atOf, readAt } from "./when";
 import { MAX_AMOUNT, MAX_SQUAD, MAX_STEPS, MAX_TEAMS, MAX_TIMER, MIN_TEAMS, NAME_MAX, OWNER_MAX, TEAM_COLORS, TEAM_MAX, defaultSettings, type AutoNext, type Mode, type Settings, type Step, type TeamInput, type Unit } from "./types";
 
 /**
@@ -27,6 +28,10 @@ export type StepRow = { upTo: string; by: string };
 /** The create form. Amounts and seconds are kept as typed (digits only), so a field can be emptied while it is changed. */
 export type Form = {
   name: string;
+  /** The auction day as the date field gives it: "" for not said, else YYYY-MM-DD. */
+  day: string;
+  /** The time as the time field gives it: "" for none, else HH:MM (24 hour). Read only with a day. */
+  time: string;
   teams: TeamRow[];
   purse: string;
   unit: Unit;
@@ -63,7 +68,7 @@ export function emptyForm(): Form {
   const d = defaultSettings();
   const teams: TeamRow[] = [];
   for (let i = 0; i < START_TEAMS; i++) teams.push({ name: "", color: nextColor(teams.map((t) => t.color)), owner: "" });
-  return { name: "", teams, purse: String(d.purse), unit: d.unit, minSquad: d.minSquad, maxSquad: d.maxSquad, basePrice: String(d.basePrice), mode: d.mode, steps: null, timer: String(d.timer), bidTimer: String(d.bidTimer), autoSell: null, autoNext: d.autoNext, registration: d.registration, tournament: null };
+  return { name: "", day: "", time: "", teams, purse: String(d.purse), unit: d.unit, minSquad: d.minSquad, maxSquad: d.maxSquad, basePrice: String(d.basePrice), mode: d.mode, steps: null, timer: String(d.timer), bidTimer: String(d.bidTimer), autoSell: null, autoNext: d.autoNext, registration: d.registration, tournament: null };
 }
 
 /** What was typed as a number field: digits only, at most `max` of them. */
@@ -104,6 +109,8 @@ export function formSettings(f: Form): Settings {
     unit: f.unit,
     registration: f.registration,
     tournament: f.tournament && TOURNAMENT_RE.test(f.tournament) ? f.tournament : null,
+    // A time typed with no day is no auction day.
+    at: atOf(f.day, f.time),
   };
 }
 
@@ -175,7 +182,10 @@ export function readForm(v: unknown): Form | null {
       steps.push({ upTo, by });
     }
   }
-  return { name, teams, purse, unit, minSquad, maxSquad, basePrice, mode, steps, timer, bidTimer, autoSell: v.autoSell as boolean | null, autoNext, registration: v.registration, tournament: v.tournament as string | null };
+  // The auction day: a draft kept before the form had one reads back with none, and one that is no day or time is dropped, not the whole draft.
+  const day = typeof v.day === "string" && v.day.length === 10 && readAt(v.day) !== null ? v.day : "";
+  const time = day && typeof v.time === "string" && TIME_RE.test(v.time) ? v.time : "";
+  return { name, day, time, teams, purse, unit, minSquad, maxSquad, basePrice, mode, steps, timer, bidTimer, autoSell: v.autoSell as boolean | null, autoNext, registration: v.registration, tournament: v.tournament as string | null };
 }
 
 /** The draft kept in the tab, or null: none, not whole, or older than 30 minutes (or from a clock ahead of this one). */

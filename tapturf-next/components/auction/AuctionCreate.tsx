@@ -10,11 +10,13 @@ import { DRAFT_KEY, LIMITS, PURSE_CHIPS, SIGN_IN_COPY, amountOf, autoSellOf, dig
 import { money, shortAmount } from "@/lib/auction/rules";
 import { newSecret, saveDesk } from "@/lib/auction/store";
 import { MIN_TIMER, NAME_MAX, OWNER_MAX, TEAM_COLORS, TEAM_MAX, type AutoNext, type Mode, type Unit } from "@/lib/auction/types";
+import { AT_MAX_DAY, AT_MIN_DAY, atLabel, atOf, atState, readAt } from "@/lib/auction/when";
 import { auctionsReady, createAuction, errorText, signedInNow, weekText } from "./api";
-import { initials, inkOn } from "./ui";
+import { initials, inkOn, useToday } from "./ui";
 
 /**
- * Setting up a player auction (/auction/new): its name, the teams, each
+ * Setting up a player auction (/auction/new): its name, the day it is
+ * held (optional, with a time if there is one), the teams, each
  * team's purse, squad sizes, the base price and how bids arrive; folded
  * away, the bid steps, the clock and the rest (lib/auction/draft.ts has the
  * form and what it comes to). Players are added on the desk afterwards.
@@ -28,6 +30,8 @@ import { initials, inkOn } from "./ui";
 const PLACEHOLDERS = ["Titans", "Strikers", "Royals", "Kings", "Blasters", "Warriors", "Chargers", "Mavericks"];
 const INPUT = "w-full h-12 px-3.5 rounded-xl bg-primary-50 border border-primary-200 text-[16px] text-primary-900 placeholder:text-primary-300 focus:outline-none focus:ring-2 focus:ring-accent-500/40 focus:bg-white transition-colors";
 const LABEL = "block text-[13px] font-semibold text-primary-800 mb-1.5";
+/** A date or time field: its value on the left and never wider than its column (iOS draws these to their own width otherwise). */
+const DATE_INPUT = "block min-w-0 max-w-full appearance-none disabled:opacity-50 [&::-webkit-date-and-time-value]:text-left";
 
 const MODES: { value: Mode; label: string; blurb: string; Icon: typeof Hand }[] = [
   { value: "room", label: "In the room", blurb: "Paddles or raised hands. Your desk records each bid.", Icon: Hand },
@@ -119,6 +123,8 @@ export function AuctionCreate() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; n: number } | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  /** India's today, known once the page is awake: for how the day reads, and to say when one has already gone by. */
+  const today = useToday(null);
   /** The draft read from the tab, once (an effect can run twice; the tab's copy is gone after the first). */
   const kept = useRef<Form | null | undefined>(undefined);
 
@@ -239,6 +245,9 @@ export function AuctionCreate() {
   const purseSmall = purse > 0 && base > 0 && need > purse;
   const steps = stepRows(form);
   const autoSell = autoSellOf(form);
+  const dayAt = readAt(atOf(form.day, form.time));
+  const daySaid = dayAt !== null && today !== null ? atLabel(dayAt, today) : null;
+  const dayPassed = dayAt !== null && today !== null && atState(dayAt, today) === "past";
   const tournamentName = form.tournament ? (mine.find((t) => t.code === form.tournament)?.name ?? null) : null;
 
   const setTeam = (i: number, patch: Partial<Form["teams"][number]>) => set({ teams: form.teams.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
@@ -276,6 +285,39 @@ export function AuctionCreate() {
       <Field label="Auction name" htmlFor="ac-name">
         <TextInput id="ac-name" value={form.name} onChange={(name) => set({ name })} placeholder="Sunday League player auction" maxLength={NAME_MAX} />
       </Field>
+
+      {/* Auction day */}
+      <div>
+        <div className="grid gap-3 min-[420px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          <div className="min-w-0">
+            <label htmlFor="ac-day" className={LABEL}>
+              Auction day
+            </label>
+            <input id="ac-day" type="date" value={form.day} min={AT_MIN_DAY} max={AT_MAX_DAY} onChange={(e) => set(e.target.value ? { day: e.target.value } : { day: "", time: "" })} aria-describedby="ac-day-note" className={`${INPUT} ${DATE_INPUT}`} />
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="ac-time" className={LABEL}>
+              Start time <span className="font-normal text-primary-500">(optional)</span>
+            </label>
+            <input id="ac-time" type="time" value={form.time} disabled={!form.day} onChange={(e) => set({ time: e.target.value.slice(0, 5) })} aria-describedby="ac-day-note" className={`${INPUT} ${DATE_INPUT}`} />
+          </div>
+        </div>
+        <p id="ac-day-note" className="mt-1.5 text-[12px] leading-snug text-primary-500">
+          {daySaid ? (
+            <>
+              People see <span className="font-semibold text-primary-800">Auction day: {daySaid}</span>. Times are India time.
+            </>
+          ) : (
+            "Optional. Players and team owners see it on the auction's pages. Times are India time."
+          )}
+        </p>
+        {dayPassed && <p className="mt-1 text-[12px] font-medium leading-snug text-amber-800">That day has passed.</p>}
+        {form.day && (
+          <button type="button" onClick={() => set({ day: "", time: "" })} className="mt-1 inline-flex min-h-[44px] items-center text-[14px] font-semibold text-primary-700 underline decoration-primary-300 underline-offset-4 hover:text-primary-900">
+            Clear the day
+          </button>
+        )}
+      </div>
 
       {/* Teams */}
       <div>

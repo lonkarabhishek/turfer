@@ -7,8 +7,9 @@ import { ArrowUpRight, Check, ChevronRight, CircleAlert, Eye, Gavel, Loader2, Mo
 import { useAuth } from "@/components/auth/AuthProvider";
 import { deskSecret, newSecret, saveDesk } from "@/lib/auction/store";
 import type { Auction, Manage, Op } from "@/lib/auction/types";
+import { atLine, atState } from "@/lib/auction/when";
 import { act, claim, errorText, readManage, type Acted } from "../api";
-import { LiveDot } from "../ui";
+import { AuctionDay, LiveDot, useToday } from "../ui";
 import { useAuction } from "../useAuction";
 import { LiveDesk } from "./LiveDesk";
 import { PlayersTab } from "./PlayersTab";
@@ -169,6 +170,10 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
   };
 
   const waiting = manage?.pending.filter((w) => w.status === "pending").length ?? 0;
+  // The auction day, before the start: the desk still shows one that has gone by, and the setup card says so, so it gets put right.
+  const today = useToday(serverNow, live.serverNow);
+  const at = auction.settings.at;
+  const dayPassed = auction.status === "setup" && at !== null && today !== null && atState(at, today) === "past";
   const [pill, pillTone] = auction.status === "setup" ? ["Setup", "bg-amber-100 text-amber-900"] : auction.status === "done" ? ["Finished", "bg-primary-900 text-white"] : auction.paused ? ["Paused", "bg-orange-100 text-orange-900"] : ["Live", "bg-accent-600 text-white"];
 
   if (gone) {
@@ -200,6 +205,7 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
               <LiveDot joined={live.joined} stale={live.stale} live={live.auction.status === "live"} />
             </span>
           </p>
+          <AuctionDay auction={auction} start={serverNow} clock={live.serverNow} keepPast className="mt-2 text-[14px] font-semibold text-primary-900" />
         </div>
         <nav aria-label="Other screens" className="flex flex-wrap gap-2">
           <a href={`/auction/${code}`} target="_blank" rel="noopener" className={quickLink}>
@@ -229,7 +235,7 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
         />
       ) : (
         <>
-          {auction.status === "setup" && <SetupCard desk={desk} waiting={waiting} go={go} />}
+          {auction.status === "setup" && <SetupCard desk={desk} waiting={waiting} go={go} day={today === null ? null : atLine(at, auction.status, today, true)} dayPassed={dayPassed} />}
           {unread && !manage && (
             <p role="status" className="mx-auto mt-4 flex w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-3 text-[14px] text-primary-600 sm:px-6">
               <CircleAlert className="h-4 w-4 shrink-0 text-amber-600" aria-hidden />
@@ -364,7 +370,7 @@ function NoAccess({ code, name, stale, onClaimed }: { code: string; name: string
 }
 
 /** Before the start: what is ready, what is not, and the button that opens the room. */
-function SetupCard({ desk, waiting, go }: { desk: DeskCtx; waiting: number; go: (tab: Tab) => void }) {
+function SetupCard({ desk, waiting, go, day, dayPassed }: { desk: DeskCtx; waiting: number; go: (tab: Tab) => void; /** "Auction day: Sun 13 Dec, 6:30 pm", or null when none is given. */ day: string | null; dayPassed: boolean }) {
   const { auction } = desk.live;
   const teams = auction.teams.length;
   const players = auction.players.filter((p) => p.status === "upcoming").length;
@@ -382,6 +388,12 @@ function SetupCard({ desk, waiting, go }: { desk: DeskCtx; waiting: number; go: 
     { key: "teams", state: teams >= 2 ? "ok" : "todo", title: `${teams} ${teams === 1 ? "team" : "teams"}`, hint: teams >= 2 ? "Names, purses, colours and logos are on Teams." : "An auction needs 2 or more.", tab: "teams" },
     { key: "players", state: players >= 1 ? "ok" : "todo", title: players === 0 ? "No players on the list yet" : `${players} ${players === 1 ? "player" : "players"} on the list`, hint: players >= 1 ? "Add more by hand or from a sheet, or let players register." : "It needs 1 or more to start.", tab: "players" },
     ...(waiting > 0 ? [{ key: "waiting", state: "todo" as const, title: `${waiting} ${waiting === 1 ? "registration" : "registrations"} waiting`, hint: "They join the list only after your yes.", tab: "players" as const }] : []),
+    // The auction day is optional: a tip until one is given, and a thing to put right once it has gone by. One still to come is in the header, and needs no row.
+    ...(day === null
+      ? [{ key: "day", state: "tip" as const, title: "Say when the auction is", hint: "Optional. Players and team owners see the day on the auction's pages.", tab: "settings" as const }]
+      : dayPassed
+        ? [{ key: "day", state: "todo" as const, title: day, hint: "That day has passed. Change it or clear it on Settings.", tab: "settings" as const }]
+        : []),
     { key: "links", state: "tip", title: "Send each owner their link", hint: "Every team has its own, on Teams.", tab: "teams" },
     { key: "screen", state: "tip", title: "Put up the big screen", hint: "Open it on the laptop at the projector or TV.", tab: "share" },
   ];

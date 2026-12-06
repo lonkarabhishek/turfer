@@ -8,7 +8,7 @@ import { PlayerCards } from "./PlayerCard";
 import { SoundButton } from "./SoundButton";
 import { Stage, useStageSounds } from "./Stage";
 import { useSound } from "./sound";
-import { Arena, teamOf } from "./ui";
+import { Arena, AuctionDay, teamOf } from "./ui";
 import { useAuction, useMoment, type LiveAuction } from "./useAuction";
 import { LotBids, MySquad, Teams, ToCome } from "./owner/Below";
 import { BidBar } from "./owner/BidBar";
@@ -118,6 +118,7 @@ function RoomBody({ live, me, token, lost, sound }: { live: LiveAuction; me: Tea
                 <span className="auction-gold">TapTurf</span> player auction
               </p>
               <h1 className="mt-0.5 line-clamp-2 break-words text-[19px] font-extrabold leading-tight tracking-tight sm:text-2xl">{auction.name}</h1>
+              <AuctionDay auction={auction} start={live.startNow} clock={live.serverNow} className="mt-1 text-[13px] font-semibold text-white/90 sm:text-[14px]" />
             </div>
             <SoundButton on={sound.on} toggle={sound.toggle} className="shrink-0" />
           </header>
