@@ -102,6 +102,15 @@ const KINDS: [TournamentAskKind, RegExp][] = [
 // An organiser's "how do I change it" (the words and the answers are lib/ask/tournamentManage.ts, which reads a match's name with matchRefOf below).
 const MANAGE_FRAME = /\b(i want|i need|i wanna|i would like|i'?d like|we want|we need|can i|can we|could i|could we|may i|how (do|can|to|should|could)( (i|we|you|one))?|is it possible|possible to|allowed to|let me|kaise|mujhe|hume|humein|karna hai|karni hai|karna h|chahiye|chahta|chahte)\b/;
 const MANAGE_VERB = /\b(change|changed|changing|modify|modified|modifying|edit|edited|editing|update|updated|updating|make|set|increase|decrease|reduce|add|remove|delete|rename|reschedule|postpone|prepone|move|shift|swap|replace|correct|undo|cancel|badal|badalna|badlo|badalni|hatana|hatao|jodna)\b/;
+/**
+ * Ask itself asked to do something (the site owner, 7 Dec 2026, whose own "Can you change the overs", "Can you change
+ * the format" and "Can you do one match three time here?" were each answered as a question about the tournament):
+ * "can you ...", "please ...", "... kar do", or a message that starts with the doing word ("change the overs"). Not
+ * when what is asked for is to be told or shown something.
+ */
+const ASKED_TO_DO = /\b(can|could|will|would) (you|u)\b|\b(please|pls|plz|kindly)\b|\bkar (do|de|dena|dijiye)\b|\bkardo\b/;
+const STARTS_DOING = /^(change|modify|edit|update|make|set|increase|decrease|reduce|add|remove|delete|rename|reschedule|postpone|prepone|move|shift|swap|replace|cancel|repeat|play|keep|badlo|hatao)\b/;
+const TO_BE_TOLD = /\b(tell|show|say|explain|list|give|share|find|check|see|know|predict|guess|summari[sz]e|describe|read|display|what|whats|who|whom|whose|which|when|where|why|how|kaun|kitna|kitne|kitni|kab|kahan|batao|bata|dikhao|dikha)\b/;
 const OVERS_PLAN = /\b(will|should|shall|must|has to|have to|needs? to|going to) be (of |a |an )?\d{1,2} ?overs?\b|\b(finals?|semi[- ]?finals?|playoffs?|qualifiers?|eliminator|match|matches|game|games) (is |are |of |with |in |ka |ke |me |mein )?\d{1,2} ?overs?\b/;
 
 /** Squad questions: "who plays for Titans", "Titans squad". Read once a team is known to be named (tournamentAnswerKind). */
@@ -142,6 +151,8 @@ export function tournamentAskKind(q: string, opts: { places?: RegExp | null } & 
   if (MANAGE_FRAME.test(t) && MANAGE_VERB.test(t)) return "manage";
   if (OVERS_PLAN.test(t)) return "manage";
   if (!THIS_TOURNAMENT.test(t) && liveAskKind(q, opts) === "search") return "search";
+  // "Can you do one match three times here", "change the overs": Ask is asked to do it, not to say something.
+  if ((ASKED_TO_DO.test(t) || STARTS_DOING.test(t)) && !TO_BE_TOLD.test(t)) return "manage";
   for (const [kind, re] of KINDS) if (re.test(t)) return kind;
   return "other";
 }

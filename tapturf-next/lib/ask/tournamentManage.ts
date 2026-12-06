@@ -50,6 +50,26 @@ export function manageTopicOf(q: string): ManageTopic {
 }
 
 const LEAD = "If you run this tournament, yes (the Manage tab shows on the phone that made it).";
+/** What Ask changes itself, said when a message does not say what to change. */
+const ASK_DOES = "Or tell me the change itself and I'll make it on the phone that runs this tournament: overs, a match's day and time, one more match or a whole round, a team's or the tournament's name, the points, the dates, Public or Private, the awards.";
+
+const COUNT_WORD: Record<string, number> = { once: 1, twice: 2, thrice: 3, one: 1, two: 2, three: 3, four: 4, ek: 1, teen: 3, char: 4, double: 2, triple: 3 };
+/**
+ * How many times each pair of teams should play, when the message says so about the matches: "do one match three
+ * times", "each team plays the others twice", "har match 3 baar", "double round robin". Never read from a message
+ * about overs. null: not said.
+ */
+function timesAsked(q: string): number | null {
+  const t = normAsk(q);
+  if (/\bovers?\b/.test(t)) return null;
+  if (!/\b(match|matches|game|games|each other|pairs?|teams?|rounds?|fixtures?|league|round robin)\b/.test(t)) return null;
+  const m = /\b(\d|one|two|three|four|ek|teen|char) ?(?:times?|baar|bar)\b/.exec(t) ?? /\b(once|twice|thrice)\b/.exec(t) ?? /\b(double|triple) (?:round|league)\b/.exec(t);
+  if (!m) return null;
+  const n = /^\d$/.test(m[1]) ? Number(m[1]) : COUNT_WORD[m[1]];
+  return n >= 1 && n <= MAX_ROUNDS ? n : null;
+}
+/** The most times a pair of teams can be made to play each other through Ask (a tri-series' own most). */
+export const MAX_ROUNDS = 4;
 
 /** The overs the message asks for: the first number of overs that is not what the tournament already has. */
 function oversAsked(q: string, now: number | null): number | null {
@@ -75,7 +95,7 @@ export function manageReply(about: { overs: number | null }, q: string): string 
       const m = matchWords(q);
       const want = oversAsked(q, about.overs);
       const now = about.overs ? `${about.overs} overs` : "its usual overs";
-      return `${LEAD} One match can have its own overs: tap the pencil on ${m.name} and set "Overs a side for this match"${want ? ` to ${want}` : ""}. Every other match stays at ${now}, and Score live on it opens with what you set.${m.playoff ? " A playoff is not in the points table, so the table is not touched." : ""} To change the overs for every match, open Manage, then Settings.`;
+      return `${LEAD} ${want ? "" : `Tell me the number and I'll change it here ("change overs to 8", "final 7 overs"). `}One match can have its own overs: tap the pencil on ${m.name} and set "Overs a side for this match"${want ? ` to ${want}` : ""}. Every other match stays at ${now}, and Score live on it opens with what you set.${m.playoff ? " A playoff is not in the points table, so the table is not touched." : ""} To change the overs for every match, open Manage, then Settings.`;
     }
     case "off":
       return `${LEAD} Manage has "Take the tournament down" at the bottom: its link stops showing it.`;
@@ -88,20 +108,21 @@ export function manageReply(about: { overs: number | null }, q: string): string 
     case "teams":
       return `${LEAD} Under Manage, tap a team to rename it or set its short code. Teams cannot be added or taken out once the tournament is made, and players are named when a match is scored.`;
     case "format":
-      return `${LEAD} The format and the teams stay as they were made, but single matches do not: "Add a match" under Manage adds one between any two teams, and the pencil on a match changes its teams, its round or its day. For a different format, start a new tournament.`;
+      return `${LEAD} The format and the teams stay as they were made, but single matches do not: "Add a match" under Manage adds one between any two teams, and the pencil on a match changes its teams, its round or its day. For a different format, start a new tournament. I can add a whole round myself: say "each pair plays 3 times".`;
     case "match":
       return `${LEAD} "Add a match" is under Manage and at the top of Matches. The pencil on a match changes its teams, its round, its day and time, or takes it out.`;
     case "settings":
       return `${LEAD} Open Manage, then Settings: the name, overs, points, venue, dates and Public or Private are all there.`;
     default:
-      return `${LEAD} Manage has Settings (name, overs, points, venue, dates), Awards and each team's name. Under Matches, the pencil on a match changes its teams, day and time, and "Enter result" takes its score. Tell me what you want to change and I'll say where.`;
+      return `${LEAD} Manage has Settings (name, overs, points, venue, dates), Awards and each team's name. Under Matches, the pencil on a match changes its teams, day and time, and "Enter result" takes its score. ${ASK_DOES}`;
   }
 }
 
 /**
  * A change Ask can make itself on the organiser's phone (lib/ask/pageActor.ts; the site owner, 4 Dec 2026: "Should
  * handle almost all requests of modifications"): overs for one match or all, the tournament's name, a team's name or
- * short code, a match's day and time, a new match, the points, the dates, Public or Private, and the awards. Teams are
+ * short code, a match's day and time, a new match, a whole round (each pair of teams playing N times, 7 Dec 2026: the
+ * site owner's own "Can you do one match three time here?"), the points, the dates, Public or Private, and the awards. Teams are
  * named as the page names them; the page that makes the change finds their ids. Left to the organiser's own taps, and
  * answered with where: taking a match or the tournament out, results, the venue, the format.
  */
@@ -111,6 +132,8 @@ export type ManageAction =
   | { do: "team"; team: string; name: string | null; short: string | null }
   | { do: "when"; fixture: number; match: string; day: string | null; time: string | null }
   | { do: "add"; home: string; away: string; day: string | null; time: string | null }
+  /** Every pair of teams plays this many times in the league stage: the missing matches are added, none is taken out. times null: once more than now. */
+  | { do: "rounds"; times: number | null }
   | { do: "points"; points: { win: number; tie: number; nr: number; loss: number } }
   | { do: "dates"; starts: string | null; ends: string | null }
   | { do: "listed"; listed: boolean }
@@ -123,10 +146,13 @@ export type ManageAction =
  * match is named. Anything else is null, and the answer says where to tap.
  */
 export function manageAction(about: { overs: number | null; matches: readonly { id: number; title: string; stage: string; state: string }[] }, q: string): ManageAction | null {
+  const times = timesAsked(q);
+  if (times !== null) return { do: "rounds", times };
   if (manageTopicOf(q) !== "overs") return null;
   const overs = oversAsked(q, about.overs);
   if (overs === null) return null;
-  const ref = matchRefOf(q);
+  // "Every match 8 overs" is all of them, not Match 8.
+  const ref = /\b(every|all|each|sab|sabhi|saare|sare|har) (the )?(match|matches|game|games)\b/.test(normAsk(q)) ? null : matchRefOf(q);
   if (!ref) return { do: "overs", overs, fixture: null, match: null };
   const semis = about.matches.filter((m) => m.stage === "semi");
   const found =
@@ -168,6 +194,9 @@ export function doneReply(a: ManageAction, before: number | null): string {
       return `Done. ${a.match === "Final" ? "The final" : a.match} is now set for ${whenWords(a.day, a.time)}.`;
     case "add":
       return `Done. ${a.home} v ${a.away} is added to the matches${a.day || a.time ? `, set for ${whenWords(a.day, a.time)}` : ""}. The pencil on it changes its round or its place in the order.`;
+    case "rounds":
+      // The page says this one itself, with what it added (roundsReply).
+      return "Done.";
     case "points":
       return `Done. Points are now: win ${a.points.win}, tie ${a.points.tie}, no result ${a.points.nr}, loss ${a.points.loss}.`;
     case "dates":
@@ -177,6 +206,15 @@ export function doneReply(a: ManageAction, before: number | null): string {
     case "awards":
       return a.has.length ? `Done. The tournament now gives: ${a.has.map((k) => AWARD_WORDS[k]).join(", ")}.` : "Done. The tournament gives no awards now.";
   }
+}
+
+/** What the page says after adding a round's matches. times: how often each pair plays now; added: the matches it made; asked: how many it set out to make. */
+export function roundsReply(times: number, added: number, asked: number): string {
+  const each = `${times === 1 ? "once" : times === 2 ? "twice" : `${times} times`}`;
+  if (asked === 0) return `Each pair of teams already plays ${each} here, so I added nothing. To take a match out, tap the pencil on it.`;
+  const made = `${added} ${added === 1 ? "match" : "matches"}`;
+  if (added < asked) return `I added ${made} of the ${asked} needed and then could not save the rest. Ask me again in a moment and I'll add what is missing.`;
+  return `Done. Each pair of teams now plays ${each}: I added ${made} at the end of the list, with no day set. The pencil on a match sets its day and time.`;
 }
 
 /** What the model read in a message asking for a change (lib/ai/tournamentChange.ts). null: not said. */
@@ -250,6 +288,11 @@ export function changeOf(r: ChangeRead, about: ChangeAbout, today: string): Mana
       const home = team(r.team);
       const away = team(r.team2);
       return home && away && home !== away ? { do: "add", home, away, day: realDay(r.day, today), time } : null;
+    }
+    case "rounds": {
+      if (r.number === null) return { do: "rounds", times: null };
+      const times = whole(r.number, 1, MAX_ROUNDS);
+      return times === null ? null : { do: "rounds", times };
     }
     case "points": {
       const p = r.points;

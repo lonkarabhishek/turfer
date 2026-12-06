@@ -12,8 +12,8 @@ import { CONTACT_EMAIL } from "@/lib/contact";
 import { formatNrr, formatOvers } from "@/lib/cricket/overs";
 import { oversFor, ownOvers } from "@/lib/tournament/overs";
 import { setTournamentActor } from "@/lib/ask/pageActor";
-import { doneReply } from "@/lib/ask/tournamentManage";
-import { actionOp } from "@/lib/tournament/actionOp";
+import { doneReply, roundsReply } from "@/lib/ask/tournamentManage";
+import { actionOp, roundsPlan } from "@/lib/tournament/actionOp";
 import { viewsLabel } from "@/lib/live/views";
 import { turfPath } from "@/lib/utils/turfPath";
 import { aboutOf, scoredLiveCount } from "@/lib/tournament/about";
@@ -257,6 +257,18 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
     if (!organiser || t.status !== "on") return;
     setTournamentActor(async (a) => {
       if (a.code !== code) return null;
+      // "Each pair plays N times" is several changes: one match added at a time, then the format's own count of rounds.
+      if (a.do === "rounds") {
+        const plan = roundsPlan(a.times, t);
+        if (!plan) return null;
+        let made = 0;
+        for (const op of plan.ops) {
+          const e = await send(op);
+          if (e) return made === 0 ? `I could not save that: ${e}` : roundsReply(plan.times, Math.min(made, plan.adds), plan.adds);
+          made++;
+        }
+        return roundsReply(plan.times, plan.adds, plan.adds);
+      }
       const op = actionOp(a, t);
       if (!op) return null;
       const e = await send(op);

@@ -17,7 +17,7 @@ import { indiaToday } from "./tournamentDraft";
  */
 
 const Read = z.object({
-  do: z.enum(["overs", "rename_tournament", "rename_team", "team_code", "match_when", "add_match", "points", "dates", "private", "public", "awards", "none"]),
+  do: z.enum(["overs", "rename_tournament", "rename_team", "team_code", "match_when", "add_match", "rounds", "points", "dates", "private", "public", "awards", "none"]),
   match: z.number().nullable(),
   team: z.string().nullable(),
   team2: z.string().nullable(),
@@ -41,6 +41,7 @@ do:
 - "team_code": team is the team as listed, text its new short code (up to four letters or digits).
 - "match_when": the day and/or time of one match. match: its id. day: YYYY-MM-DD in India (TODAY is given; "tomorrow", "kal" is tomorrow; a weekday is the next such day). time: HH:MM, 24-hour ("5 pm" is 17:00, "7:30 in the evening" is 19:30). Give only what the message says.
 - "add_match": one more match between two listed teams: team and team2, with day and time when said.
+- "rounds": how many times every pair of teams plays each other in the league stage ("play each match three times", "one match three time", "each team plays the others twice", "har match 3 baar", "double round robin"). number: that many times in all, 1 to 4; null when it only asks for one more round ("one more round", "ek aur round").
 - "points": points for a win, a tie, a no result and a loss: all four numbers, the ones the message gives and, for the rest, the tournament's own.
 - "dates": the tournament's own dates: day is its first day, day2 its last, only the ones said.
 - "private": only people with the link should see it. "public": anyone can find it.

@@ -7,9 +7,9 @@ import { tournamentAnswerKind, tournamentFacts, tournamentReply } from "./tourna
 import { LEAGUE } from "./tournament.fixtures";
 import { tournamentAskKind } from "./tournamentKind";
 import { tournamentChange, TOURNAMENT_CHANGE_SYSTEM } from "../ai/tournamentChange";
-import { actionOp } from "../tournament/actionOp";
+import { actionOp, roundsPlan, ROUNDS_ADD_MAX } from "../tournament/actionOp";
 import type { Tournament } from "../tournament/types";
-import { asksToManage, changeOf, doneReply, manageAction, manageReply, manageTopicOf, type ChangeRead } from "./tournamentManage";
+import { asksToManage, changeOf, doneReply, manageAction, manageReply, manageTopicOf, roundsReply, type ChangeRead } from "./tournamentManage";
 
 test("the chat the site owner showed: an organiser who wants a 7 over final is told where to set it, all three times", () => {
   // 4 Dec 2026: each of these was answered with when the final is.
@@ -24,9 +24,9 @@ test("the chat the site owner showed: an organiser who wants a 7 over final is t
   );
   assert.match(manageReply({ overs: 6 }, said[2]), /tap the pencil on the final and set "Overs a side for this match" to 7/);
   // With nothing named, what can be changed and where, and an offer to say more.
-  assert.match(manageReply({ overs: 6 }, said[1]), /^If you run this tournament, yes .* Manage has Settings \(name, overs, points, venue, dates\), Awards and each team's name\. .* Tell me what you want to change and I'll say where\.$/);
+  assert.match(manageReply({ overs: 6 }, said[1]), /^If you run this tournament, yes .* Manage has Settings \(name, overs, points, venue, dates\), Awards and each team's name\. .* Or tell me the change itself and I'll make it on the phone that runs this tournament: overs, a match's day and time, one more match or a whole round, a team's or the tournament's name, the points, the dates, Public or Private, the awards\.$/);
   // A tournament with no overs set, a league match, no number said.
-  assert.match(manageReply({ overs: null }, "how do i change overs for match 3"), /tap the pencil on Match 3 and set "Overs a side for this match"\. Every other match stays at its usual overs, and Score live on it opens with what you set\. To change/);
+  assert.match(manageReply({ overs: null }, "how do i change overs for match 3"), /Tell me the number and I'll change it here \("change overs to 8", "final 7 overs"\)\. One match can have its own overs: tap the pencil on Match 3 and set "Overs a side for this match"\. Every other match stays at its usual overs, and Score live on it opens with what you set\. To change/);
 });
 
 test("each thing an organiser can change has its own answer, in the page's own button names", () => {
@@ -101,7 +101,9 @@ test("Ask makes the change itself on the organiser's phone: the final 7 overs, b
   assert.match(read("app/api/ask/route.ts"), /const act = kind === "manage" && facts\.state === "on" \? await tournamentChange\(q, facts, started, usage, started \+ LIVE_DEADLINE_MS\) : null;/);
   assert.match(read("components/ask/AskProvider.tsx"), /const done = await runTournamentAction\(data\.action\);\n\s+if \(done\) data\.reply = done;/);
   const page = read("components/tournament/TournamentFollow.tsx");
-  assert.match(page, /if \(!organiser \|\| t\.status !== "on"\) return;\n\s+setTournamentActor\(async \(a\) => \{\n\s+if \(a\.code !== code\) return null;\n\s+const op = actionOp\(a, t\);/);
+  assert.match(page, /if \(!organiser \|\| t\.status !== "on"\) return;\n\s+setTournamentActor\(async \(a\) => \{\n\s+if \(a\.code !== code\) return null;\n/);
+  assert.match(page, /if \(a\.do === "rounds"\) \{\n\s+const plan = roundsPlan\(a\.times, t\);\n\s+if \(!plan\) return null;/);
+  assert.match(page, /const op = actionOp\(a, t\);\n\s+if \(!op\) return null;\n\s+const e = await send\(op\);/);
   assert.match(page, /return \(\) => setTournamentActor\(null\);/);
 });
 
@@ -218,4 +220,95 @@ test("overs are read in code; anything else by the model, which only reads and i
   const src = readFileSync(join(process.cwd(), "lib/ai/tournamentChange.ts"), "utf8");
   const schema = src.slice(src.indexOf("const Read = z.object({"), src.indexOf("export const TOURNAMENT_CHANGE_SYSTEM"));
   assert.ok((schema.match(/\.nullable\(\)/g) ?? []).length <= 16);
+});
+
+test("the site owner's own three asks (7 Dec 2026): 'Can you ...' is a request to change it, not a question about it", () => {
+  // Each was answered as a question: twice with what the tournament is, once with "I can't tell that from this tournament's scorecards".
+  const said = ["Can you change the overs", "Can you change the format", "Can you do one match three time here?"];
+  for (const q of said) {
+    assert.equal(tournamentAskKind(q), "manage", q);
+    assert.ok(asksToManage(q));
+  }
+  for (const q of ["can u make match 2 at 5 pm", "could you rename Titans to Titans XI", "please add a match between Kings and Royals", "pls make it private", "overs 8 kar do", "final 7 over ka kardo", "change the overs to 8", "make it public", "add one more round", "play each match twice", "rename the tournament to Winter Cup", "move match 2 to sunday"]) {
+    assert.equal(tournamentAskKind(q), "manage", q);
+  }
+  // Asked to be told or shown something, it is still a question, whoever it is put to.
+  for (const q of ["can you tell me who won the final", "can you show the points table", "please tell me the score", "could you explain the net run rate", "can you say who is leading", "pls show all results", "can you tell me who will make the final", "please list the teams", "can you find the top scorer", "who can make the final", "what can you change here"]) {
+    assert.notEqual(tournamentAskKind(q), "manage", q);
+  }
+  // A turf or game search typed here still goes on to the usual Ask.
+  assert.equal(tournamentAskKind("can you find a turf near me"), "search");
+
+  // With no number, the answer offers to make the change; with nothing named, it says what Ask can change itself.
+  assert.match(manageReply({ overs: 6 }, said[0]), /^If you run this tournament, yes .* Tell me the number and I'll change it here \("change overs to 8", "final 7 overs"\)\./);
+  // The two phrases that answer offers, and "every match", are each read in code as what they say.
+  assert.deepEqual(manageAction(ABOUT, "change overs to 8"), { do: "overs", overs: 8, fixture: null, match: null });
+  assert.deepEqual(manageAction(ABOUT, "final 7 overs"), { do: "overs", overs: 7, fixture: 7, match: "Final" });
+  assert.deepEqual(manageAction(ABOUT, "make every match 8 overs"), { do: "overs", overs: 8, fixture: null, match: null });
+  assert.deepEqual(manageAction(ABOUT, "can you make all matches 5 overs"), { do: "overs", overs: 5, fixture: null, match: null });
+  for (const q of ["change overs to 8", "final 7 overs", "make every match 8 overs"]) assert.equal(tournamentAskKind(q), "manage", q);
+  assert.match(manageReply({ overs: 6 }, said[1]), /I can add a whole round myself: say "each pair plays 3 times"\.$/);
+  for (const q of said) assert.doesNotMatch(manageReply({ overs: 6 }, q), /\bbook|!/i);
+});
+
+test("each pair plays N times: read in code, and made as one added match for every meeting a pair is short of", () => {
+  // The owner's sentence, with no model.
+  assert.deepEqual(manageAction(ABOUT, "Can you do one match three time here?"), { do: "rounds", times: 3 });
+  const reads: [string, number][] = [["play each match twice", 2], ["each team plays the others 3 times", 3], ["har match 2 baar", 2], ["make it a double round robin", 2], ["every pair four times", 4], ["one match thrice", 3]];
+  for (const [q, n] of reads) assert.deepEqual(manageAction(ABOUT, q), { do: "rounds", times: n }, q);
+  // Never from a message about overs, a number that is not about the matches, or more than four times.
+  for (const q of ["make the final 7 overs", "change the overs to 3", "three times", "each match 9 times", "move match 3 to 5 pm"]) assert.notEqual(manageAction(ABOUT, q)?.do, "rounds", q);
+  // The model's reading: a number 1 to 4, or none for "one more round".
+  assert.deepEqual(changeOf(rd({ do: "rounds", number: 3 }), ABOUT, TODAY), { do: "rounds", times: 3 });
+  assert.deepEqual(changeOf(rd({ do: "rounds" }), ABOUT, TODAY), { do: "rounds", times: null });
+  for (const bad of [0, 5, 2.5, -1]) assert.equal(changeOf(rd({ do: "rounds", number: bad }), ABOUT, TODAY), null);
+  assert.equal(actionOp({ do: "rounds", times: 3 }, T), null, "it is several changes, not one");
+
+  // A tri-series of three teams, each pair twice (6 matches) and a final: three times is one more match for each pair.
+  const fx = (id: number, round: number, home: number | null, away: number | null, stage: "league" | "final" = "league") => ({ id, stage, slot: stage === "final" ? ("f" as const) : null, round, seq: id, home, away, day: null, time: null, result: null, live: null, liveResult: null });
+  const TRI: Pick<Tournament, "name" | "settings" | "teams" | "fixtures"> = {
+    name: "Tri-Series",
+    settings: { ...T.settings, format: "tri", legs: 2, awards: undefined },
+    teams: [1, 2, 3].map((id) => ({ id, name: `Team ${id}`, short: null })),
+    fixtures: [fx(1, 1, 1, 2), fx(2, 1, 2, 3), fx(3, 1, 3, 1), fx(4, 2, 2, 1), fx(5, 2, 3, 2), fx(6, 2, 1, 3), fx(7, 3, null, null, "final")],
+  };
+  const three = roundsPlan(3, TRI)!;
+  assert.equal(three.times, 3);
+  assert.equal(three.adds, 3);
+  assert.deepEqual(three.ops.slice(0, 3), [
+    { op: "fixture_add", stage: "league", slot: null, round: 3, home: 1, away: 2, day: null, time: null },
+    { op: "fixture_add", stage: "league", slot: null, round: 3, home: 1, away: 3, day: null, time: null },
+    { op: "fixture_add", stage: "league", slot: null, round: 3, home: 2, away: 3, day: null, time: null },
+  ]);
+  // The format's own count of rounds follows, last, so the page's words stay true.
+  assert.deepEqual(three.ops[3], { op: "settings", name: "Tri-Series", settings: { ...TRI.settings, legs: 3 } });
+  assert.equal(three.ops.length, 4);
+  // "One more round" is once more than every pair plays now; four times adds two rounds, home and away swapped in the second.
+  assert.deepEqual(roundsPlan(null, TRI), three);
+  const four = roundsPlan(4, TRI)!;
+  assert.equal(four.adds, 6);
+  assert.deepEqual(four.ops[3], { op: "fixture_add", stage: "league", slot: null, round: 4, home: 2, away: 1, day: null, time: null });
+  // Already there: nothing to add, and nothing is ever taken out.
+  assert.deepEqual(roundsPlan(2, TRI), { times: 2, ops: [], adds: 0 });
+  assert.deepEqual(roundsPlan(1, TRI), { times: 1, ops: [], adds: 0 });
+  // A pair that is short gets only what it is short of.
+  const short = roundsPlan(2, { ...TRI, fixtures: TRI.fixtures.filter((f) => f.id !== 5) })!;
+  assert.deepEqual(short.ops, [{ op: "fixture_add", stage: "league", slot: null, round: 3, home: 3, away: 2, day: null, time: null }]);
+  // A league takes "twice" as its own format; three times adds the matches and leaves the format's words alone.
+  const twice = roundsPlan(2, T)!;
+  assert.equal(twice.adds, 6 * 2 - 2);
+  assert.deepEqual(twice.ops.at(-1), { op: "settings", name: "Sunday Cup", settings: { ...T.settings, legs: 2 } });
+  assert.ok(roundsPlan(3, T)!.ops.every((o) => o.op === "fixture_add"));
+  // Not here: a two-team series, more than four times, more than one ask may add.
+  assert.equal(roundsPlan(3, { ...TRI, settings: { ...TRI.settings, format: "bilateral" } }), null);
+  assert.equal(roundsPlan(5, TRI), null);
+  const big = { ...T, teams: Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: `T${i + 1}`, short: null })), fixtures: [] };
+  assert.ok(12 * 11 / 2 > ROUNDS_ADD_MAX);
+  assert.equal(roundsPlan(1, big), null);
+
+  assert.equal(roundsReply(3, 3, 3), "Done. Each pair of teams now plays 3 times: I added 3 matches at the end of the list, with no day set. The pencil on a match sets its day and time.");
+  assert.equal(roundsReply(2, 1, 1), "Done. Each pair of teams now plays twice: I added 1 match at the end of the list, with no day set. The pencil on a match sets its day and time.");
+  assert.equal(roundsReply(2, 0, 0), "Each pair of teams already plays twice here, so I added nothing. To take a match out, tap the pencil on it.");
+  assert.match(roundsReply(3, 1, 3), /^I added 1 match of the 3 needed and then could not save the rest\./);
+  assert.match(TOURNAMENT_CHANGE_SYSTEM, /- "rounds": how many times every pair of teams plays each other in the league stage/);
 });
