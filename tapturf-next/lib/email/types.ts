@@ -1,29 +1,33 @@
 /**
  * Emails (supabase/migrations/20261110_email.sql): the six the site owner
  * approved, sent through Resend from /api/email/dispatch. Types and
- * constants shared by the sender, the templates and the Me tab. Its one
- * import is the slot reminders' own words (lib/email/slotReminder.ts).
+ * constants shared by the sender, the templates and the Me tab. Its only
+ * imports are the owners' two emails' own words (lib/email/slotReminder.ts,
+ * lib/email/bookingEmail.ts).
  *
  *   GET   /api/account/emails                   -> EmailPrefsResponse (the caller's own)
- *   PATCH /api/account/emails  { requests?, changes?, reminders?, slots? } -> EmailPrefsResponse
+ *   PATCH /api/account/emails  { requests?, changes?, reminders?, slots?, bookings? } -> EmailPrefsResponse
  *   GET   /email/off?t=<token>                   the link in an email: what it turns off, and a button
  *   POST  /email/off?t=<token>                   turns it off (the button, or a mail app's one-click)
  *   POST  /api/email/dispatch                    from the database (x-revalidate-secret)
  *   POST  /api/email/webhook                     from Resend (Svix signature): bounces and complaints
  */
 
+import { BOOKING_SWITCH_DETAIL, BOOKING_SWITCH_LABEL, type BookingWhat } from "./bookingEmail";
 import { SLOT_SWITCH_DETAIL, SLOT_SWITCH_LABEL, type SlotTurf } from "./slotReminder";
 
 /**
  * What an email is about: one per outbox kind (private.email_outbox.kind),
  * and slot_reminder (20261129_slot_reminders.sql), which the outbox keeps as
- * a 'reminder' row about slots and the job names by its own kind.
+ * a 'reminder' row about slots and the job names by its own kind; and, the
+ * same way, booking_owner (20261226_booking_emails.sql): a turf's people
+ * told of a booking request.
  */
-export type EmailKind = "welcome" | "join_request" | "request_waiting" | "request_accepted" | "game_cancelled" | "game_changed" | "reminder" | "slot_reminder";
+export type EmailKind = "welcome" | "join_request" | "request_waiting" | "request_accepted" | "game_cancelled" | "game_changed" | "reminder" | "slot_reminder" | "booking_owner";
 
-/** The Me tab's three switches for everyone, the turf owners' fourth (slots), and all of them (the Welcome email's link). */
+/** The Me tab's three switches for everyone, the turf owners' two (slots, bookings), and all of them (the Welcome email's link). */
 export type EmailGroup = "requests" | "changes" | "reminders";
-export type SwitchGroup = EmailGroup | "slots";
+export type SwitchGroup = EmailGroup | "slots" | "bookings";
 export type OffGroup = SwitchGroup | "all";
 
 export const EMAIL_GROUPS: readonly EmailGroup[] = ["requests", "changes", "reminders"];
@@ -38,6 +42,7 @@ export const GROUP_OF: Record<EmailKind, SwitchGroup | null> = {
   game_changed: "changes",
   reminder: "reminders",
   slot_reminder: "slots",
+  booking_owner: "bookings",
 };
 
 /** The switches' names, on the Me tab and on the page a link opens. */
@@ -46,6 +51,7 @@ export const GROUP_LABEL: Record<OffGroup, string> = {
   changes: "Game changes",
   reminders: "Reminders",
   slots: SLOT_SWITCH_LABEL,
+  bookings: BOOKING_SWITCH_LABEL,
   all: "All TapTurf emails",
 };
 
@@ -55,6 +61,7 @@ export const GROUP_DETAIL: Record<OffGroup, string> = {
   changes: "When a game you are in or asked to join is cancelled, or its venue, day or time changes.",
   reminders: "The day before a game and about 3 hours before it starts.",
   slots: SLOT_SWITCH_DETAIL,
+  bookings: BOOKING_SWITCH_DETAIL,
   all: "Every email from TapTurf about your account and your games.",
 };
 
@@ -122,6 +129,15 @@ export type EmailJob = {
   last?: boolean;
   /** slot_reminder: when the database wrote the job ("3 days ago" is counted from it). */
   now?: string;
+  /** booking_owner: a player sent a request, or cancelled one the turf had confirmed. */
+  what?: BookingWhat;
+  /** booking_owner: the turf it is at. */
+  turf?: { id: string; name: string };
+  /** booking_owner: the hours, in the request list's own words ("Sun 8 Nov, 7 PM to 9 PM"), and how many they are. */
+  slot?: string;
+  hours?: number;
+  /** booking_owner: how many other requests wait at that turf. */
+  waiting?: number;
 };
 
 /** What a template makes. */
@@ -143,4 +159,10 @@ export type EmailPrefsResponse = {
    * (20261129_slot_reminders.sql): the switch is not shown.
    */
   slots: boolean | null;
+  /**
+   * Emails about booking requests at a turf the account runs as its owner or
+   * manager: on or off. Null for anyone else, and before the database has
+   * them (20261226_booking_emails.sql): the switch is not shown.
+   */
+  bookings: boolean | null;
 };

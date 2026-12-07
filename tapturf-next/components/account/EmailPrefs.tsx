@@ -14,7 +14,9 @@ import type { AppUser } from "@/types/user";
  * Google confirmed, and three switches that save as they are tapped (Join
  * requests and answers, Game changes, Reminders). An account that runs a
  * claimed turf has a fourth, "Reminders to update your free slots"
- * (prefs.slots is not null; 20261129_slot_reminders.sql). An account with
+ * (prefs.slots is not null; 20261129_slot_reminders.sql), and its owner or
+ * manager a fifth, "Booking requests at your turf" (prefs.bookings is not
+ * null; 20261226_booking_emails.sql). An account with
  * no such address gets one line on how to add one. Hidden until the database has
  * emails (ready: false). /api/account/emails, lib/email/server.ts.
  */
@@ -51,8 +53,9 @@ export function EmailPrefs({ user }: { user: AppUser }) {
 
   if (!prefs?.ready) return null;
 
-  // The owners' fourth switch, only for an account that runs a claimed turf.
-  const groups: readonly SwitchGroup[] = prefs.slots === null ? EMAIL_GROUPS : [...EMAIL_GROUPS, "slots"];
+  // The owners' own switches, only for an account that runs a claimed turf: slot reminders, and booking requests
+  // (an owner or a manager; 20261226_booking_emails.sql).
+  const groups: readonly SwitchGroup[] = [...EMAIL_GROUPS, ...(prefs.slots === null ? [] : (["slots"] as const)), ...(prefs.bookings === null ? [] : (["bookings"] as const))];
 
   const flip = async (group: SwitchGroup) => {
     if (busy) return;
@@ -85,7 +88,7 @@ export function EmailPrefs({ user }: { user: AppUser }) {
       {prefs.email ? (
         <>
           <p className="mt-1.5 text-[13px] leading-snug text-primary-500">
-            We email you at <span className="font-semibold text-primary-800 break-all">{prefs.email}</span> about your games{prefs.slots === null ? "" : " and your turf"}. Only you see this.
+            We email you at <span className="font-semibold text-primary-800 break-all">{prefs.email}</span> about your games{prefs.slots === null && prefs.bookings === null ? "" : " and your turf"}. Only you see this.
           </p>
           {prefs.suppressed && (
             <p className="mt-2 rounded-xl bg-hot-500/10 px-3 py-2 text-[13px] leading-snug text-hot-600" role="status">
@@ -96,7 +99,7 @@ export function EmailPrefs({ user }: { user: AppUser }) {
             {groups.map((g) => {
               const on = !!prefs[g];
               return (
-                <div key={g} id={g === "slots" ? "emails-slots" : undefined}>
+                <div key={g} id={g === "slots" ? "emails-slots" : g === "bookings" ? "emails-bookings" : undefined}>
                 <button
                   type="button"
                   role="switch"

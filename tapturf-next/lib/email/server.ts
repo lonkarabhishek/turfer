@@ -7,6 +7,7 @@ import { emailConfig, sendEmail, type SendResult } from "./send";
 import { svixKey, svixVerify } from "./svix";
 import { renderEmail } from "./templates";
 import { offKey, offToken, readOffToken } from "./token";
+import { isBookingWhat } from "./bookingEmail";
 import { TURFS_MAX } from "./slotReminder";
 import { CLAIM_MAX, GROUP_OF, SITE, type EmailJob, type EmailKind, type EmailPrefsResponse, type OffGroup } from "./types";
 
@@ -18,7 +19,7 @@ import { CLAIM_MAX, GROUP_OF, SITE, type EmailJob, type EmailKind, type EmailPre
 // (slot_reminder_pref, slot_reminder_pref_set), absent before that file.
 // Relative imports only (npm run test:email).
 
-const KINDS: readonly EmailKind[] = ["welcome", "join_request", "request_waiting", "request_accepted", "game_cancelled", "game_changed", "reminder", "slot_reminder"];
+const KINDS: readonly EmailKind[] = ["welcome", "join_request", "request_waiting", "request_accepted", "game_cancelled", "game_changed", "reminder", "slot_reminder", "booking_owner"];
 const json = (body: object, status = 200) => NextResponse.json(body, { status, headers: PRIVATE_HEADERS });
 
 /* ------------------------------------------------------------------ */
@@ -37,6 +38,12 @@ function slotJobOk(job: EmailJob): boolean {
   });
 }
 
+/** A booking email names its turf and the hours asked for, and says which of the two it is (20261226_booking_emails.sql). */
+function bookingJobOk(job: EmailJob): boolean {
+  const t = (job.turf ?? {}) as Record<string, unknown>;
+  return isBookingWhat(job.what) && isUuid(t.id) && typeof t.name === "string" && t.name.trim() !== "" && typeof job.slot === "string" && job.slot.trim() !== "" && job.slot.length <= 80;
+}
+
 /** A job as email_claim sends it, or null when it is not well formed. */
 export function jobOf(x: unknown): EmailJob | null {
   const j = (x ?? {}) as Record<string, unknown>;
@@ -45,6 +52,7 @@ export function jobOf(x: unknown): EmailJob | null {
   if (typeof j.path !== "string") return null;
   const job = j as unknown as EmailJob;
   if (job.kind === "slot_reminder") return slotJobOk(job) ? job : null;
+  if (job.kind === "booking_owner") return bookingJobOk(job) ? job : null;
   if (job.kind !== "welcome" && (!job.game || typeof job.game !== "object" || !isUuid(job.game.id) || !job.game.venue)) return null;
   return job;
 }
@@ -193,9 +201,9 @@ async function who(req: Request, allow: (req: Request) => boolean): Promise<{ us
   return { userId: r.ok.id };
 }
 
-const NOT_READY: EmailPrefsResponse = { ready: false, email: null, suppressed: false, requests: true, changes: true, reminders: true, slots: null };
+const NOT_READY: EmailPrefsResponse = { ready: false, email: null, suppressed: false, requests: true, changes: true, reminders: true, slots: null, bookings: null };
 
-function prefsOf(d: Record<string, unknown>, slots: boolean | null): EmailPrefsResponse {
+function prefsOf(d: Record<string, unknown>, slots: boolean | null, bookings: boolean | null): EmailPrefsResponse {
   return {
     ready: true,
     email: typeof d.email === "string" ? d.email : null,
@@ -204,6 +212,7 @@ function prefsOf(d: Record<string, unknown>, slots: boolean | null): EmailPrefsR
     changes: d.changes !== false,
     reminders: d.reminders !== false,
     slots,
+    bookings,
   };
 }
 
@@ -220,31 +229,50 @@ function slotsOf(res: RpcAnswer): boolean | null {
   return res.data.slots !== false;
 }
 
+/**
+ * The booking emails' switch as booking_email_pref (or _set) answers it (20261226_booking_emails.sql): on or off for
+ * an account that runs a turf as its owner or manager. Null for anyone else, a database without the function, or a
+ * read that failed: the switch is then not shown.
+ */
+function bookingsOf(res: RpcAnswer): boolean | null {
+  if (!("data" in res) || res.data.r !== "ok" || res.data.owner !== true) return null;
+  return res.data.bookings !== false;
+}
+
 /** GET /api/account/emails: the caller's own address (only when Google confirmed it) and switches. */
 export async function getEmailPrefs(req: Request): Promise<NextResponse> {
   const w = await who(req, allowRead);
   if ("reply" in w) return w.reply;
-  const [res, slots] = await Promise.all([
+  const [res, slots, bookings] = await Promise.all([
     accountRpcIfThere("email_prefs_get", { p_user_id: w.userId }),
     accountRpcIfThere("slot_reminder_pref", { p_user_id: w.userId }),
+    accountRpcIfThere("booking_email_pref", { p_user_id: w.userId }),
   ]);
   if ("missing" in res) return accountReply(NOT_READY);
   if ("unavailable" in res) return accountError("unavailable");
-  return res.data.r === "ok" ? accountReply(prefsOf(res.data, slotsOf(slots))) : accountError("bad");
+  return res.data.r === "ok" ? accountReply(prefsOf(res.data, slotsOf(slots), bookingsOf(bookings))) : accountError("bad");
 }
 
-/** PATCH /api/account/emails { requests?, changes?, reminders?, slots? }: the caller's own switches. */
+/** PATCH /api/account/emails { requests?, changes?, reminders?, slots?, bookings? }: the caller's own switches. */
 export async function patchEmailPrefs(req: Request): Promise<NextResponse> {
   const w = await who(req, allowWrite);
   if ("reply" in w) return w.reply;
   const body = await readSmallJson(req, 500);
   const three = ["requests", "changes", "reminders"] as const;
-  const keys = [...three, "slots"] as const;
+  const keys = [...three, "slots", "bookings"] as const;
   if (!body || Object.keys(body).some((k) => !(keys as readonly string[]).includes(k)) || !keys.some((k) => typeof body[k] === "boolean")
       || keys.some((k) => body[k] !== undefined && typeof body[k] !== "boolean")) {
     return accountError("bad");
   }
-  // The slot reminders' switch first (its own function, 20261129_slot_reminders.sql): a database without it changes nothing.
+  // The booking emails' switch first (its own function, 20261226_booking_emails.sql, the newest): a database without it changes nothing.
+  let bookings: RpcAnswer | null = null;
+  if (typeof body.bookings === "boolean") {
+    bookings = await accountRpcIfThere("booking_email_pref_set", { p_user_id: w.userId, p_on: body.bookings });
+    if ("missing" in bookings) return accountReply(NOT_READY, "unavailable");
+    if ("unavailable" in bookings) return accountError("unavailable");
+    if (bookings.data.r !== "ok") return accountError("bad");
+  }
+  // Then the slot reminders' switch the same way (20261129_slot_reminders.sql).
   let slots: RpcAnswer | null = null;
   if (typeof body.slots === "boolean") {
     slots = await accountRpcIfThere("slot_reminder_pref_set", { p_user_id: w.userId, p_on: body.slots });
@@ -263,7 +291,13 @@ export async function patchEmailPrefs(req: Request): Promise<NextResponse> {
   if ("missing" in res) return accountReply(NOT_READY, "unavailable");
   if ("unavailable" in res) return accountError("unavailable");
   if (res.data.r !== "ok") return accountError("bad");
-  return accountReply(prefsOf(res.data, slotsOf(slots ?? (await accountRpcIfThere("slot_reminder_pref", { p_user_id: w.userId })))));
+  return accountReply(
+    prefsOf(
+      res.data,
+      slotsOf(slots ?? (await accountRpcIfThere("slot_reminder_pref", { p_user_id: w.userId }))),
+      bookingsOf(bookings ?? (await accountRpcIfThere("booking_email_pref", { p_user_id: w.userId }))),
+    ),
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -324,7 +358,9 @@ export async function postOff(req: Request): Promise<NextResponse> {
   // The slot reminders' link turns off that one kind, through its own function (20261129_slot_reminders.sql).
   const res = who.group === "slots"
     ? await accountRpcIfThere("slot_reminder_pref_set", { p_user_id: who.userId, p_on: false })
-    : await accountRpcIfThere("email_unsubscribe", { p_user_id: who.userId, p_group: who.group });
+    : who.group === "bookings"
+      ? await accountRpcIfThere("booking_email_pref_set", { p_user_id: who.userId, p_on: false })
+      : await accountRpcIfThere("email_unsubscribe", { p_user_id: who.userId, p_group: who.group });
   if (!("data" in res) || res.data.r !== "ok") {
     // An account that is gone has nothing to turn off.
     if ("data" in res && res.data.r === "bad") return oneClick ? plain(200, "Unsubscribed.") : page({ state: "done", group: who.group });

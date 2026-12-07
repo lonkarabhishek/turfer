@@ -1,14 +1,15 @@
+import { dayText } from "./format";
 import { TEST_KINDS, type TestKey } from "./mode";
 import type { EmailGame, EmailJob } from "./types";
 
 /**
  * "Send me one of each" (the admin's Emails card): a job for each of the
- * twelve emails, as email_claim would send it, with realistic made-up
+ * fourteen emails, as email_claim would send it, with realistic made-up
  * players and made-up places, to the site owner's own address. Days and
  * times are India time from `now`: tomorrow at 7 PM, about 3 hours from
  * now, and 12:30 AM tonight. Buttons open the games list, as the samples
- * are not real games; the two slot reminders' open myTapturf, as their
- * turfs are not real turfs. Pure (npm run test:email).
+ * are not real games; the two slot reminders' and the two booking emails'
+ * open myTapturf, as their turfs are not real turfs. Pure (npm run test:email).
  */
 
 export type TestOwner = { userId: string; to: string; name: string | null };
@@ -35,7 +36,7 @@ function inAboutThreeHours(now: Date): { date: string; start: string; end: strin
   return { date: s.date, start: s.time, end: e.time };
 }
 
-/** The twelve jobs, in TEST_KINDS order. `id` makes each send's own id (its Idempotency-Key). */
+/** The fourteen jobs, in TEST_KINDS order. `id` makes each send's own id (its Idempotency-Key). */
 export function sampleJobs(owner: TestOwner, now: Date, id: () => string): { key: TestKey; label: string; job: EmailJob }[] {
   const tomorrow = india(now, 1).date;
   const first = owner.name?.trim().split(/\s+/)[0] || null;
@@ -58,6 +59,8 @@ export function sampleJobs(owner: TestOwner, now: Date, id: () => string): { key
   const base = { user_id: owner.userId, to: owner.to, name: owner.name, attempt: 1, path: "/games" };
   const ago = (hours: number) => new Date(now.getTime() - hours * 3600000).toISOString();
   const slots = { kind: "slot_reminder" as const, path: "/my", now: now.toISOString() };
+  // A booking request for tomorrow evening, in the request list's own words (lib/booking/requests.ts whenText).
+  const booking = { kind: "booking_owner" as const, path: "/my", now: now.toISOString(), turf: { id: SAMPLE_TURF_IDS[0], name: "Green Valley Turf" }, slot: `${dayText(tomorrow)}, 7 PM to 9 PM`, hours: 2 };
   const jobs: Record<TestKey, Omit<EmailJob, "id" | "user_id" | "to" | "name" | "attempt" | "path"> & { path?: string }> = {
     welcome: { kind: "welcome" },
     join_request: { kind: "join_request", you_host: true, game: hosting, requests: [{ name: PLAYERS[0] }] },
@@ -80,6 +83,8 @@ export function sampleJobs(owner: TestOwner, now: Date, id: () => string): { key
         { id: SAMPLE_TURF_IDS[1], name: "Green Valley Box Arena", updated_at: null, asks: 0 },
       ],
     },
+    booking_new: { ...booking, what: "new", waiting: 1 },
+    booking_cancelled: { ...booking, what: "cancelled", waiting: 0 },
   };
   return TEST_KINDS.map(({ key, label }) => ({ key, label, job: { id: id(), ...base, ...jobs[key] } as EmailJob }));
 }

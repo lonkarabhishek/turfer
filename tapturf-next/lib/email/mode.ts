@@ -129,7 +129,7 @@ export function emailFoldLine(s: EmailAdminStatus): string {
   return `${MODE_LABEL[s.mode]} · ${parts.join(", ")} in 24 hours`;
 }
 
-/** The twelve test emails, in the order they go: a key and what the card calls each. */
+/** The fourteen test emails, in the order they go: a key and what the card calls each. */
 export const TEST_KINDS = [
   { key: "welcome", label: "Welcome" },
   { key: "join_request", label: "Join request" },
@@ -143,6 +143,8 @@ export const TEST_KINDS = [
   { key: "reminder_tonight", label: "Reminder: tonight, after midnight" },
   { key: "slot_reminder", label: "Free slots reminder" },
   { key: "slot_reminder_last", label: "Free slots reminder: two turfs, the last one" },
+  { key: "booking_new", label: "Booking request at your turf" },
+  { key: "booking_cancelled", label: "Booking cancelled by the player" },
 ] as const;
 
 export type TestKey = (typeof TEST_KINDS)[number]["key"];

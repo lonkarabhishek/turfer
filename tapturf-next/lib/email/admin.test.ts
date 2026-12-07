@@ -105,12 +105,12 @@ test("sending: Resend's key on production or the local stand-in, and the account
 
 /* ---------------- the samples ---------------- */
 
-test("one of each: twelve emails, in order, each written, to the owner's address only, with made-up players and turfs", () => {
+test("one of each: fourteen emails, in order, each written, to the owner's address only, with made-up players and turfs", () => {
   const now = new Date("2026-11-10T13:10:00Z"); // 6:40 PM in India
   const s = sampleJobs({ userId: OWNER_ID, to: OWNER_TO, name: "Site Owner" }, now, uuid);
   assert.deepEqual(s.map((x) => x.key), TEST_KINDS.map((k) => k.key));
-  assert.equal(s.length, 12);
-  assert.equal(new Set(s.map((x) => x.job.id)).size, 12, "each its own id (its Idempotency-Key)");
+  assert.equal(s.length, 14);
+  assert.equal(new Set(s.map((x) => x.job.id)).size, 14, "each its own id (its Idempotency-Key)");
   const links = { site: "https://www.tapturf.in", off: "https://www.tapturf.in/email/off?t=T" };
   const out = s.map((x) => ({ key: x.key, e: renderEmail(x.job, links, { subjectPrefix: "[Test] " }) }));
   for (const { key, e } of out) {
@@ -122,7 +122,7 @@ test("one of each: twelve emails, in order, each written, to the owner's address
   for (const x of s) {
     assert.equal(x.job.to, OWNER_TO);
     assert.equal(x.job.user_id, OWNER_ID);
-    assert.equal(x.job.path, x.job.kind === "slot_reminder" ? "/my" : "/games");
+    assert.equal(x.job.path, x.job.kind === "slot_reminder" || x.job.kind === "booking_owner" ? "/my" : "/games");
     if (x.job.game) assert.equal(x.job.game.id, SAMPLE_GAME_ID);
   }
   const subj = Object.fromEntries(out.map((o) => [o.key, o.e!.subject]));
@@ -228,7 +228,7 @@ test("one of each: says plainly when it can't send, before asking the database",
   assert.deepEqual([r.status, sent.length], [400, 0], "only { send: true }");
 });
 
-test("one of each: twelve sends through the same send as every email, [Test] first, to the owner only, the result per kind", async () => {
+test("one of each: fourteen sends through the same send as every email, [Test] first, to the owner only, the result per kind", async () => {
   const db = fakeRpc({ admin_email_test: { r: "ok", to: OWNER_TO, user_id: OWNER_ID, name: "Site" } });
   const { sent, f } = fakeResend((i) => (i === 4 ? Response.json({ name: "validation_error" }, { status: 422 }) : Response.json({ id: `re_${i}` })));
   const waits: number[] = [];
@@ -238,15 +238,20 @@ test("one of each: twelve sends through the same send as every email, [Test] fir
   const j = await r.json();
   assert.equal(j.ok, true);
   assert.deepEqual(j.results.map((x: { key: string }) => x.key), TEST_KINDS.map((k) => k.key));
-  assert.deepEqual(j.results.map((x: { result: string }) => x.result), ["sent", "sent", "sent", "failed", "sent", "sent", "sent", "sent", "sent", "sent", "sent", "sent"], "each kind's own result");
+  assert.deepEqual(j.results.map((x: { result: string }) => x.result), ["sent", "sent", "sent", "failed", "sent", "sent", "sent", "sent", "sent", "sent", "sent", "sent", "sent", "sent"], "each kind's own result");
   assert.equal(j.results[3].error, "422 validation_error");
   assert.ok(!JSON.stringify(j).includes("@"), "the answer never holds the address");
-  assert.equal(sent.length, 12);
-  assert.equal(waits.length, 11, "2 a second at most");
-  assert.deepEqual(sent.slice(10).map((x) => x.body.tags), [[{ name: "kind", value: "slot_reminder" }], [{ name: "kind", value: "slot_reminder" }]]);
-  for (const x of sent.slice(10)) {
+  assert.equal(sent.length, 14);
+  assert.equal(waits.length, 13, "2 a second at most");
+  assert.deepEqual(sent.slice(10, 12).map((x) => x.body.tags), [[{ name: "kind", value: "slot_reminder" }], [{ name: "kind", value: "slot_reminder" }]]);
+  for (const x of sent.slice(10, 12)) {
     const token = /off\?t=([^>]+)>/.exec((x.body.headers as Record<string, string>)["List-Unsubscribe"])?.[1];
     assert.equal(readOffToken(offKey("test-account-key"), token ?? null)?.group, "slots", "a slot reminder's link turns off only slot reminders");
+  }
+  assert.deepEqual(sent.slice(12).map((x) => x.body.tags), [[{ name: "kind", value: "booking_owner" }], [{ name: "kind", value: "booking_owner" }]]);
+  for (const x of sent.slice(12)) {
+    const token = /off\?t=([^>]+)>/.exec((x.body.headers as Record<string, string>)["List-Unsubscribe"])?.[1];
+    assert.equal(readOffToken(offKey("test-account-key"), token ?? null)?.group, "bookings", "a booking email's link turns off only booking emails");
   }
   for (const s of sent) {
     assert.equal(s.url, "http://127.0.0.1:9/resend/emails");
@@ -262,7 +267,7 @@ test("one of each: twelve sends through the same send as every email, [Test] fir
     assert.match(s.headers.get("idempotency-key") ?? "", /^eeeeeeee-/);
     assert.equal(s.headers.get("authorization"), "Bearer re_test");
   }
-  assert.equal(new Set(sent.map((s) => s.headers.get("idempotency-key"))).size, 12, "each its own Idempotency-Key");
+  assert.equal(new Set(sent.map((s) => s.headers.get("idempotency-key"))).size, 14, "each its own Idempotency-Key");
   assert.deepEqual(db.calls, [{ fn: "admin_email_test", args: {} }], "the database asked once");
 });
 
@@ -274,5 +279,5 @@ test("one of each: out of time, the rest are said not tried", async () => {
   });
   const j = await r.json();
   assert.equal(sent.length, 3);
-  assert.deepEqual(j.results.slice(3).map((x: { result: string; error?: string }) => [x.result, x.error]), Array(9).fill(["retry", "not tried, out of time"]));
+  assert.deepEqual(j.results.slice(3).map((x: { result: string; error?: string }) => [x.result, x.error]), Array(11).fill(["retry", "not tried, out of time"]));
 });

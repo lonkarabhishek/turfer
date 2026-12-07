@@ -1,4 +1,5 @@
 import { afterMidnight, clockText, dayText, escapeHtml, mapsLink, namesText, oneLine, priceText, sportText, venueLine, venueName, whenRange, whenText } from "./format";
+import { BOOKING_EMAIL_COPY as BOOKING, bookingSubject, isBookingWhat } from "./bookingEmail";
 import { daysSince, hiddenNow, SLOT_REMINDER_COPY as SLOT, slotSubject, type SlotTurf } from "./slotReminder";
 import type { EmailGame, EmailJob, RenderedEmail } from "./types";
 import { gamePath } from "../utils/gamePath";
@@ -293,10 +294,37 @@ function slotReminder(job: EmailJob): Content | null {
   return { ...base, paragraphs: [hello(job.name), SLOT.rule, SLOT.several], sections, after };
 }
 
+/**
+ * A turf's owner or manager told of a booking request (20261226_booking_emails.sql): a player sent one, or
+ * cancelled one the turf had confirmed. The turf and the hours, never the player: who asked is on myTapturf.
+ * Null when the job has no turf or hours to name.
+ */
+function bookingOwner(job: EmailJob): Content | null {
+  const turf = oneLine(job.turf?.name, 60);
+  const slot = oneLine(job.slot, 60);
+  if (!isBookingWhat(job.what) || !turf || !slot) return null;
+  const base = { subject: bookingSubject(job.what, slot, turf), why: BOOKING.why, offLabel: BOOKING.offLabel };
+  if (job.what === "cancelled") {
+    const c = BOOKING.cancelled;
+    return { ...base, preheader: c.preheader, title: c.title, paragraphs: [hello(job.name), c.said(slot, turf), c.free], button: { label: c.button, path: job.path } };
+  }
+  const n = BOOKING.new;
+  const waiting = typeof job.waiting === "number" && Number.isInteger(job.waiting) && job.waiting > 0 ? job.waiting : 0;
+  return {
+    ...base,
+    preheader: n.preheader,
+    title: n.title,
+    paragraphs: [hello(job.name), n.asked(slot, turf), n.act],
+    button: { label: n.button, path: job.path },
+    after: [...(waiting > 0 ? [n.waiting(waiting)] : []), n.ends],
+  };
+}
+
 /** What a job says, or null when the job can't be written (a game email without its game). */
 export function contentOf(job: EmailJob): Content | null {
   if (job.kind === "welcome") return welcome(job);
   if (job.kind === "slot_reminder") return slotReminder(job);
+  if (job.kind === "booking_owner") return bookingOwner(job);
   const g = job.game;
   if (!g || !g.id) return null;
   switch (job.kind) {

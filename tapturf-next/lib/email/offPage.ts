@@ -27,6 +27,7 @@ export const OFF_NOUN: Record<OffGroup, string> = {
   changes: "game change emails",
   reminders: "reminder emails",
   slots: "reminders to update your free slots",
+  bookings: "emails about booking requests at your turf",
   all: "all TapTurf emails",
 };
 

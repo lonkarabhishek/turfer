@@ -167,7 +167,8 @@ const SECTIONS: LegalSection[] = [
           &ldquo;Let others find and tag me&rdquo; is on, with the verified tick if you have it. Your name,
           number and email never show there. Turning the switch off takes it off within a minute or so. While
           you run a claimed turf we email you reminders to update its free slots (see &ldquo;Emails we send
-          you&rdquo; below, which also says how to turn them off).
+          you&rdquo; below, which also says how to turn them off). If your turf takes booking requests, we
+          email you about those too (the same section says when, and how to turn them off).
         </p>
         <p id="ready-to-play" className="scroll-mt-24">
           <strong>Ready to Play, and invitations to games.</strong> On the Games page you can say you are
@@ -401,11 +402,15 @@ const SECTIONS: LegalSection[] = [
           48 hours: at 9 AM India time, every 2 days at most, and no more after 5 in a row until you next
           update them. It names your turf, how long ago its slots were updated and, if there were any, how many
           times players asked for a slot there in the last 7 days. Turn it off on the Me tab (Reminders to
-          update your free slots), on myTapturf&rsquo;s Slots tab, or with the link in that email. We keep a record of each email
+          update your free slots), on myTapturf&rsquo;s Slots tab, or with the link in that email. If your turf
+          takes requests for its free hours on TapTurf, we also email its owner and managers when a player sends
+          one, and when a player cancels one the turf had confirmed. That email names the turf and the hours,
+          never the player, their number or their note. Turn it off on the Me tab (Booking requests at your
+          turf) or with the link in that email. We keep a record of each email
           (its kind and when it was sent, never its words) with your account. If an email
           to your address bounces or you mark one as spam, we stop emailing that address. We don&rsquo;t track
-          whether you open an email or tap its links, and we never send ads. We never email about booking
-          requests or the answer to a turf claim.
+          whether you open an email or tap its links, and we never send ads. We never email a player about a
+          request they sent, or anyone about the answer to a turf claim.
         </p>
         <p id="tools" className="scroll-mt-24">
           <strong>When you use our free tools.</strong> Each time you start or finish something in a free tool
@@ -462,7 +467,9 @@ const SECTIONS: LegalSection[] = [
           became of it (waiting, confirmed, declined, cancelled or expired, who changed it, and the turf&rsquo;s
           reason if it gave one). The turf gets an in-app notification when you send a request or cancel a
           confirmed booking, and you get one when the turf confirms, declines or cancels it (on the phone too, for
-          whoever turned that on); we never email or text about it.
+          whoever turned that on). For those same two, the turf&rsquo;s owner and managers also get an email
+          that names the turf and the hours and nothing about you: not your name, your number or your note.
+          We never email or text you about it.
           Nothing is paid on TapTurf: you pay at the turf. If you run a turf, we keep whether you turned requests on
           and each answer you give.
         </p>
@@ -489,7 +496,7 @@ const SECTIONS: LegalSection[] = [
         <li>
           To email you about your account and your games, if your account has an email Google confirmed: the
           six kinds under &ldquo;Emails we send you&rdquo; above, and for people who run a claimed turf the
-          reminder to update its free slots. Turn each kind off on the Me tab or with the link in the email.
+          reminder to update its free slots and the emails about booking requests at their turf. Turn each kind off on the Me tab or with the link in the email.
         </li>
         <li>To show hosts who wants to join their game, and to show players how to reach the host.</li>
         <li>To publish reviews and venue corrections you submit.</li>

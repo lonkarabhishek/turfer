@@ -203,7 +203,7 @@ test("GET and PATCH /api/account/emails: the verified caller's own, through the 
   net.rpc.email_prefs_set = (a) => ({ r: "ok", email: "asha.standin@example.com", suppressed: false, requests: a.p_requests ?? true, changes: a.p_changes ?? false, reminders: a.p_reminders ?? true, all_off: false });
   assert.equal((await getEmailPrefs(req("/api/account/emails"))).status, 401, "signed in only");
   let r = await getEmailPrefs(req("/api/account/emails", { token: phoneToken() }));
-  assert.deepEqual(await r.json(), { ready: true, email: "asha.standin@example.com", suppressed: false, requests: true, changes: false, reminders: true, slots: null });
+  assert.deepEqual(await r.json(), { ready: true, email: "asha.standin@example.com", suppressed: false, requests: true, changes: false, reminders: true, slots: null, bookings: null });
   assert.equal(r.headers.get("cache-control"), "private, no-store");
   assert.equal(net.calls("email_prefs_get")[0].args.p_user_id, ASHA, "the account the sign-in opens, never one the browser names");
   r = await patchEmailPrefs(req("/api/account/emails", { method: "PATCH", token: phoneToken(), body: { reminders: false } }));
@@ -250,7 +250,7 @@ test("the slot reminders' switch: only for an account that runs a turf, through 
   net.rpc.slot_reminder_pref = missing;
   net.rpc.slot_reminder_pref_set = missing;
   r = await getEmailPrefs(req("/api/account/emails", { token: phoneToken() }));
-  assert.deepEqual(await r.json(), { ready: true, email: "asha.standin@example.com", suppressed: false, requests: true, changes: true, reminders: true, slots: null });
+  assert.deepEqual(await r.json(), { ready: true, email: "asha.standin@example.com", suppressed: false, requests: true, changes: true, reminders: true, slots: null, bookings: null });
   r = await patchEmailPrefs(req("/api/account/emails", { method: "PATCH", token: phoneToken(), body: { reminders: false } }));
   assert.deepEqual([r.status, (await r.json()).reminders], [200, false], "the three still save");
   const sets = net.calls("email_prefs_set").length;
@@ -314,6 +314,77 @@ test("/email/off for slot reminders: turns off only that kind, through its own f
   // Before the migration: try later, nothing turned off.
   net.rpc.slot_reminder_pref_set = () => Response.json({ code: "PGRST202", message: "no function" }, { status: 404 });
   r = await postOff(new Request(`http://localhost/email/off?t=${t}`, { method: "POST", body: `t=${t}`, headers: { "x-forwarded-for": "10.9.8.3" } }));
+  assert.equal(r.status, 503);
+});
+
+test("the booking emails' switch: only for an account that runs a turf, through its own two functions", async () => {
+  net.reset();
+  net.rpc.account_resolve = () => dbProfile({ id: ASHA });
+  const three = { r: "ok", email: "asha.standin@example.com", suppressed: false, requests: true, changes: true, reminders: true, all_off: false };
+  net.rpc.email_prefs_get = () => three;
+  net.rpc.email_prefs_set = (a) => ({ ...three, reminders: a.p_reminders ?? true });
+  let slots = true;
+  net.rpc.slot_reminder_pref = () => ({ r: "ok", owner: true, slots });
+  net.rpc.slot_reminder_pref_set = (a) => {
+    slots = a.p_on as boolean;
+    return { r: "ok", owner: true, slots };
+  };
+  let on = true;
+  net.rpc.booking_email_pref = () => ({ r: "ok", owner: true, bookings: on });
+  net.rpc.booking_email_pref_set = (a) => {
+    on = a.p_on as boolean;
+    return { r: "ok", owner: true, bookings: on };
+  };
+  let r = await getEmailPrefs(req("/api/account/emails", { token: phoneToken() }));
+  assert.equal((await r.json()).bookings, true, "an owner: the switch, on until turned off");
+  assert.deepEqual(net.calls("booking_email_pref")[0].args, { p_key: "test-account-key", p_user_id: ASHA });
+  r = await patchEmailPrefs(req("/api/account/emails", { method: "PATCH", token: phoneToken(), body: { bookings: false } }));
+  const off = await r.json();
+  assert.deepEqual([r.status, off.bookings, off.slots], [200, false, true], "off, and the slot reminders are as they were");
+  assert.deepEqual(net.calls("booking_email_pref_set")[0].args, { p_key: "test-account-key", p_user_id: ASHA, p_on: false });
+  assert.equal(net.calls("email_prefs_set").length, 0, "the other three are read, not written");
+  assert.equal(net.calls("slot_reminder_pref_set").length, 0, "nor the slot reminders' switch");
+  r = await patchEmailPrefs(req("/api/account/emails", { method: "PATCH", token: phoneToken(), body: { bookings: true, slots: false, reminders: false } }));
+  const all = await r.json();
+  assert.deepEqual([all.bookings, all.slots, all.reminders], [true, false, false], "all three in one save");
+  assert.equal((await patchEmailPrefs(req("/api/account/emails", { method: "PATCH", token: phoneToken(), body: { bookings: "off" } }))).status, 400);
+  // Someone who runs no turf: no switch.
+  net.rpc.booking_email_pref = () => ({ r: "ok", owner: false, bookings: true });
+  r = await getEmailPrefs(req("/api/account/emails", { token: phoneToken() }));
+  assert.equal((await r.json()).bookings, null);
+  // Before 20261226_booking_emails.sql: the switches as they were, no fifth, and a change to it says so.
+  const missing = () => Response.json({ code: "PGRST202", message: "no function" }, { status: 404 });
+  net.rpc.booking_email_pref = missing;
+  net.rpc.booking_email_pref_set = missing;
+  r = await getEmailPrefs(req("/api/account/emails", { token: phoneToken() }));
+  const before = await r.json();
+  assert.deepEqual([before.ready, before.bookings, before.slots], [true, null, false]);
+  r = await patchEmailPrefs(req("/api/account/emails", { method: "PATCH", token: phoneToken(), body: { slots: true } }));
+  assert.deepEqual([r.status, (await r.json()).slots], [200, true], "the others still save");
+  const sets = net.calls("slot_reminder_pref_set").length;
+  r = await patchEmailPrefs(req("/api/account/emails", { method: "PATCH", token: phoneToken(), body: { bookings: false, slots: false } }));
+  assert.equal(r.status, 503);
+  assert.equal(net.calls("slot_reminder_pref_set").length, sets, "and nothing else is written with it");
+});
+
+test("/email/off for booking emails: turns off only that kind, through its own function", async () => {
+  net.reset();
+  net.rpc.booking_email_pref_set = () => ({ r: "ok", owner: true, bookings: false });
+  const t = offToken(offKey("test-account-key"), RAVI, "bookings");
+  let r = await getOff(req(`/email/off?t=${t}`));
+  assert.equal(r.status, 200);
+  const html = await r.text();
+  assert.match(html, /Turn off emails about booking requests at your turf\?/);
+  assert.equal(net.rpcCalls.length, 0, "opening the link changes nothing");
+  r = await postOff(new Request(`http://localhost/email/off?t=${t}`, { method: "POST", body: `t=${t}`, headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": "10.9.7.1" } }));
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /We won't send you emails about booking requests at your turf any more\./);
+  assert.deepEqual(net.calls("booking_email_pref_set").map((c) => c.args), [{ p_key: "test-account-key", p_user_id: RAVI, p_on: false }]);
+  assert.equal(net.calls("email_unsubscribe").length, 0, "no other kind is touched");
+  assert.equal(net.calls("slot_reminder_pref_set").length, 0);
+  // Before the migration: try later, nothing turned off.
+  net.rpc.booking_email_pref_set = () => Response.json({ code: "PGRST202", message: "no function" }, { status: 404 });
+  r = await postOff(new Request(`http://localhost/email/off?t=${t}`, { method: "POST", body: `t=${t}`, headers: { "x-forwarded-for": "10.9.7.3" } }));
   assert.equal(r.status, 503);
 });
 

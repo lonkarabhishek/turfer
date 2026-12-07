@@ -54,7 +54,7 @@ test("policy notice: the ad on the Cricket Toss page and an auction's page, and 
 test("policy notice: emails (the notice before), and where the policy says it", () => {
   assert.ok(
     PRIVACY_NOTICE.earlier.text.startsWith(
-    "If your account has an email Google confirmed, TapTurf now emails you about your games: a welcome, join requests and answers, game changes and reminders. Resend sends them for us. Turn each kind off on the Me tab or with the link in any email. We don't track opens or taps, and we never email about booking requests.",
+    "If your account has an email Google confirmed, TapTurf now emails you about your games: a welcome, join requests and answers, game changes and reminders. Resend sends them for us. Turn each kind off on the Me tab or with the link in any email. We don't track opens or taps, and we never email a player about a booking request they sent.",
     ),
   );
   assert.equal(PRIVACY_NOTICE.earlier.id, "2026-11-12-emails", "the emails notice's id, so those who dismissed it see only what is new");
@@ -69,19 +69,23 @@ test("policy notice: emails (the notice before), and where the policy says it", 
   assert.match(para, /never its words/);
   assert.match(para, /If an email to your address bounces or you mark one as spam, we stop emailing that address/);
   assert.match(para, /We don&rsquo;t track whether you open an email or tap its links, and we never send ads/);
-  assert.match(para, /We never email about booking requests or the answer to a turf claim\./);
+  assert.match(para, /We never email a player about a request they sent, or anyone about the answer to a turf claim\./);
   // 27 Nov 2026 (20261129_slot_reminders.sql): reminders to update free slots, to people who run a claimed turf.
   assert.match(para, /If you run a claimed turf on myTapturf, we also email you a reminder to update its free slots once they have not been updated for 48 hours: at 9 AM India time, every 2 days at most, and no more after 5 in a row until you next update them\./, "who, when, how often, and that it stops");
   assert.match(para, /It names your turf, how long ago its slots were updated and, if there were any, how many times players asked for a slot there in the last 7 days\./, "what it says");
   assert.match(para, /Turn it off on the Me tab \(Reminders to update your free slots\), on myTapturf&rsquo;s Slots tab, or with the link in that email\./, "how to turn it off");
   // It reaches only people who run a turf and collects nothing new: no new site-wide notice, and the last one's words stay true.
-  assert.match(PRIVACY_NOTICE.earlier.text, /we never email about booking requests\. /);
-  assert.equal(para.split("booking request").length - 1, 1, "the paragraph speaks of booking requests once: to say we never email about them");
+  assert.match(PRIVACY_NOTICE.earlier.text, /we never email a player about a booking request they sent\. /);
+  // 7 Dec 2026 (20261226_booking_emails.sql): a turf that takes requests has its owner and managers emailed, with nothing of the player.
+  assert.match(para, /If your turf takes requests for its free hours on TapTurf, we also email its owner and managers when a player sends one, and when a player cancels one the turf had confirmed\./, "who and when");
+  assert.match(para, /That email names the turf and the hours, never the player, their number or their note\./, "what it says, and what it never does");
+  assert.match(para, /Turn it off on the Me tab \(Booking requests at your turf\) or with the link in that email\./, "how to turn it off");
   const page = privacyPage.replace(/\s+/g, " ");
   assert.match(page, /<li>Resend, which sends our emails\.<\/li>/, "Resend, in the list of who handles data");
-  assert.match(page, /To email you about your account and your games, if your account has an email Google confirmed: the six kinds under &ldquo;Emails we send you&rdquo; above, and for people who run a claimed turf the reminder to update its free slots\./, "a purpose");
+  assert.match(page, /To email you about your account and your games, if your account has an email Google confirmed: the six kinds under &ldquo;Emails we send you&rdquo; above, and for people who run a claimed turf the reminder to update its free slots and the emails about booking requests at their turf\./, "a purpose");
   const owners = page.slice(page.indexOf('id="owners"'), page.indexOf("</p>", page.indexOf('id="owners"')));
   assert.match(owners, /While you run a claimed turf we email you reminders to update its free slots \(see &ldquo;Emails we send you&rdquo; below, which also says how to turn them off\)\./, "the claims paragraph points to it");
+  assert.match(owners, /If your turf takes booking requests, we email you about those too \(the same section says when, and how to turn them off\)\./);
   assert.match(page, /The record of each email we sent you \(its kind and when, never its words\) and your email switches stay with your account/, "how long");
   const email = page.slice(page.indexOf('id="email"'), page.indexOf("</p>", page.indexOf('id="email"')));
   assert.match(email, /Once Google has confirmed your email, we email you about your games there/, "the #email paragraph");
@@ -101,7 +105,8 @@ test("policy notice: booking requests (the notice before), and where the policy 
   assert.match(para, /If you send a booking request\./);
   assert.match(para, /your name and the phone number on your account \(you need one confirmed with a one-time code\)/, "what is kept");
   assert.match(para, /waiting, confirmed, declined, cancelled or expired, who changed it, and the turf&rsquo;s reason/, "what became of it");
-  assert.match(para, /we never email or text about it/, "kept: booking requests are never emailed");
+  assert.match(para, /We never email or text you about it\./, "kept: the player is never emailed about a booking request");
+  assert.match(para, /For those same two, the turf&rsquo;s owner and managers also get an email that names the turf and the hours and nothing about you: not your name, your number or your note\./, "the turf's people are emailed, with nothing of the player");
   assert.match(para, /The turf gets an in-app notification when you send a request or cancel a confirmed booking, and you get one when the turf confirms, declines or cancels it/, "who is told when");
   assert.match(para, /Nothing is paid on TapTurf: you pay at the turf\./);
   assert.match(para, /If you run a turf, we keep whether you turned requests on and each answer you give\./);
