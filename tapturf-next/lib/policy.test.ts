@@ -353,6 +353,11 @@ test("policy: a tournament with a TapTurf turf as its venue is listed on that tu
   // A tournament's awards: which ones it gives and the winners' names typed are sent and shown; leaders come from the scorecards.
   assert.match(page, /If the tournament gives awards[\s\S]{0,160}which ones it\s+gives and any winner&rsquo;s name you type are sent too and shown on its page/);
   assert.match(page, /who leads each award, worked\s+out from those matches&rsquo; scorecards/);
+  // 7 Dec 2026: a tournament's logo and an auction's own (20261228_event_logos.sql).
+  assert.match(page, /If you add a logo, the picture is\s+made small on your phone first, so the file itself and the details a camera adds are never sent;\s+it is kept on our server and shown beside the tournament&rsquo;s name to anyone who opens it\./);
+  assert.match(page, /A logo you take off, or the logo of a tournament you take down, is cleared from our server at\s+once; a copy a browser already loaded can stay there for up to 10 minutes\./);
+  assert.match(page, /the auction&rsquo;s name and rules, its logo if you add one, each\s+team&rsquo;s name, colour, logo, purse/);
+  assert.match(page, /A photo or logo you take\s+off, and the photo of a player you remove or turn away, is cleared from our server at once/, "an auction's logo is cleared as its other pictures are");
   // 7 Dec 2026: the awards' own names, awards of the organiser's own, and the summary once the tournament is done.
   assert.match(page, /So are the names you give the awards or their section, and any award\s+you add of your own\./);
   assert.match(page, /once every match is played a summary of the\s+tournament from the same scorecards: each named player&rsquo;s runs, average, wickets, catches\s+and MVP points\./);

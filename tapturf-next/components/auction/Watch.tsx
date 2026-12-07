@@ -19,6 +19,7 @@ import { TeamsRail } from "./TeamsRail";
 import { useSound } from "./sound";
 import { Arena, AuctionDay, LiveDot, statusWord, teamOf } from "./ui";
 import { useAuction, useMoment } from "./useAuction";
+import { EventLogo } from "@/components/logo/EventLogo";
 
 /**
  * The auction for anyone with its link, no account needed: the player on
@@ -109,6 +110,7 @@ export function Watch({ initial, serverNow }: { initial: Auction; serverNow: num
         {/* Wider once it is over: the results lay squads out beside the top buys when they have the room. */}
         <div className={`mx-auto w-full ${done ? "max-w-6xl" : "max-w-3xl"} px-3 pt-4 sm:px-5 sm:pt-6`}>
           <header className="mb-3 flex items-start gap-3">
+            <EventLogo kind="auction" code={auction.code} v={auction.logo} name={auction.name} size={56} className="mt-0.5" />
             <div className="min-w-0 flex-1">
               <p className="auction-label">
                 <span className="auction-gold">TapTurf</span> player auction

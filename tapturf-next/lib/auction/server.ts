@@ -3,6 +3,7 @@ import { revalidateTag, unstable_cache } from "next/cache";
 import { createReadOnlyClient } from "../supabase/server";
 import { liveWriteClient, liveWriteKey } from "../live/server";
 import { MAX_TRACKED, windowCounter } from "../limits";
+import { logoVersion } from "../logo/server";
 import { getTournament } from "../tournament/server";
 import { mintAuctionCode } from "./codes";
 import { opData } from "./payload";
@@ -139,14 +140,22 @@ export function purgeAuction(code: string): void {
   }
 }
 
-/** The tournament an auction is for, by name, when it can be read (its own cached copy). */
+/**
+ * What the server puts beside the database's answer: the auction's own logo (its version, lib/logo/logo.ts: a
+ * minute in the data cache under this auction's tag, which a logo change purges; left out when it could not be
+ * asked) and the tournament it is for, by name, when that can be read (its own cached copy).
+ */
 async function withTournament(a: Auction | null): Promise<Auction | null> {
-  if (!a || a.status === "removed" || !a.settings.tournament) return a;
+  if (!a || a.status === "removed") return a;
+  const logo = await logoVersion("auction", a.code);
+  // 0 is said too (none, or taken off), so an open page stops showing one that was removed.
+  const out: Auction = logo === null ? a : { ...a, logo };
+  if (!out.settings.tournament) return out;
   try {
-    const t = await getTournament(a.settings.tournament);
-    return { ...a, tournament: t && t.status !== "removed" ? { code: t.code, name: t.name } : null };
+    const t = await getTournament(out.settings.tournament);
+    return { ...out, tournament: t && t.status !== "removed" ? { code: t.code, name: t.name } : null };
   } catch {
-    return a;
+    return out;
   }
 }
 

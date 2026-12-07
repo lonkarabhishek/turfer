@@ -4,10 +4,12 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Loader2, Minus, Plus, RotateCcw, Sparkles, Trash2, Trophy } from "lucide-react";
 import { Sheet } from "@/components/account/Sheet";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { LogoPicker } from "@/components/logo/LogoPicker";
 import { myTournaments } from "@/components/tournament/api";
 import { money, nextBid, settingsWhy, stepsFor, teamMoney } from "@/lib/auction/rules";
 import { MAX_SQUAD, MAX_STEPS, MAX_TIMER, MIN_TIMER, NAME_MAX, type AutoNext, type Mode, type Settings, type Unit } from "@/lib/auction/types";
 import { AT_MAX_DAY, AT_MIN_DAY, atLabel, atOf, atParts, atState, readAt } from "@/lib/auction/when";
+import { LOGO_COPY } from "@/lib/logo/logo";
 import { errorText } from "../api";
 import { useToday } from "../ui";
 import type { DeskCtx } from "./types";
@@ -378,6 +380,14 @@ export function SettingsTab({ desk }: { desk: DeskCtx }) {
   return (
     <div>
       <div>
+        {/* The auction's own logo (lib/logo/logo.ts): kept as soon as it is picked, so it sits outside the form and its Save. */}
+        <section aria-labelledby="set-logo-h" className="mb-4 rounded-3xl border border-primary-200 bg-white p-4 shadow-soft sm:p-6">
+          <h2 id="set-logo-h" className="text-[16px] font-bold text-primary-900">
+            {LOGO_COPY.title}
+          </h2>
+          <p className="mt-1 mb-3 text-[13px] leading-snug text-primary-500">Optional. {LOGO_COPY.subtitle("auction")} on the watch page, the big screen, each owner&apos;s phone and the results.</p>
+          <LogoPicker kind="auction" code={code} name={auction.name} v={auction.logo ?? 0} secret={desk.secret} onChange={live.setLogo} />
+        </section>
         <form
           noValidate
           onSubmit={(e) => {

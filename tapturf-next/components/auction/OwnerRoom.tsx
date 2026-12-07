@@ -16,6 +16,7 @@ import { Gate } from "./owner/Gate";
 import { MyTeam } from "./owner/MyTeam";
 import { useBidding } from "./owner/useBidding";
 import { useOwnerLink } from "./owner/useOwnerLink";
+import { EventLogo } from "@/components/logo/EventLogo";
 
 /**
  * A team owner's phone: the page their own link opens
@@ -113,6 +114,7 @@ function RoomBody({ live, me, token, lost, sound }: { live: LiveAuction; me: Tea
       <Arena className={`-mb-px min-h-[calc(100dvh-3.5rem)] ${isLive ? "pb-40" : "pb-28"} md:min-h-[calc(100dvh-4rem)] lg:pb-14`}>
         <div className="mx-auto w-full max-w-3xl px-3 pt-3 sm:px-5 sm:pt-5 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-x-6">
           <header className="mb-2.5 flex items-center gap-3 lg:col-start-1 lg:row-start-1">
+            <EventLogo kind="auction" code={auction.code} v={auction.logo} name={auction.name} size={44} />
             <div className="min-w-0 flex-1">
               <p className="auction-label">
                 <span className="auction-gold">TapTurf</span> player auction

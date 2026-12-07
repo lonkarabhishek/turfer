@@ -175,6 +175,8 @@ export type Auction = {
   updated: number;
   /** Added by the server: the tournament it is for, when that can be read. */
   tournament?: { code: string; name: string } | null;
+  /** The auction's own logo: its version (lib/logo/logo.ts), put beside the database's answer by the server. 0 or absent: none. */
+  logo?: number;
 };
 
 /** A registration waiting for the organiser (or turned away). */

@@ -228,7 +228,15 @@ export type TournamentHost = { username: string; name: string; photo: string | n
  * read that failed, a tournament taken down): the Activity tab then shows
  * only what the page can work out.
  */
-export type TournamentGetResponse = { tournament: Tournament; live: Record<string, LiveNow>; at: number; host?: TournamentHost | null; activity?: ActivityWire };
+export type TournamentGetResponse = {
+  tournament: Tournament;
+  live: Record<string, LiveNow>;
+  at: number;
+  host?: TournamentHost | null;
+  activity?: ActivityWire;
+  /** The tournament's logo: its version (lib/logo/logo.ts), 0 for none. Left out when it could not be asked. */
+  logo?: number;
+};
 
 /** POST /api/tournament body. fixtures: as the organiser's browser made them (lib/tournament/fixtures.ts); left out, the server makes them. */
 export type CreateBody = {

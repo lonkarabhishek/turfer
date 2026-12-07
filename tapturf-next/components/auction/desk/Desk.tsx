@@ -17,6 +17,7 @@ import { SettingsTab } from "./SettingsTab";
 import { ShareTab } from "./ShareTab";
 import { TeamsTab } from "./TeamsTab";
 import type { DeskCtx } from "./types";
+import { EventLogo } from "@/components/logo/EventLogo";
 
 /**
  * The organiser's desk (/auction/<code>/manage): the shell around its five
@@ -196,7 +197,10 @@ export function Desk({ initial, serverNow }: { initial: Auction; serverNow: numb
       <header className="mx-auto flex w-full max-w-6xl flex-wrap items-end gap-x-6 gap-y-3 px-3 pt-4 sm:px-6 sm:pt-6">
         <div className="min-w-0 flex-1 basis-72">
           <p className="text-[12px] font-bold uppercase tracking-wide text-accent-700">Organiser&apos;s desk</p>
-          <h1 className="mt-0.5 break-words text-[24px] font-extrabold leading-tight tracking-tight text-primary-900 sm:text-[30px]">{auction.name}</h1>
+          <div className="mt-0.5 flex items-center gap-3">
+            <EventLogo kind="auction" code={auction.code} v={auction.logo} name={auction.name} size={48} className="ring-1 ring-primary-200" />
+            <h1 className="min-w-0 break-words text-[24px] font-extrabold leading-tight tracking-tight text-primary-900 sm:text-[30px]">{auction.name}</h1>
+          </div>
           <p className="mt-2 flex flex-wrap items-center gap-2">
             <span className={`inline-flex min-h-[26px] items-center rounded-full px-2.5 text-[12px] font-bold ${pillTone}`}>{pill}</span>
             {/* The dot is about this page's connection, not the auction: say so, or "Setup" beside "Live" reads wrong. */}

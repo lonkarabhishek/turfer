@@ -6,8 +6,11 @@ import { IMAGE_MAX_BYTES } from "@/lib/auction/types";
  * quality steps down until it fits). Done in the browser, so the original
  * (and whatever a phone's camera wrote into it: place, time, device) is
  * never sent. null when it is not a picture the browser can read.
+ * fit "contain" keeps the whole picture instead, on white, with its longer
+ * side at most `side`: a logo is rarely square, and cropping one cuts its
+ * words off (lib/logo/logo.ts).
  */
-export async function smallImage(file: Blob, side = 256): Promise<{ mime: "image/jpeg"; data: string; url: string } | null> {
+export async function smallImage(file: Blob, side = 256, fit: "cover" | "contain" = "cover"): Promise<{ mime: "image/jpeg"; data: string; url: string } | null> {
   let bitmap: ImageBitmap | HTMLImageElement;
   let revoke: string | null = null;
   try {
@@ -32,7 +35,8 @@ export async function smallImage(file: Blob, side = 256): Promise<{ mime: "image
     const h = "naturalHeight" in bitmap ? bitmap.naturalHeight : bitmap.height;
     if (!w || !h) return null;
     const crop = Math.min(w, h);
-    const out = Math.min(side, crop);
+    // Whole: a square as wide as the picture's longer side, never larger than `side`.
+    const out = fit === "contain" ? Math.min(side, Math.max(w, h)) : Math.min(side, crop);
     const canvas = document.createElement("canvas");
     canvas.width = out;
     canvas.height = out;
@@ -41,8 +45,16 @@ export async function smallImage(file: Blob, side = 256): Promise<{ mime: "image
     g.fillStyle = "#ffffff";
     g.fillRect(0, 0, out, out);
     g.imageSmoothingQuality = "high";
-    // A little above the middle: faces sit in the upper half of most photos.
-    g.drawImage(bitmap, (w - crop) / 2, Math.max(0, (h - crop) * 0.35), crop, crop, 0, 0, out, out);
+    if (fit === "contain") {
+      // The whole picture, in the middle of the square.
+      const scale = out / Math.max(w, h);
+      const dw = Math.max(1, Math.round(w * scale));
+      const dh = Math.max(1, Math.round(h * scale));
+      g.drawImage(bitmap, 0, 0, w, h, Math.round((out - dw) / 2), Math.round((out - dh) / 2), dw, dh);
+    } else {
+      // A little above the middle: faces sit in the upper half of most photos.
+      g.drawImage(bitmap, (w - crop) / 2, Math.max(0, (h - crop) * 0.35), crop, crop, 0, 0, out, out);
+    }
     for (const q of [0.86, 0.78, 0.68, 0.56, 0.44]) {
       const url = canvas.toDataURL("image/jpeg", q);
       const data = url.slice(url.indexOf(",") + 1);

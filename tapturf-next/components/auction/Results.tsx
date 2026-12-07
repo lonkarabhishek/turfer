@@ -15,6 +15,7 @@ import { Downloads } from "./results/Downloads";
 import { HistoryList } from "./results/HistoryList";
 import { PosterSheet, type PosterPick } from "./results/Posters";
 import { useHistory } from "./results/useHistory";
+import { EventLogo } from "@/components/logo/EventLogo";
 
 /**
  * What an auction leaves behind: the headline numbers, every squad, the
@@ -56,9 +57,13 @@ export function Results({ live, secret }: { live: LiveAuction; secret?: string |
         <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(80% 120% at 0% 0%, rgba(245, 196, 81, 0.16), transparent 62%)" }} />
         <div className="relative flex flex-col gap-3 @xl:flex-row @xl:items-center">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="auction-gold-fill inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full">
-              <Trophy className="h-6 w-6" aria-hidden />
-            </span>
+            {(auction.logo ?? 0) > 0 ? (
+              <EventLogo kind="auction" code={auction.code} v={auction.logo} name={auction.name} size={48} />
+            ) : (
+              <span className="auction-gold-fill inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full">
+                <Trophy className="h-6 w-6" aria-hidden />
+              </span>
+            )}
             <div className="min-w-0">
               <p className="auction-gold text-[13px] font-extrabold uppercase tracking-[0.2em]">{done ? "Auction complete" : "Results so far"}</p>
               <h2 id="au-results-title" className="break-words text-xl font-extrabold leading-tight tracking-tight @xl:text-2xl">

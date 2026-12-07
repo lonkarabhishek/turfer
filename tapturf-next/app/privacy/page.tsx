@@ -287,7 +287,11 @@ const SECTIONS: LegalSection[] = [
           Manager into a live one, what you type is sent to our server so others can follow it: the
           tournament&rsquo;s and teams&rsquo; names and short codes, the venue you picked from TapTurf&rsquo;s
           turfs, the dates, the points and overs, the fixtures and their results, and for a match you score
-          live, its live link&rsquo;s code and its result when it ends. If you type a team owner&rsquo;s name,
+          live, its live link&rsquo;s code and its result when it ends. If you add a logo, the picture is
+          made small on your phone first, so the file itself and the details a camera adds are never sent;
+          it is kept on our server and shown beside the tournament&rsquo;s name to anyone who opens it.
+          A logo you take off, or the logo of a tournament you take down, is cleared from our server at
+          once; a copy a browser already loaded can stay there for up to 10 minutes. If you type a team owner&rsquo;s name,
           it is sent too and shown with the team, with whether you marked that owner as also playing; type
           a name only. If the tournament gives awards (player
           of the match, MVP, player of the series or tournament, best batter, bowler and fielder), which ones it
@@ -341,7 +345,7 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p id="player-auctions" className="scroll-mt-24">
           <strong>Player auctions.</strong> If you run a player auction for your tournament, what you type
-          is sent to our server so the room can follow it: the auction&rsquo;s name and rules, each
+          is sent to our server so the room can follow it: the auction&rsquo;s name and rules, its logo if you add one, each
           team&rsquo;s name, colour, logo, purse and owner&rsquo;s name, whether you marked that owner as
           also playing in the team, each player&rsquo;s name, role, the
           numbers and note you add, their base price and photo, and every bid, sale and undo with its time.

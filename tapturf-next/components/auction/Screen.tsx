@@ -15,6 +15,7 @@ import { TeamsRail } from "./TeamsRail";
 import { useSound } from "./sound";
 import { Arena, AuctionDay, LiveDot, statusWord } from "./ui";
 import { useAuction, useMoment } from "./useAuction";
+import { EventLogo } from "@/components/logo/EventLogo";
 
 /**
  * The big screen: what the hall watches on a projector or a TV. It takes
@@ -110,6 +111,7 @@ export function Screen({ initial, serverNow }: { initial: Auction; serverNow: nu
   return createPortal(
     <Arena beams className="fixed inset-0 z-[9999] flex flex-col overflow-hidden" style={{ padding: "clamp(0.6rem, 1.4vw, 1.75rem)", gap: "clamp(0.5rem, 1.1vw, 1.25rem)" }}>
       <header className="relative flex shrink-0 items-center gap-[clamp(0.6rem,1.4vw,1.5rem)]">
+        <EventLogo kind="auction" code={auction.code} v={auction.logo} name={auction.name} size={96} sizeClass="h-[clamp(2.75rem,5.5vw,6rem)] w-[clamp(2.75rem,5.5vw,6rem)]" />
         <div className="min-w-0 flex-1">
           <p className="auction-label text-[clamp(0.6rem,0.85vw,0.95rem)]">
             <span className="auction-gold">TapTurf</span> player auction{auction.tournament ? ` · ${auction.tournament.name}` : ""}

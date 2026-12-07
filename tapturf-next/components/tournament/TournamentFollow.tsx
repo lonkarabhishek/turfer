@@ -6,7 +6,7 @@ import { CERT_COPY, certWhen, certificatesReady } from "@/lib/tournament/certifi
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Award, CalendarDays, Coins, Crown, Gavel, MapPin, ListPlus, Pencil, Plus, Radio, ScrollText, Settings2, Share2, ShieldCheck, Trash2, Trophy, Users } from "lucide-react";
+import { ArrowRight, Award, CalendarDays, Coins, Crown, Gavel, ImagePlus, MapPin, ListPlus, Pencil, Plus, Radio, ScrollText, Settings2, Share2, ShieldCheck, Trash2, Trophy, Users } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
 import { CONTACT_EMAIL } from "@/lib/contact";
@@ -33,6 +33,10 @@ import { AutoFixturesSheet, AwardsSheet, FixtureSheet, HostLine, ManageRow, Resu
 import { TOSS_PATH, tossHref } from "@/lib/tools/tossMatch";
 import { AUTO_COPY, autoFits } from "@/lib/tournament/autoFixtures";
 import { HelpersSheet } from "./HelpersSheet";
+import { EventLogo } from "@/components/logo/EventLogo";
+import { LogoPicker } from "@/components/logo/LogoPicker";
+import { Sheet } from "@/components/tools/scorer/ui";
+import { LOGO_COPY } from "@/lib/logo/logo";
 import { ShareSheet } from "./ShareSheet";
 import { TournamentActivity } from "./TournamentActivity";
 import { TournamentAbout } from "./TournamentAbout";
@@ -44,7 +48,7 @@ import { useTournamentViews } from "./useTournamentViews";
 
 const TOOL = "live_tournament";
 type Tab = "table" | "matches" | "playoffs" | "manage" | "activity";
-type Open = { kind: "share" } | { kind: "certificate" } | { kind: "fixtures" } | { kind: "result"; r: Resolved } | { kind: "fixture"; r: Resolved | null } | { kind: "auto" } | { kind: "helpers" } | { kind: "settings" } | { kind: "awards" } | { kind: "team"; team: Team } | null;
+type Open = { kind: "share" } | { kind: "certificate" } | { kind: "fixtures" } | { kind: "result"; r: Resolved } | { kind: "fixture"; r: Resolved | null } | { kind: "auto" } | { kind: "helpers" } | { kind: "settings" } | { kind: "logo" } | { kind: "awards" } | { kind: "team"; team: Team } | null;
 
 // A colour per team, so a team is found at a glance in the table and the fixtures.
 const MARKS = ["bg-accent-500 text-white", "bg-primary-900 text-white", "bg-amber-400 text-amber-950", "bg-sky-500 text-white", "bg-rose-500 text-white", "bg-violet-500 text-white", "bg-teal-600 text-white", "bg-orange-500 text-white"];
@@ -138,6 +142,12 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
   const can = powers(secret ? role : null);
   const organiser = can.manage;
   const url = tournamentUrl(typeof window === "undefined" ? "https://www.tapturf.in" : window.location.origin, code);
+  // The logo this page shows: its version from the page's own read, or the one just set here (0: taken off).
+  const logo = data.logo ?? 0;
+  const setLogo = useCallback((v: number) => {
+    latest.current = { ...latest.current, logo: v };
+    setData(latest.current);
+  }, []);
 
   const take = useCallback((next: TournamentGetResponse) => {
     const cur = latest.current;
@@ -145,7 +155,9 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
     if (next.tournament.rev < cur.tournament.rev) return;
     // An answer whose log could not be asked keeps the one the page has.
     if (!next.activity && cur.activity) next = { ...next, activity: cur.activity };
-    if (next.tournament.rev === cur.tournament.rev && JSON.stringify(next.live) === JSON.stringify(cur.live) && sameHost(next.host, cur.host) && sameActivity(next.activity, cur.activity)) return;
+    // The same for its logo's version (lib/logo/logo.ts), which is no part of the rev either.
+    if (next.logo === undefined && cur.logo !== undefined) next = { ...next, logo: cur.logo };
+    if (next.tournament.rev === cur.tournament.rev && JSON.stringify(next.live) === JSON.stringify(cur.live) && sameHost(next.host, cur.host) && sameActivity(next.activity, cur.activity) && next.logo === cur.logo) return;
     latest.current = next;
     setData(next);
   }, []);
@@ -443,7 +455,10 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
             <Share2 className="w-4 h-4" aria-hidden /> Share
           </button>
         </div>
-        <h1 className="relative mt-3 font-display text-[28px] sm:text-[40px] leading-[1.05] break-words">{t.name}</h1>
+        <div className="relative mt-3 flex items-center gap-3 sm:gap-4">
+          <EventLogo kind="tournament" code={code} v={logo} name={t.name} size={72} sizeClass="h-14 w-14 sm:h-[72px] sm:w-[72px]" />
+          <h1 className="min-w-0 font-display text-[28px] sm:text-[40px] leading-[1.05] break-words">{t.name}</h1>
+        </div>
         <div className="relative mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[14px] text-white/80">
           {t.settings.venue && (
             <Link href={turfPath({ id: t.settings.venue.id, slug: t.settings.venue.slug })} className="inline-flex items-center gap-1.5 hover:text-white underline-offset-2 hover:underline">
@@ -628,6 +643,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 {/* The league's fixtures made from matches per team, for a tournament already running (lib/tournament/autoFixtures.ts). */}
                 {autoFits(t) && <ManageRow icon={<ListPlus className="w-5 h-5" />} title={AUTO_COPY.row} sub={AUTO_COPY.rowSub} onClick={() => setOpen({ kind: "auto" })} />}
                 <ManageRow icon={<Settings2 className="w-5 h-5" />} title="Settings" sub="Name, overs, points, venue and dates" onClick={() => setOpen({ kind: "settings" })} />
+                <ManageRow icon={<ImagePlus className="w-5 h-5" />} title={LOGO_COPY.row} sub={LOGO_COPY.rowSub(logo > 0)} onClick={() => setOpen({ kind: "logo" })} />
                 <ManageRow icon={<Award className="w-5 h-5" />} title="Awards" sub={t.settings.awards ? "Which ones, their names, and the winners" : "MVP, best batter, your own awards and more"} onClick={() => setOpen({ kind: "awards" })} />
                 {/* Managers and scorers: the organiser's own to choose (lib/tournament/helpers.ts). */}
                 {can.host && <ManageRow icon={<Users className="w-5 h-5" />} title={HELPER_COPY.row} sub={HELPER_COPY.rowSubUnknown} onClick={() => setOpen({ kind: "helpers" })} />}
@@ -764,6 +780,13 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       {open?.kind === "helpers" && secret && <HelpersSheet code={code} secret={secret} onClose={() => setOpen(null)} />}
       {open?.kind === "settings" && <SettingsSheet t={t} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "awards" && <AwardsSheet t={t} leaders={leaders} send={send} onClose={() => setOpen(null)} />}
+      {open?.kind === "logo" && (
+        <Sheet title={LOGO_COPY.title} subtitle={LOGO_COPY.subtitle("tournament")} onClose={() => setOpen(null)}>
+          <div className="px-4 pt-3 pb-2">
+            <LogoPicker kind="tournament" code={code} name={t.name} v={logo} secret={secret} onChange={setLogo} />
+          </div>
+        </Sheet>
+      )}
       {open?.kind === "team" && <TeamSheet t={t} team={open.team} send={send} onClose={() => setOpen(null)} />}
     </div>
   );

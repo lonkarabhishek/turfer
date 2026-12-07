@@ -171,6 +171,8 @@ export function toAuction(v: unknown): Auction | null {
     updated: int(v.updated, 0) ?? 0,
     // Added by the server to what the database answered: the tournament it is for, by name.
     ...(isObj(v.tournament) && typeof v.tournament.code === "string" && AUCTION_CODE_RE.test(v.tournament.code) && str(v.tournament.name, 60) ? { tournament: { code: v.tournament.code, name: v.tournament.name as string } } : {}),
+    // And its own logo's version (lib/logo/logo.ts): 0 for none; left out when the server could not ask.
+    ...(typeof v.logo === "number" && Number.isInteger(v.logo) && v.logo >= 0 && v.logo <= 1_000_000 ? { logo: v.logo } : {}),
   };
 }
 

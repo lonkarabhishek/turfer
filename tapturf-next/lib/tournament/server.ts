@@ -3,6 +3,7 @@ import { revalidateTag, unstable_cache } from "next/cache";
 import { createReadOnlyClient } from "../supabase/server";
 import { derive } from "../cricket/scoring";
 import { getLive, liveWriteClient, liveWriteKey, type LiveRow } from "../live/server";
+import { logoVersion } from "../logo/server";
 import { isLiveBoard, sanitizeLive } from "../live/match";
 import { liveIdleClosed } from "../live/types";
 import { toViewCount, type ViewCount } from "../live/views";
@@ -317,15 +318,17 @@ export async function tournamentView(code: string, fresh = false): Promise<Tourn
   const now = Date.now();
   const linked = t.fixtures.filter((f) => f.live && !f.result).slice(-LIVE_READS);
   // The organiser is read beside the live scorecards, only for a tournament that is on. It never rejects.
-  const [pairs, host, activity] = await Promise.all([
+  const [pairs, host, activity, logo] = await Promise.all([
     Promise.all(linked.map(async (f) => [String(f.id), await liveOf(t, f, now)] as const)),
     t.status === "on" ? getTournamentHost(code) : HOST_UNKNOWN,
     // Its log of changes rides in the same answer (the newest few; the rest are asked for only when "Show all" is tapped). It never rejects.
     t.status === "on" ? getTournamentActivity(code, fresh) : ACTIVITY_UNKNOWN,
+    // Its logo's version, kept a minute under the tournament's own tag (lib/logo/server.ts). It never rejects; null: it could not be asked.
+    t.status === "on" ? logoVersion("tournament", code, fresh) : null,
   ]);
   const live: Record<string, LiveNow> = {};
   for (const [id, l] of pairs) if (l) live[id] = l;
-  return { tournament: t, live, at: Date.now(), ...(host.known ? { host: host.host } : {}), ...(activity.known ? { activity: pollActivity(activity.log) } : {}) };
+  return { tournament: t, live, at: Date.now(), ...(host.known ? { host: host.host } : {}), ...(activity.known ? { activity: pollActivity(activity.log) } : {}), ...(logo !== null ? { logo } : {}) };
 }
 
 /** The same, once per render: the page's metadata and body share one. */

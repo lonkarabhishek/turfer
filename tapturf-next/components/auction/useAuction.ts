@@ -54,6 +54,8 @@ export type LiveAuction = {
   apply: (view: Auction | null | undefined) => void;
   /** Read it again now. */
   refresh: () => void;
+  /** The organiser changed the logo on this page: its new version (0: taken off), shown at once. */
+  setLogo: (v: number) => void;
 };
 
 export function useAuction(initial: Auction, serverNowAtRender: number): LiveAuction {
@@ -73,12 +75,21 @@ export function useAuction(initial: Auction, serverNowAtRender: number): LiveAuc
 
   const serverNow = useCallback(() => Date.now() + offsetRef.current, []);
 
+  // The logo's version this page shows (lib/logo/logo.ts). It is not part of the auction's rev, so it is followed on its own.
+  const logoRef = useRef(initial.logo ?? 0);
   const apply = useCallback((view: Auction | null | undefined) => {
     if (!view || view.rev < revRef.current) return;
-    // The same rev is the same auction; only a removed marker replaces it.
-    if (view.rev === revRef.current && view.status !== "removed") return;
+    // A view that says nothing of the logo (an answer the server could not ask it for) keeps the one shown.
+    const logo = view.logo ?? logoRef.current;
+    // The same rev is the same auction; only a removed marker, or another logo, replaces it.
+    if (view.rev === revRef.current && view.status !== "removed" && logo === logoRef.current) return;
     revRef.current = view.rev;
-    setAuction(view);
+    logoRef.current = logo;
+    setAuction(view.logo === logo ? view : { ...view, logo });
+  }, []);
+  const setLogo = useCallback((v: number) => {
+    logoRef.current = v;
+    setAuction((a) => ({ ...a, logo: v }));
   }, []);
 
   const inflight = useRef<Promise<void> | null>(null);
@@ -234,7 +245,7 @@ export function useAuction(initial: Auction, serverNowAtRender: number): LiveAuc
     };
   }, [code, dueAt, read, serverNow]);
 
-  return useMemo(() => ({ auction, joined, stale, serverNow, startNow: serverNowAtRender, apply, refresh }), [auction, joined, stale, serverNow, serverNowAtRender, apply, refresh]);
+  return useMemo(() => ({ auction, joined, stale, serverNow, startNow: serverNowAtRender, apply, refresh, setLogo }), [auction, joined, stale, serverNow, serverNowAtRender, apply, refresh, setLogo]);
 }
 
 /**
