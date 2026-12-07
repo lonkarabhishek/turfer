@@ -712,7 +712,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
 
       <TeamOwners t={t} className={shown("table")} />
 
-      <TournamentSquads auction={auction} className={shown("table")} />
+      <TournamentSquads auction={auction} ownerPlays={auctionPlays} className={shown("table")} />
 
       <TournamentActivity code={code} data={data} res={res} now={now} className={shown("activity")} />
 

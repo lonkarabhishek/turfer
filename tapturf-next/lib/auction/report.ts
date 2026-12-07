@@ -1,3 +1,4 @@
+import { OWNER_ROW, playingOwner } from "./tags";
 import { squadOf, teamMoney, topBuys, totals } from "./rules";
 import { ROLE_LABEL, type Auction, type HistoryItem, type Player, type Team } from "./types";
 import type { Cell, Sheet } from "./xlsx";
@@ -131,8 +132,11 @@ export function fileBase(name: string): string {
 }
 
 /** A team's squad as text to paste into a chat. */
-export function squadText(a: Auction, team: Team, fmt: (n: number) => string): string {
+export function squadText(a: Auction, team: Team, fmt: (n: number) => string, ownerPlays = false): string {
   const m = teamMoney(team, a.players, a.settings);
-  const lines = squadOf(a, team.id).map((p, i) => `${i + 1}. ${p.name}${p.role ? ` (${ROLE_LABEL[p.role]})` : ""} - ${fmt(p.price ?? 0)}${p.retained ? " (pre-selected)" : ""}`);
-  return [`${team.name} - ${a.name}`, ...lines, `Spent ${fmt(m.spent)}, ${fmt(m.left)} left`].join("\n");
+  const squad = squadOf(a, team.id);
+  // An owner who also plays (lib/auction/tags.ts): a line of their own first, or marked on their own row when they are one of the players.
+  const po = playingOwner(team.owner, ownerPlays, squad);
+  const lines = squad.map((p, i) => `${i + 1}. ${p.name}${p.role ? ` (${ROLE_LABEL[p.role]})` : ""}${po?.player === p.id ? " (owner)" : ""} - ${fmt(p.price ?? 0)}${p.retained ? " (pre-selected)" : ""}`);
+  return [`${team.name} - ${a.name}`, ...(po && po.player === null ? [`${OWNER_ROW.plays}: ${po.name}`] : []), ...lines, `Spent ${fmt(m.spent)}, ${fmt(m.left)} left`].join("\n");
 }

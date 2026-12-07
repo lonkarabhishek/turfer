@@ -144,9 +144,9 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
     // Live player auctions: the front door only (an auction's own pages are user-made and never listed).
     {
       url: `${BASE}/auction`,
-      lastModified: new Date("2026-12-05"),
+      lastModified: new Date("2026-12-07"),
       changeFrequency: "monthly" as const,
-      priority: 0.7,
+      priority: 0.8,
     },
     // TapTurf Arcade: the hub and a page per game (lib/arcade/games.ts).
     {

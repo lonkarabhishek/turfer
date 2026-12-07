@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Check, Copy, Image as ImageIcon, Share2, Trophy } from "lucide-react";
 import { money, squadOf, teamMoney, topBuys, totals } from "@/lib/auction/rules";
 import { squadText } from "@/lib/auction/report";
+import { OWNER_ROW, playingOwner } from "@/lib/auction/tags";
 import type { Auction, Player, Team } from "@/lib/auction/types";
 import { OwnerLine } from "./OwnerTag";
 import { CardRow, MedalPhoto, usePlayerCards } from "./PlayerCard";
@@ -224,7 +225,10 @@ function SquadCard({ auction, team, canShare, onPoster }: { auction: Auction; te
   const ownerTag = cards?.owners[team.id];
   const ownerPlays = cards?.ownerPlays.includes(team.id) ?? false;
   const shown = all || squad.length <= SQUAD_SHOWN ? squad : squad.slice(0, SQUAD_SHOWN - 1);
-  const text = () => squadText(auction, team, (n) => money(n, unit));
+  // An owner who also plays is one of the squad: first on the list (or marked on their own row), with no price.
+  const po = playingOwner(team.owner, ownerPlays, squad);
+  const ownerRow = po && po.player === null ? po : null;
+  const text = () => squadText(auction, team, (n) => money(n, unit), ownerPlays);
 
   useEffect(() => {
     if (!copied) return;
@@ -279,12 +283,26 @@ function SquadCard({ auction, team, canShare, onPoster }: { auction: Auction; te
       </div>
 
       <div className="flex-1 px-2 pt-2">
-        {squad.length === 0 ? (
+        {squad.length === 0 && !ownerRow ? (
           <p className="px-2 py-4 text-sm" style={{ color: "var(--au-dim)" }}>
             No players yet.
           </p>
         ) : (
           <ol className="divide-y divide-white/5">
+            {ownerRow && (
+              <li data-owner-row="" className="flex items-center gap-2.5 px-2 py-2">
+                <span className="w-5 shrink-0" aria-hidden />
+                <span aria-hidden className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold text-white ring-1 ring-white/20" style={{ background: team.color }}>
+                  {ownerRow.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-[14.5px] font-bold leading-tight">{ownerRow.name}</p>
+                  <p className="mt-1">
+                    <span className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white/85">{OWNER_ROW.plays}</span>
+                  </p>
+                </div>
+              </li>
+            )}
             {shown.map((p, i) => (
               <li key={p.id}>
                 <CardRow player={p} className="flex items-center gap-2.5 px-2 py-2">
@@ -292,9 +310,10 @@ function SquadCard({ auction, team, canShare, onPoster }: { auction: Auction; te
                   <MedalPhoto code={auction.code} player={p} size={34} rounded="rounded-full" />
                   <div className="min-w-0 flex-1">
                     <p className="break-words text-[14.5px] font-bold leading-tight">{p.name}</p>
-                    {(p.role || p.retained) && (
+                    {(p.role || p.retained || po?.player === p.id) && (
                       <p className="mt-1 flex flex-wrap items-center gap-1.5">
                         <RoleBadge role={p.role} long />
+                        {po?.player === p.id && <span data-owner-row="" className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white/85">{OWNER_ROW.tag}</span>}
                         {p.retained && <span className="rounded-full border border-amber-300/50 bg-amber-300/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-amber-200">pre-selected</span>}
                       </p>
                     )}

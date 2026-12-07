@@ -81,7 +81,7 @@ export function ownerWords(owner: string | null | undefined, tag: PlayerTag | nu
 export const PLAYS_WORD = "also plays";
 export const PLAYS_COPY = {
   toggle: "The owner also plays",
-  toggleSub: "Shown beside the owner's name, and the owner's name is added to the team's list of names for scoring. It does not count in the squad's size or its money.",
+  toggleSub: "The owner is listed first in the team's squad, here and on its tournament's page, and is in the team's list of names for scoring. It does not count in the squad's size or its money.",
   needsName: "Type the owner's name first.",
   owner: "Owner",
 } as const;
@@ -103,3 +103,22 @@ export function namesWithOwner(names: readonly string[], owner: string | null | 
   if (!plays || !o || names.some((n) => n.trim().toLowerCase() === o.toLowerCase())) return [...names];
   return [o, ...names];
 }
+
+/**
+ * The owner as one of the squad, when the organiser said the owner also plays (the site owner, 7 Dec 2026, of his
+ * own auction: "i edited my auction teams to enable owner also plays toggle but it hasn't reflected in the squads
+ * and then in the tournament squads as well"). Null when the owner does not play or has no name. `player`: the
+ * squad's own player who is the owner (the same name, any case and spacing), so that row is marked and the owner
+ * is never listed twice; null when the owner is not among them, and then gets a row of their own, first. The
+ * owner is still no lot of the auction: no price, and not counted in the squad's size or its money.
+ */
+export type PlayingOwner = { name: string; player: number | null };
+export function playingOwner(owner: string | null | undefined, plays: boolean, squad: readonly { id: number; name: string }[]): PlayingOwner | null {
+  const o = owner ? owner.trim().replace(/\s+/g, " ") : "";
+  if (!plays || !o) return null;
+  const same = squad.find((p) => p.name.trim().replace(/\s+/g, " ").toLowerCase() === o.toLowerCase());
+  return { name: o, player: same ? same.id : null };
+}
+
+/** What the owner's own row says where a price would be, and the mark on a player who is the owner. */
+export const OWNER_ROW = { tag: "Owner", plays: "Owner, also plays" } as const;

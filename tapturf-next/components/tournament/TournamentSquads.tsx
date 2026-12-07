@@ -6,6 +6,7 @@ import { ChevronRight, Gavel } from "lucide-react";
 import { readAuction, readAuctionTags } from "@/components/auction/api";
 import { money } from "@/lib/auction/rules";
 import { auctionSquads } from "@/lib/auction/squads";
+import { OWNER_ROW, playingOwner } from "@/lib/auction/tags";
 import { ROLE_LABEL, type Auction } from "@/lib/auction/types";
 
 /**
@@ -63,7 +64,8 @@ export function useAuctionOwnerPlays(auction: Auction | null): number[] {
 }
 const NO_PLAYS: number[] = [];
 
-export function TournamentSquads({ auction, className = "" }: { auction: Auction | null; className?: string }) {
+/** ownerPlays: the ids of the auction's teams whose owner also plays (useAuctionOwnerPlays): that owner leads the team's squad. */
+export function TournamentSquads({ auction, ownerPlays = NO_PLAYS, className = "" }: { auction: Auction | null; ownerPlays?: readonly number[]; className?: string }) {
   if (!auction) return null;
   const squads = auctionSquads(auction);
   const unit = auction.settings.unit;
@@ -99,32 +101,45 @@ export function TournamentSquads({ auction, className = "" }: { auction: Auction
         </Link>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {squads.map(({ team, players }) => (
+        {squads.map(({ team, players }) => {
+          const po = playingOwner(team.owner, ownerPlays.includes(team.id), players);
+          const ownerRow = po && po.player === null ? po : null;
+          const count = players.length + (ownerRow ? 1 : 0);
+          return (
           <details key={team.id} className="group rounded-2xl border border-primary-200 bg-white open:shadow-soft" open={squads.length <= 3}>
             <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
               <span className="h-8 w-1.5 shrink-0 rounded-full" style={{ background: team.color }} aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] font-bold text-primary-900">{team.name}</span>
                 <span className="block text-[12px] text-primary-500">
-                  {players.length} {players.length === 1 ? "player" : "players"}
+                  {count} {count === 1 ? "player" : "players"}
                 </span>
               </span>
               <ChevronRight className="h-4 w-4 shrink-0 text-primary-400 transition-transform group-open:rotate-90" aria-hidden />
             </summary>
             <ol className="border-t border-primary-100 px-4 py-2">
+              {ownerRow && (
+                <li data-owner-row="" className="flex items-baseline gap-2 py-1.5 text-[14px]">
+                  <span className="w-5 shrink-0 text-right tabular-nums text-primary-400">1</span>
+                  <span className="min-w-0 flex-1 font-semibold text-primary-900">{ownerRow.name}</span>
+                  <span className="shrink-0 text-primary-700">{OWNER_ROW.tag}</span>
+                </li>
+              )}
               {players.map((p, i) => (
                 <li key={p.id} className="flex items-baseline gap-2 py-1.5 text-[14px]">
-                  <span className="w-5 shrink-0 text-right tabular-nums text-primary-400">{i + 1}</span>
+                  <span className="w-5 shrink-0 text-right tabular-nums text-primary-400">{i + 1 + (ownerRow ? 1 : 0)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="font-semibold text-primary-900">{p.name}</span>
                     {p.role && <span className="text-primary-500"> · {ROLE_LABEL[p.role]}</span>}
+                    {po?.player === p.id && <span className="text-primary-500"> · {OWNER_ROW.tag}</span>}
                   </span>
                   <span className="shrink-0 tabular-nums text-primary-700">{p.retained ? "Kept" : money(p.price, unit)}</span>
                 </li>
               ))}
             </ol>
           </details>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

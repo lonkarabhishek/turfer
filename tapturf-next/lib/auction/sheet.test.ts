@@ -155,6 +155,13 @@ test("the reports agree with the auction", () => {
   assert.equal(fileBase(A.name), "sunday-premier-league-auction");
   assert.equal(fileBase("!!!"), "tapturf-auction");
   assert.equal(squadText(A, A.teams[0], (n) => money(n, "points")), "Titans - Sunday Premier League!\n1. Imran (All-rounder) - 1,500 pts (pre-selected)\n2. Rohan (Batter) - 4,000 pts\nSpent 5,500 pts, 4,500 pts left");
+  // An owner who also plays is on the squad's text too: a line of their own first, or marked on their own row.
+  const fmt = (n: number) => money(n, "points");
+  const owned = (owner: string | null) => ({ ...A.teams[0], owner });
+  assert.equal(squadText(A, owned("Asha Rao"), fmt, true), "Titans - Sunday Premier League!\nOwner, also plays: Asha Rao\n1. Imran (All-rounder) - 1,500 pts (pre-selected)\n2. Rohan (Batter) - 4,000 pts\nSpent 5,500 pts, 4,500 pts left");
+  assert.equal(squadText(A, owned(" rohan "), fmt, true), "Titans - Sunday Premier League!\n1. Imran (All-rounder) - 1,500 pts (pre-selected)\n2. Rohan (Batter) (owner) - 4,000 pts\nSpent 5,500 pts, 4,500 pts left");
+  assert.equal(squadText(A, owned("Asha Rao"), fmt, false), squadText(A, A.teams[0], fmt), "an owner who does not play is not on it");
+  assert.equal(squadText(A, owned(null), fmt, true), squadText(A, A.teams[0], fmt), "nor one with no name");
 });
 
 test("the whole workbook writes and reads back", async () => {

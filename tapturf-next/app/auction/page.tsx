@@ -1,18 +1,26 @@
 import type { Metadata } from "next";
 import { AuctionHome } from "@/components/auction/AuctionHome";
+import { AUCTION_DESCRIPTION, AUCTION_TITLE, auctionJsonLd } from "@/lib/auction/home";
+import { DEFAULT_OG_IMAGE, OG_BASE, ROBOTS_INDEX, TWITTER_CARD } from "@/lib/seo/defaults";
+import { jsonLdHtml } from "@/lib/seo/jsonLd";
 
-// The player auction's front door: what it is, and where to start one. The title and description are
-// the site owner's to approve before this page goes live (new page, so new head text).
-const TITLE = "Cricket Player Auction: Run a Live Auction Free";
-const DESCRIPTION = "Run a live player auction for your cricket tournament: teams with a purse each, bids from the room or from owners' phones, a big screen for the hall, and final squads to share. Free on TapTurf.";
-
+// The player auction's front door: what it is, and where to start one. The title, the description, the questions
+// and the structured data are lib/auction/home.ts (the site owner asked for this page's SEO on 7 Dec 2026; the head
+// text is his to approve before it goes live). An auction's own pages stay out of search.
 export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
+  title: AUCTION_TITLE,
+  description: AUCTION_DESCRIPTION,
   alternates: { canonical: "/auction" },
-  openGraph: { title: `${TITLE} | TapTurf`, description: DESCRIPTION, url: "/auction", siteName: "TapTurf", locale: "en_IN", type: "website", images: [{ url: "/og-logo.png", width: 1200, height: 630, alt: "TapTurf" }] },
+  robots: ROBOTS_INDEX,
+  openGraph: { ...OG_BASE, title: `${AUCTION_TITLE} | TapTurf`, description: AUCTION_DESCRIPTION, url: "/auction", images: [DEFAULT_OG_IMAGE] },
+  twitter: TWITTER_CARD,
 };
 
 export default function AuctionHomePage() {
-  return <AuctionHome />;
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(auctionJsonLd()) }} />
+      <AuctionHome />
+    </>
+  );
 }

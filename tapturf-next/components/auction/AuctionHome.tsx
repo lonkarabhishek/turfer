@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight, ClipboardList, Eye, Gavel, MonitorPlay, ShieldCheck, Smartphone, Trophy, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { AUCTION_FAQ, AUCTION_LEAGUE } from "@/lib/auction/home";
 import { money, totals } from "@/lib/auction/rules";
 import { loadStore } from "@/lib/auction/store";
 import type { AuctionStatus, Team } from "@/lib/auction/types";
@@ -36,14 +37,8 @@ const STEPS: { title: string; line: string }[] = [
   { title: "Run it live", line: "Bring a player up, take the bids, and bring the hammer down. Purses, squads and the results keep themselves up to date." },
 ];
 
-const FAQ: { q: string; a: string }[] = [
-  { q: "Is it free?", a: "Yes. Setting up an auction, running it and sharing the results are all free." },
-  { q: "Is real money involved?", a: "No. Purses are play money to keep the auction fair. Nothing is paid on TapTurf." },
-  { q: "Do owners need an account?", a: "No, just their link. Each owner opens their own link on their phone and bids for their team. Only the organiser signs in, to start the auction." },
-  { q: "Can we run it in a hall with paddles?", a: "Yes. Pick \"In the room\" when you set it up: owners raise a paddle or a hand and your desk records each bid. Put the big screen on a projector so the whole hall sees the highest bid and the clock." },
-  { q: "Can players register themselves?", a: "Yes. Share the registration link: players sign in, then put in their name, role, numbers and a photo. Each one waits for your yes before it shows. You can also add players by hand or from a sheet." },
-  { q: "What do we get at the end?", a: "Every team's final squad with what each player went for, reports you can download, and posters to share." },
-];
+// The questions, and the words about local leagues, are lib/auction/home.ts: the page's structured data is built from the same list.
+const FAQ = AUCTION_FAQ;
 
 /* ------------------------------------------------------------------ */
 /* The preview: a drawing of the big screen, with made-up names        */
@@ -280,7 +275,7 @@ export function AuctionHome() {
               <span className="auction-gold">TapTurf player auction</span>
             </p>
             <h1 className="mt-3 text-[38px] font-extrabold leading-[1.04] tracking-tight sm:text-5xl lg:text-[56px]">
-              Run your tournament&apos;s player auction <span className="auction-gold">like the pros</span>
+              Run your cricket tournament&apos;s player auction <span className="auction-gold">like the pros</span>
             </h1>
             <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-white/80 sm:text-lg">Put every player on the block, take bids from the room or from each owner&apos;s phone, and bring the hammer down. The hall watches the highest bid, the clock and every SOLD on the big screen.</p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -344,6 +339,35 @@ export function AuctionHome() {
           <Link href="/auction/new" className="press-tight mt-7 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-primary-600 px-7 text-[16px] font-semibold text-white hover:bg-primary-900 sm:w-auto">
             <Gavel className="h-5 w-5" aria-hidden /> Start an auction
           </Link>
+        </div>
+      </section>
+
+      <section aria-labelledby="au-league" className="bg-white">
+        <div className="mx-auto w-full max-w-3xl px-4 pt-12 sm:px-6 sm:pt-16">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-accent-600">{AUCTION_LEAGUE.eyebrow}</p>
+          <h2 id="au-league" className="mt-1 font-display text-[28px] leading-[1.1] tracking-tight text-primary-900 sm:text-4xl">
+            {AUCTION_LEAGUE.title}
+          </h2>
+          <div className="mt-5 space-y-4 text-[16px] leading-relaxed text-primary-700">
+            {AUCTION_LEAGUE.paras.map((p) => (
+              <p key={p}>{p}</p>
+            ))}
+            <p>
+              {AUCTION_LEAGUE.after}{" "}
+              <Link href="/tournament/new" className="font-semibold text-accent-700 underline underline-offset-2">
+                start the tournament on TapTurf
+              </Link>{" "}
+              with the same teams, a points table and{" "}
+              <Link href="/tools/cricket-live-scorer" className="font-semibold text-accent-700 underline underline-offset-2">
+                live ball by ball scoring
+              </Link>
+              . Running it on paper instead? The{" "}
+              <Link href="/tools/cricket-tournament-scorer" className="font-semibold text-accent-700 underline underline-offset-2">
+                Cricket Tournament Manager
+              </Link>{" "}
+              keeps the table for you.
+            </p>
+          </div>
         </div>
       </section>
 

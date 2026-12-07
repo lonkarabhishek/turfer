@@ -71,6 +71,13 @@ export default function Page() {
                 </Link>{" "}
                 turns a match into a shareable image.
               </p>
+              <p>
+                Still picking the teams? Run a{" "}
+                <Link href="/auction" className="text-accent-700 font-semibold hover:underline">
+                  cricket player auction
+                </Link>{" "}
+                first: every team gets a purse, owners bid from the room or their phones, and the squads are ready when the tournament starts.
+              </p>
             </>
           ),
         },

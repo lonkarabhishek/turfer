@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { qrMatrix, qrPath, qrSide } from "@/lib/qr/qr";
 import { squadOf, teamMoney } from "@/lib/auction/rules";
+import { OWNER_ROW, playingOwner } from "@/lib/auction/tags";
 import type { Auction, Player, Team } from "@/lib/auction/types";
 import { MedalPhoto, usePlayerCards } from "./PlayerCard";
 import { Amount, RoleBadge, TeamMark, statsLine, teamOf } from "./ui";
@@ -72,6 +73,10 @@ export function SquadList({ auction, team, className = "" }: { auction: Auction;
   const squad = squadOf(auction, team.id);
   const m = teamMoney(team, auction.players, auction.settings);
   const unit = auction.settings.unit;
+  // An owner who also plays leads the squad (lib/auction/tags.ts); known inside <PlayerCards>, which reads who plays.
+  const cards = usePlayerCards();
+  const po = playingOwner(team.owner, cards?.ownerPlays.includes(team.id) ?? false, squad);
+  const ownerRow = po && po.player === null ? po : null;
   return (
     <div className={className}>
       <div className="flex items-center gap-3">
@@ -83,12 +88,25 @@ export function SquadList({ auction, team, className = "" }: { auction: Auction;
           </p>
         </div>
       </div>
-      {squad.length === 0 ? (
+      {squad.length === 0 && !ownerRow ? (
         <p className="mt-3 text-sm" style={{ color: "var(--au-dim)" }}>
           No players yet.
         </p>
       ) : (
         <ol className="mt-2 divide-y divide-white/5">
+          {ownerRow && (
+            <li data-owner-row="" className="flex items-center gap-3 px-2.5 py-2">
+              <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[15px] font-extrabold text-white ring-1 ring-white/20" style={{ background: team.color }}>
+                {ownerRow.name.slice(0, 1).toUpperCase()}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-bold leading-tight">{ownerRow.name}</p>
+                <p className="mt-0.5 text-[12px]" style={{ color: "var(--au-dim)" }}>
+                  {OWNER_ROW.plays}
+                </p>
+              </div>
+            </li>
+          )}
           {squad.map((p) => (
             <li key={p.id}>
               <PlayerRow
@@ -102,6 +120,11 @@ export function SquadList({ auction, team, className = "" }: { auction: Auction;
                     {p.retained && (
                       <p className="text-[11px]" style={{ color: "var(--au-dim)" }}>
                         pre-selected
+                      </p>
+                    )}
+                    {po?.player === p.id && (
+                      <p data-owner-row="" className="text-[11px]" style={{ color: "var(--au-dim)" }}>
+                        {OWNER_ROW.tag}
                       </p>
                     )}
                   </>

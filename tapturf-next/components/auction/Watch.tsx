@@ -1,11 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { MonitorPlay, Search, Share2, Trophy } from "lucide-react";
+import { MonitorPlay, Pencil, Search, Share2, Trophy } from "lucide-react";
 import { soldWords, totals } from "@/lib/auction/rules";
+import { deskSecret } from "@/lib/auction/store";
 import type { Auction, PlayerStatus } from "@/lib/auction/types";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { AuctionAd } from "@/components/ads/AuctionAd";
+import { myAuctions } from "./api";
 import { BidTicker, RecentSales } from "./Feed";
 import { PlayerRow, SquadList } from "./Lists";
 import { PlayerCards } from "./PlayerCard";
@@ -36,7 +39,37 @@ const FILTERS: [PlayerStatus | "all", string][] = [
   ["unsold", "Unsold"],
 ];
 
+const noStore = () => () => {};
+/** The signed-in account's own auctions, asked once per account in a tab (the watch page asks only to offer the organiser their desk). */
+let mineOf: { user: string; codes: Promise<string[]> } | null = null;
+
+/**
+ * Whether the person looking is this auction's organiser (the site owner, 7 Dec 2026: "give an edit option on the
+ * auction preview site if i am the organiser you know for easy edits"): this browser holds the desk's key, or the
+ * signed-in account is the one it is kept with. Never in the server's HTML, and a visitor who is neither is asked
+ * nothing more than the one list read a signed-in visitor's tab makes.
+ */
+function useIsOrganiser(code: string): boolean {
+  const { user } = useAuth();
+  const here = useSyncExternalStore(noStore, () => deskSecret(code) !== null, () => false);
+  const [mine, setMine] = useState<{ user: string; code: string } | null>(null);
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (!userId || here) return;
+    let off = false;
+    if (mineOf?.user !== userId) mineOf = { user: userId, codes: myAuctions().then((l) => (l ?? []).map((a) => a.code)) };
+    void mineOf.codes.then((codes) => {
+      if (!off && codes.includes(code)) setMine({ user: userId, code });
+    });
+    return () => {
+      off = true;
+    };
+  }, [userId, code, here]);
+  return here || (mine !== null && mine.user === userId && mine.code === code);
+}
+
 export function Watch({ initial, serverNow }: { initial: Auction; serverNow: number }) {
+  const organiser = useIsOrganiser(initial.code);
   const live = useAuction(initial, serverNow);
   const { auction } = live;
   const sound = useSound();
@@ -99,6 +132,13 @@ export function Watch({ initial, serverNow }: { initial: Auction; serverNow: num
           </header>
 
           <div className="mb-3 flex flex-wrap items-center gap-2">
+            {/* The organiser's way to the desk, where teams, players and settings are changed. */}
+            {organiser && (
+              <Link href={`/auction/${auction.code}/manage`} prefetch={false} data-organiser-edit="" className="auction-gold-fill inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[13px] font-bold">
+                <Pencil className="h-4 w-4" aria-hidden />
+                Edit auction
+              </Link>
+            )}
             <SoundButton on={sound.on} toggle={sound.toggle} />
             <button type="button" onClick={share} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 text-[13px] font-semibold text-white/90 hover:bg-white/10">
               <Share2 className="h-4 w-4" aria-hidden />

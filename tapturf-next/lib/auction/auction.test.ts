@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { mintAuctionCode, verifyAuctionCode } from "./codes";
 import { cleanText, opData, readBid, readCreate, readImage, readOp, readRegister } from "./payload";
 import { toAuction, toHistory, toManage, toMine } from "./read";
-import { PLAYS_COPY, PLAYS_WORD, namesWithOwner, ownerWords, readOwnerTags, readTags, toOwnerTags, toPlays, toTags } from "./tags";
+import { OWNER_ROW, PLAYS_COPY, PLAYS_WORD, namesWithOwner, ownerWords, playingOwner, readOwnerTags, readTags, toOwnerTags, toPlays, toTags } from "./tags";
 import { toOwners } from "./read";
 import { PRESELECTED, soldWords, bidCheck, bidChoices, clockLeft, keepRoom, money, nextBid, preselectedOf, settingsWhy, setsOf, shortAmount, squadOf, stepAt, stepsFor, teamMoney, topBuys, totals } from "./rules";
 import { auctionSquads, squadNames, teamsForTournament } from "./squads";
@@ -450,4 +450,15 @@ test("the owner also plays: the change, what is read, the words and the team's l
   assert.deepEqual(squadNames(a, "Titans"), [], "nobody is said to play unless told");
   assert.deepEqual(squadNames(a, "Kings", [2]), [], "an owner with no name adds nobody");
   for (const s of Object.values(PLAYS_COPY)) assert.doesNotMatch(s, /\bbook|!/i);
+});
+
+test("an owner who also plays is one of the squad: a row of their own first, or their own player's row marked", () => {
+  const squad = [{ id: 4, name: "Ravi" }, { id: 9, name: "Kiran  Patil" }];
+  assert.deepEqual(playingOwner("Asha Rao", true, squad), { name: "Asha Rao", player: null });
+  assert.deepEqual(playingOwner("  asha   rao ", true, []), { name: "asha rao", player: null }, "tidied, and a squad with nobody bought still has its owner");
+  assert.deepEqual(playingOwner(" kiran patil", true, squad), { name: "kiran patil", player: 9 }, "the owner is one of the players: that row, never twice");
+  assert.equal(playingOwner("Asha Rao", false, squad), null, "an owner who does not play is not in the squad");
+  for (const none of [null, undefined, "", "   "]) assert.equal(playingOwner(none, true, squad), null);
+  assert.deepEqual(OWNER_ROW, { tag: "Owner", plays: "Owner, also plays" });
+  assert.match(PLAYS_COPY.toggleSub, /listed first in the team's squad/);
 });
