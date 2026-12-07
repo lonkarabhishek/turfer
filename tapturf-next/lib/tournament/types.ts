@@ -279,8 +279,8 @@ export type CreateResponse = { code: string; rev: number } | { error: Tournament
 export type CreateTaken = { error: "taken"; code: string };
 export type PatchResponse = { ok: true; rev: number; view: TournamentGetResponse | null } | { error: TournamentError; field?: string };
 
-/** A tournament of the signed-in organiser (GET /api/tournament/mine). */
-export type MineItem = { code: string; name: string; format: Format; status: "on" | "removed"; teams: number; fixtures: number; played: number; createdAt: string; updatedAt: string };
+/** A tournament of the signed-in organiser (GET /api/tournament/mine), or one they help with (role: lib/tournament/helpers.ts). */
+export type MineItem = { code: string; name: string; format: Format; status: "on" | "removed"; teams: number; fixtures: number; played: number; createdAt: string; updatedAt: string; role?: "manager" | "scorer" };
 
 export function tournamentUrl(origin: string, code: string): string {
   return `${origin.replace(/\/$/, "")}/tournament/${code}`;

@@ -19,7 +19,8 @@ export const STORE_MAX = 30;
 /** A "Score live" hand-off is taken by the scorer within this long, or not at all. */
 export const HANDOFF_FOR_MS = 30 * 60_000;
 
-export type StoreEntry = { secret: string; name: string; at: number; acct?: string };
+/** role: this phone's secret is a helper's (a manager's or a scorer's, lib/tournament/helpers.ts); absent, the organiser's own. */
+export type StoreEntry = { secret: string; name: string; at: number; acct?: string; role?: "manager" | "scorer" };
 export type Store = { v: 1; list: Record<string, StoreEntry> };
 
 const EMPTY: Store = { v: 1, list: {} };
@@ -39,6 +40,7 @@ export function readStore(raw: string | null): Store {
           name: typeof e.name === "string" ? e.name.slice(0, 60) : "",
           at: typeof e.at === "number" && Number.isFinite(e.at) ? e.at : 0,
           ...(typeof e.acct === "string" && e.acct.length <= 64 ? { acct: e.acct } : {}),
+          ...(e.role === "manager" || e.role === "scorer" ? { role: e.role } : {}),
         };
       }
     }
@@ -162,6 +164,14 @@ const set = (k: string, v: string) => {
 
 export const loadStore = (): Store => (typeof window === "undefined" ? EMPTY : readStore(get(TOURNAMENTS_KEY)));
 export const saveEntry = (code: string, e: StoreEntry) => set(TOURNAMENTS_KEY, JSON.stringify(keep(loadStore(), code, e)));
+/** This phone keeps the tournament no longer (a helper taken off: its secret is of no use). */
+export const forgetEntry = (code: string) => {
+  const s = loadStore();
+  if (!s.list[code]) return;
+  const { [code]: _gone, ...rest } = s.list;
+  void _gone;
+  set(TOURNAMENTS_KEY, JSON.stringify({ v: 1, list: rest } satisfies Store));
+};
 export const secretFor = (code: string): string | null => loadStore().list[code]?.secret ?? null;
 export const loadHandoff = (): ScoreHandoff | null => readHandoff(get(SCORE_HANDOFF_KEY));
 export const saveHandoff = (h: ScoreHandoff) => set(SCORE_HANDOFF_KEY, JSON.stringify(h));

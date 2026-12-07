@@ -79,7 +79,8 @@ const repoDef = (fn) => {
   const [s, f] = fn.split(".");
   let last = null;
   for (const file of FILES) {
-    if (file === NAME) continue;
+    // Only the files before this one: a later file may make one of these again (20261225_tournament_helpers.sql does, public.tournament_update), and the header says what this file was written against.
+    if (file >= NAME) continue;
     const txt = fs.readFileSync(`${M}/${file}`, "utf8");
     const re = new RegExp(`create\\s+(?:or\\s+replace\\s+)?function\\s+${s}\\.${f}\\s*\\(`, "gi");
     for (let m; (m = re.exec(txt)); ) {

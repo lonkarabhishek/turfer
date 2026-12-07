@@ -99,6 +99,13 @@ export const TOURNAMENT_ON_TURF_PAGE = "tournament_on_turf_page";
 export const TOURNAMENT_NOTE = "tournament_note";
 
 /**
+ * Someone is told that a tournament's organiser added them as a manager or a scorer
+ * (20261225_tournament_helpers.sql, public.tournament_helper_add; metadata {code, role}): it opens the tournament
+ * and asks for this phone's access (?manage=1, as the Me tab's own link does).
+ */
+export const TOURNAMENT_HELPER_ADDED = "tournament_helper_added";
+
+/**
  * A host is told once that their match or tournament, started before the Live page, now shows on it
  * (20261207_live_public_notice.sql; metadata {kind, code} and, for a match, the tool that scored it: the choice of
  * Private is under Manage, Settings on a tournament's page, and where a match is shared in its scorer).
@@ -149,6 +156,8 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   // The way to take it off the turf's page is the tournament's own venue, under Manage on its page.
   if (type === TOURNAMENT_ON_TURF_PAGE) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}`, label: "Open the tournament" } : null;
   if (type === TOURNAMENT_NOTE) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}`, label: "Open the tournament" } : null;
+  // The tournament's page, asked for this phone's access as it opens.
+  if (type === TOURNAMENT_HELPER_ADDED) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}?manage=1`, label: "Open the tournament" } : null;
   if (type === LISTING_REQUEST_NEW) return { href: "/admin#turfs-sent-in", label: "Open Turfs sent in" };
   // The way to make it private is the tournament's own settings, or the scorer that scored the match.
   if (type === LIVE_NOW_PUBLIC) {

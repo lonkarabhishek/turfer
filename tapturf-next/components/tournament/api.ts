@@ -1,4 +1,5 @@
 import { hasSignIn, signInKnown, signInToken } from "@/lib/account/client";
+import type { HelperError, HelperRole, HelpersList } from "@/lib/tournament/helpers";
 import type { CreateBody, CreateResponse, MineItem, Op, PatchResponse, TournamentError, TournamentGetResponse } from "@/lib/tournament/types";
 
 /**
@@ -56,11 +57,20 @@ export function changeTournament(code: string, secret: string, op: Op) {
   return call<PatchResponse>(`/api/tournament/${code}`, { method: "PATCH", body: JSON.stringify({ secret, ...op }) });
 }
 
-/** Keep it with this device's account, or, on another device of that account, let this device manage it. */
+/** Keep it with this device's account, or, on another device of that account, let this device manage it; for a manager or a scorer the organiser added, this device gets their access (role). */
 export async function claimTournament(code: string, secret: string) {
   const t = await token();
   if (!t) return { status: 401, body: { error: "login" as const } };
-  return call<{ kept: true; device: boolean; account: string }>(`/api/tournament/${code}/claim`, { method: "POST", body: JSON.stringify({ secret }) }, t);
+  return call<{ kept: true; device: boolean; account: string; role?: HelperRole }>(`/api/tournament/${code}/claim`, { method: "POST", body: JSON.stringify({ secret }) }, t);
+}
+
+/** The organiser's managers and scorers: the list, someone added, or a role changed (none: taken off). Every answer is the list after it. */
+export type HelpersAsk = { do: "list" } | { do: "add"; username: string; role: HelperRole } | { do: "set"; n: number; role: HelperRole | "none" };
+export async function tournamentHelpers(code: string, secret: string, ask: HelpersAsk): Promise<HelpersList | { error: HelperError | "off" }> {
+  const r = await call<HelpersList>(`/api/tournament/${code}/helpers`, { method: "POST", body: JSON.stringify({ secret, ...ask }) });
+  const b = r.body as Partial<HelpersList> & { error?: string };
+  if (Array.isArray(b.list) && typeof b.max === "number") return { list: b.list, max: b.max };
+  return { error: (b.error ?? "unavailable") as HelperError | "off" };
 }
 
 export async function myTournaments(): Promise<MineItem[] | null> {

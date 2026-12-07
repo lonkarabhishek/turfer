@@ -312,7 +312,7 @@ export function PlayerSheet({ desk, player, onClose }: { desk: DeskCtx; player: 
  * The TapTurf profile that is this player's (or, on a team's form, its owner's): a search for signed-in
  * organisers, and the one picked. `label` and `hint` are the player form's own words unless given.
  */
-export function LinkPlayer({ uid, username, onPick, onClear, label = "Link a TapTurf player", hint = "Picking one fills in the name if it is empty. Only people who let others find them show up." }: { uid: string; username: string | null; onPick: (hit: PlayerHit) => void; onClear: () => void; label?: string; hint?: string }) {
+export function LinkPlayer({ uid, username, onPick, onClear, label = "Link a TapTurf player", hint = "Picking one fills in the name if it is empty. Only people who let others find them show up.", optional = true }: { uid: string; username: string | null; onPick: (hit: PlayerHit) => void; onClear: () => void; label?: string; hint?: string; optional?: boolean }) {
   const { user, settled } = useAuth();
   const [q, setQ] = useState("");
   const [result, setResult] = useState<{ q: string; players: PlayerHit[] } | { q: string; error: true } | null>(null);
@@ -341,7 +341,7 @@ export function LinkPlayer({ uid, username, onPick, onClear, label = "Link a Tap
   return (
     <div>
       <label htmlFor={`${uid}-link`} className={labelCls}>
-        {label} <span className="font-normal text-primary-500">(optional)</span>
+        {label} {optional && <span className="font-normal text-primary-500">(optional)</span>}
       </label>
       {username ? (
         <div className="flex items-center gap-2 rounded-xl border border-accent-200 bg-accent-50 py-1.5 pl-3.5 pr-1.5">
@@ -354,7 +354,7 @@ export function LinkPlayer({ uid, username, onPick, onClear, label = "Link a Tap
       ) : !settled ? (
         <div className="h-12 rounded-xl bg-primary-50" aria-hidden />
       ) : !user ? (
-        <p className="rounded-xl bg-primary-50 px-3.5 py-3 text-[14px] leading-snug text-primary-600">Finding a TapTurf player needs a sign-in. You can leave this out.</p>
+        <p className="rounded-xl bg-primary-50 px-3.5 py-3 text-[14px] leading-snug text-primary-600">Finding a TapTurf player needs a sign-in.{optional ? " You can leave this out." : ""}</p>
       ) : (
         <>
           <div className="relative">

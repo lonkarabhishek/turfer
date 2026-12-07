@@ -22,13 +22,15 @@ import { activityWhen, sameActivity, takenDownLine } from "@/lib/tournament/acti
 import { dayLabel, fixtureTitle, groupFixtures, timeLabel, whenLabel } from "@/lib/tournament/format";
 import { hostNote, sameHost } from "@/lib/tournament/host";
 import { formatLabel, qualifyWord, resolve, type Resolution, type Resolved } from "@/lib/tournament/standings";
-import { loadStore, newSecret, saveEntry, saveHandoff } from "@/lib/tournament/store";
+import { forgetEntry, loadStore, newSecret, saveEntry, saveHandoff } from "@/lib/tournament/store";
+import { HELPER_COPY, mayDo, powers, toRole, type Role } from "@/lib/tournament/helpers";
 import { TOURNAMENT_LIVE_POLL_MS, TOURNAMENT_POLL_MS, TOURNAMENT_POLL_TIMEOUT_MS, tournamentUrl, type Op, type Playoffs, type Team, type Tournament, type TournamentGetResponse } from "@/lib/tournament/types";
 import { changeTournament, claimTournament, errorText, readTournament } from "./api";
 import { TournamentAwards, useAwardLeaders } from "./TournamentAwards";
 import { AutoFixturesSheet, AwardsSheet, FixtureSheet, HostLine, ManageRow, ResultSheet, SettingsSheet, TeamSheet } from "./OrganiserSheets";
 import { TOSS_PATH, tossHref } from "@/lib/tools/tossMatch";
 import { AUTO_COPY, autoFits } from "@/lib/tournament/autoFixtures";
+import { HelpersSheet } from "./HelpersSheet";
 import { ShareSheet } from "./ShareSheet";
 import { TournamentActivity } from "./TournamentActivity";
 import { TournamentAbout } from "./TournamentAbout";
@@ -40,7 +42,7 @@ import { useTournamentViews } from "./useTournamentViews";
 
 const TOOL = "live_tournament";
 type Tab = "table" | "matches" | "playoffs" | "manage" | "activity";
-type Open = { kind: "share" } | { kind: "certificate" } | { kind: "fixtures" } | { kind: "result"; r: Resolved } | { kind: "fixture"; r: Resolved | null } | { kind: "auto" } | { kind: "settings" } | { kind: "awards" } | { kind: "team"; team: Team } | null;
+type Open = { kind: "share" } | { kind: "certificate" } | { kind: "fixtures" } | { kind: "result"; r: Resolved } | { kind: "fixture"; r: Resolved | null } | { kind: "auto" } | { kind: "helpers" } | { kind: "settings" } | { kind: "awards" } | { kind: "team"; team: Team } | null;
 
 // A colour per team, so a team is found at a glance in the table and the fixtures.
 const MARKS = ["bg-accent-500 text-white", "bg-primary-900 text-white", "bg-amber-400 text-amber-950", "bg-sky-500 text-white", "bg-rose-500 text-white", "bg-violet-500 text-white", "bg-teal-600 text-white", "bg-orange-500 text-white"];
@@ -94,6 +96,10 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
   const [data, setData] = useState(initial);
   const [tab, setTab] = useState<Tab>("table");
   const [secret, setSecret] = useState<string | null>(null);
+  // Whose secret this phone holds: the organiser's own, or a manager's or a scorer's the organiser added (lib/tournament/helpers.ts).
+  const [role, setRole] = useState<Role>("host");
+  // Whether this phone's own record has been read yet (the "get access" line waits for it).
+  const [known, setKnown] = useState(false);
   const [open, setOpen] = useState<Open>(null);
   const [note, setNote] = useState<string | null>(null);
   const [trouble, setTrouble] = useState(false);
@@ -123,7 +129,9 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
     () => aboutOf({ createdAt: t.createdAt, updatedAt: t.updatedAt, starts: t.settings.starts, ends: t.settings.ends, played: res.played, total: res.total, scoredLive: scoredLiveCount(res.fixtures) }, now),
     [t.createdAt, t.updatedAt, t.settings.starts, t.settings.ends, res, now],
   );
-  const organiser = !!secret;
+  // What this phone may do here: score (any role), manage (the organiser and a manager), and the organiser's own (take it down, choose who helps).
+  const can = powers(secret ? role : null);
+  const organiser = can.manage;
   const url = tournamentUrl(typeof window === "undefined" ? "https://www.tapturf.in" : window.location.origin, code);
 
   const take = useCallback((next: TournamentGetResponse) => {
@@ -152,7 +160,10 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       }
     }
     const timer = setTimeout(() => {
-      setSecret(loadStore().list[code]?.secret ?? null);
+      const e = loadStore().list[code];
+      setSecret(e?.secret ?? null);
+      setRole(toRole(e?.role));
+      setKnown(true);
       if (isNew) setFresh(true);
     }, 0);
     if (isNew || manage) {
@@ -165,10 +176,51 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
     return () => clearTimeout(timer);
   }, [code]);
 
+  /** This phone asks for its access: the organiser's own account on another phone, or a manager or a scorer the organiser added. */
+  const getAccess = useCallback(
+    (userId: string) => {
+      const s = newSecret();
+      void claimTournament(code, s).then((r) => {
+        if ("kept" in r.body) {
+          const as = toRole(r.body.role);
+          saveEntry(code, { secret: s, name: latest.current.tournament.name, at: Date.now(), acct: userId, ...(as !== "host" ? { role: as } : {}) });
+          setSecret(s);
+          setRole(as);
+          setNote(as === "host" ? "This phone can manage the tournament now." : HELPER_COPY.phoneNow(as));
+        } else setNote(r.body.error === "forbidden" ? HELPER_COPY.notAdded : errorText(r.body.error));
+      });
+    },
+    [code],
+  );
+
+  /** A helper's phone asks what it still is to the tournament: the role may have changed, or they were taken off. */
+  const checkHelper = useCallback(
+    (userId: string) => {
+      const entry = loadStore().list[code];
+      if (!entry?.role || entry.acct !== userId) return;
+      void claimTournament(code, entry.secret).then((r) => {
+        if ("kept" in r.body) {
+          const as = toRole(r.body.role);
+          if (as === "host" || as === entry.role) return;
+          saveEntry(code, { ...entry, role: as });
+          setRole(as);
+        } else if (r.body.error === "forbidden") {
+          forgetEntry(code);
+          setSecret(null);
+          setRole("host");
+          setNote(HELPER_COPY.ended);
+        }
+      });
+    },
+    [code],
+  );
+
   // Signed in: the tournament is kept with the account (once), and from the Me tab another phone of that account can manage it.
   useEffect(() => {
     if (!user) return;
     const entry = loadStore().list[code];
+    // A helper's phone: once per page load it asks whether it still helps, and as what.
+    if (entry?.role) return checkHelper(user.id);
     if (entry && entry.acct !== user.id) {
       void claimTournament(code, entry.secret).then((r) => {
         if ("kept" in r.body) saveEntry(code, { ...entry, acct: user.id });
@@ -182,17 +234,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
     } catch {
       /* no storage */
     }
-    if (!entry && asked) {
-      const s = newSecret();
-      void claimTournament(code, s).then((r) => {
-        if ("kept" in r.body) {
-          saveEntry(code, { secret: s, name: latest.current.tournament.name, at: Date.now(), acct: user.id });
-          setSecret(s);
-          setNote("This phone can manage the tournament now.");
-        } else setNote(r.body.error === "forbidden" ? "This tournament isn't kept with your account." : errorText(r.body.error));
-      });
-    }
-  }, [user, code]);
+    if (!entry && asked) getAccess(user.id);
+  }, [user, code, getAccess, checkHelper]);
 
   // Polling: one at a time, only while the page is on screen.
   useEffect(() => {
@@ -241,8 +284,17 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
   const send = useCallback(
     async (op: Op): Promise<string | null> => {
       if (!secret) return errorText("forbidden");
+      // What this role may not change is not sent (the database would refuse it).
+      if (!mayDo(role, op.op)) return role === "scorer" ? "A scorer can score matches and enter results. Ask the organiser for anything else." : "Only the organiser can take the tournament down.";
       const r = await changeTournament(code, secret, op);
-      if (!("ok" in r.body)) return errorText(r.body.error, (r.body as { field?: string }).field);
+      if (!("ok" in r.body)) {
+        // A helper refused: the organiser changed their role or took them off since this page loaded.
+        if (r.body.error === "forbidden" && role !== "host") {
+          if (user) checkHelper(user.id);
+          return "Your access to this tournament has changed. Try again in a moment.";
+        }
+        return errorText(r.body.error, (r.body as { field?: string }).field);
+      }
       trackTool("tool_action", TOOL, { action: op.op });
       // A view from before this change (a read already under way) is not taken: read it again.
       if (r.body.view && r.body.view.tournament.rev >= r.body.rev) take(r.body.view);
@@ -252,7 +304,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       }
       return null;
     },
-    [code, secret, take],
+    [code, secret, take, role, user, checkHelper],
   );
 
   // Ask on this page can make a change it was asked for, when this phone runs the tournament (lib/ask/pageActor.ts):
@@ -447,6 +499,12 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
         </p>
       )}
 
+      {secret && role !== "host" && (
+        <p data-helper-role={role} className="mt-3 rounded-2xl bg-primary-50 px-3.5 py-2.5 text-[13px] text-primary-700">
+          {HELPER_COPY.youAre(role)}
+        </p>
+      )}
+
       {organiser && fresh && (
         <section className="mt-4 rounded-3xl border-2 border-accent-500 bg-accent-50 p-4 sm:p-5">
           <h2 className="text-[18px] font-bold text-primary-900">Your tournament is live</h2>
@@ -549,7 +607,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
               <h2 id="t-playoffs" className="hidden lg:block text-[20px] font-bold text-primary-900 mb-3">
                 Playoffs
               </h2>
-              <Bracket res={res} playoffs={t.settings.playoffs} potmOf={potmOf} teamOf={teamOf} titleOf={titleOf} cardTitle={cardTitle} leagueDone={res.leagueDone} organiser={organiser} onResult={(r) => setOpen({ kind: "result", r })} onScore={scoreLive} onToss={tossFirst} onEdit={(r) => setOpen({ kind: "fixture", r })} />
+              <Bracket res={res} playoffs={t.settings.playoffs} potmOf={potmOf} teamOf={teamOf} titleOf={titleOf} cardTitle={cardTitle} leagueDone={res.leagueDone} organiser={organiser} scorer={can.score} onResult={(r) => setOpen({ kind: "result", r })} onScore={scoreLive} onToss={tossFirst} onEdit={(r) => setOpen({ kind: "fixture", r })} />
             </section>
           )}
 
@@ -565,6 +623,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 {autoFits(t) && <ManageRow icon={<ListPlus className="w-5 h-5" />} title={AUTO_COPY.row} sub={AUTO_COPY.rowSub} onClick={() => setOpen({ kind: "auto" })} />}
                 <ManageRow icon={<Settings2 className="w-5 h-5" />} title="Settings" sub="Name, overs, points, venue and dates" onClick={() => setOpen({ kind: "settings" })} />
                 <ManageRow icon={<Award className="w-5 h-5" />} title="Awards" sub={t.settings.awards ? "Which ones, and the winners' names" : "Player of the match, best batter and more"} onClick={() => setOpen({ kind: "awards" })} />
+                {/* Managers and scorers: the organiser's own to choose (lib/tournament/helpers.ts). */}
+                {can.host && <ManageRow icon={<Users className="w-5 h-5" />} title={HELPER_COPY.row} sub={HELPER_COPY.rowSubUnknown} onClick={() => setOpen({ kind: "helpers" })} />}
                 {/* A player auction for this tournament (/auction): the one already held, or a new one that knows this tournament. */}
                 <ManageRow
                   icon={<Gavel className="w-5 h-5" />}
@@ -575,20 +635,24 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 {t.teams.map((team) => (
                   <ManageRow key={team.id} icon={<TeamMark team={team} size="sm" />} title={team.name} sub={ownerOf(t.settings, team.id) ? ownerLine(ownerOf(t.settings, team.id)!) : "Name, short code and owner"} onClick={() => setOpen({ kind: "team", team })} />
                 ))}
-                <ManageRow
-                  icon={<Trash2 className="w-5 h-5" />}
-                  tone="danger"
-                  title="Take the tournament down"
-                  sub="Its link stops showing it"
-                  onClick={() => {
-                    if (!window.confirm(`Take ${t.name} down? Everyone with the link sees it was taken down. This can't be undone.`)) return;
-                    void send({ op: "remove" }).then((e) => e && setNote(e));
-                  }}
-                />
+                {can.host && (
+                  <ManageRow
+                    icon={<Trash2 className="w-5 h-5" />}
+                    tone="danger"
+                    title="Take the tournament down"
+                    sub="Its link stops showing it"
+                    onClick={() => {
+                      if (!window.confirm(`Take ${t.name} down? Everyone with the link sees it was taken down. This can't be undone.`)) return;
+                      void send({ op: "remove" }).then((e) => e && setNote(e));
+                    }}
+                  />
+                )}
               </div>
               <div className="mt-3 rounded-2xl bg-primary-50 px-4 py-3 flex items-start gap-3">
                 <ShieldCheck className="w-5 h-5 text-accent-600 shrink-0 mt-0.5" aria-hidden />
-                {user ? (
+                {!can.host ? (
+                  <p className="text-[13px] text-primary-700">The organiser added you as a manager. Sign in on another phone and open it from the Me tab to manage it there too.</p>
+                ) : user ? (
                   <p className="text-[13px] text-primary-700">Kept with your account. Sign in on another phone and open it from the Me tab to manage it there too.</p>
                 ) : (
                   <p className="text-[13px] text-primary-700">
@@ -600,7 +664,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                   </p>
                 )}
               </div>
-              <HostLine note={hostNote(data.host, user ? { username: user.username, taggable: user.taggable } : null)} named={!!data.host} />
+              {can.host && <HostLine note={hostNote(data.host, user ? { username: user.username, taggable: user.taggable } : null)} named={!!data.host} />}
             </section>
           )}
         </div>
@@ -636,7 +700,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 <h3 className="text-[13px] font-bold uppercase tracking-wide text-primary-500 mb-2">{g.title}</h3>
                 <div className="space-y-2">
                   {g.items.map((r) => (
-                    <FixtureCard key={r.fixture.id} r={r} title={cardTitle(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} onResult={() => setOpen({ kind: "result", r })} onEdit={() => setOpen({ kind: "fixture", r })} onScore={() => scoreLive(r, titleOf(r))} onToss={() => tossFirst(r, titleOf(r))} />
+                    <FixtureCard key={r.fixture.id} r={r} title={cardTitle(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} scorer={can.score} onResult={() => setOpen({ kind: "result", r })} onEdit={() => setOpen({ kind: "fixture", r })} onScore={() => scoreLive(r, titleOf(r))} onToss={() => tossFirst(r, titleOf(r))} />
                   ))}
                 </div>
               </div>
@@ -657,6 +721,22 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
 
       <Ctas venue={t.settings.venue ? { id: t.settings.venue.id, slug: t.settings.venue.slug, name: t.settings.venue.name } : null} code={code} />
 
+      {/* Someone the organiser added as a manager or a scorer, on a phone that has no access yet: one tap asks for it. */}
+      {known && !secret && (
+        <p className="mt-3 text-center text-[13px] text-primary-400" data-nosnippet data-helper-ask="">
+          {HELPER_COPY.ask}{" "}
+          {user ? (
+            <button type="button" onClick={() => getAccess(user.id)} className="inline-block py-2 font-semibold text-primary-600 underline">
+              {HELPER_COPY.askLink}
+            </button>
+          ) : (
+            <Link href={`/login?next=${encodeURIComponent(`/tournament/${code}?manage=1`)}`} prefetch={false} className="inline-block py-2 font-semibold text-primary-600 underline">
+              {HELPER_COPY.askSignIn}
+            </Link>
+          )}
+        </p>
+      )}
+
       {open?.kind === "share" && <ShareSheet name={t.name} url={url} tool={TOOL} onClose={() => setOpen(null)} />}
       {open?.kind === "fixtures" && <FixturesImageSheet t={t} fixtures={res.fixtures} tool={TOOL} onClose={() => setOpen(null)} />}
       {open?.kind === "certificate" && (
@@ -675,6 +755,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       {open?.kind === "result" && <ResultSheet t={t} r={open.r} title={titleOf(open.r)} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "fixture" && <FixtureSheet t={t} r={open.r} order={order} title={open.r ? titleOf(open.r) : "match"} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "auto" && <AutoFixturesSheet t={t} send={send} onClose={() => setOpen(null)} />}
+      {open?.kind === "helpers" && secret && <HelpersSheet code={code} secret={secret} onClose={() => setOpen(null)} />}
       {open?.kind === "settings" && <SettingsSheet t={t} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "awards" && <AwardsSheet t={t} leaders={leaders} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "team" && <TeamSheet t={t} team={open.team} send={send} onClose={() => setOpen(null)} />}
@@ -800,13 +881,14 @@ function TeamOwners({ t, className = "" }: { t: Tournament; className?: string }
   );
 }
 
-function FixtureCard({ r, title, potm = null, teamOf, organiser, onResult, onEdit, onScore, onToss }: { r: Resolved; title: string; potm?: string | null; teamOf: (id: number | null) => Team | null; organiser: boolean; onResult: () => void; onEdit: () => void; onScore: () => void; onToss: () => void }) {
+function FixtureCard({ r, title, potm = null, teamOf, organiser, scorer, onResult, onEdit, onScore, onToss }: { r: Resolved; title: string; potm?: string | null; teamOf: (id: number | null) => Team | null; organiser: boolean; scorer: boolean; onResult: () => void; onEdit: () => void; onScore: () => void; onToss: () => void }) {
   const f = r.fixture;
   const when = [f.day ? dayLabel(f.day) : null, f.time ? timeLabel(f.time) : null].filter(Boolean).join(", ");
   const live = r.state === "live" && r.live && !r.live.closed;
   const stalled = r.state === "live" && r.live?.closed;
   const playable = r.home !== null && r.away !== null;
-  const canScore = organiser && playable && !f.result && (r.state === "scheduled" || stalled || r.live?.status === "off");
+  // Scoring and results are the scorer's too; the pencil (a match's teams, round, day and time) is the organiser's and a manager's.
+  const canScore = scorer && playable && !f.result && (r.state === "scheduled" || stalled || r.live?.status === "off");
   // The fixture's live scorecard is there to open: being scored, stopped part of the way, or finished with the result it gave.
   const hasCard = !!f.live && (live || stalled || (r.state === "done" && r.source === "live"));
   return (
@@ -848,7 +930,7 @@ function FixtureCard({ r, title, potm = null, teamOf, organiser, onResult, onEdi
       )}
       {live && r.live?.headline && r.live.a && r.live.b && <p className="mt-2 text-[13px] text-primary-600 line-clamp-2">{r.live.headline}</p>}
       {stalled && <p className="mt-2 text-[13px] text-amber-800">The live scorecard stopped updating.</p>}
-      {hasCard || (organiser && playable) ? (
+      {hasCard || (scorer && playable) ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {hasCard && (
             <Link href={`/live/${f.live}`} className={`inline-flex items-center gap-1 h-9 px-3 rounded-full text-[13px] font-bold ${live ? "bg-red-600 text-white" : "bg-primary-100 text-primary-800"}`}>
@@ -866,12 +948,12 @@ function FixtureCard({ r, title, potm = null, teamOf, organiser, onResult, onEdi
               <Coins className="w-4 h-4" aria-hidden /> Toss
             </button>
           )}
-          {organiser && live && (
+          {scorer && live && (
             <Link href="/tools/cricket-live-scorer" className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-primary-200 text-[13px] font-bold text-primary-800">
               Open the scorer
             </Link>
           )}
-          {organiser && playable && (
+          {scorer && playable && (
             <button type="button" onClick={onResult} className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-primary-200 text-[13px] font-bold text-primary-800 hover:border-accent-500">
               {f.result ? "Edit result" : r.state === "done" ? "Correct result" : "Enter result"}
             </button>
@@ -907,6 +989,7 @@ function Bracket({
   cardTitle,
   leagueDone,
   organiser,
+  scorer,
   onResult,
   onScore,
   onToss,
@@ -921,6 +1004,8 @@ function Bracket({
   cardTitle: (r: Resolved) => string;
   leagueDone: boolean;
   organiser: boolean;
+  /** This phone may score a match and enter its result (the organiser, a manager or a scorer). */
+  scorer: boolean;
   onResult: (r: Resolved) => void;
   onScore: (r: Resolved, title: string) => void;
   onToss: (r: Resolved, title: string) => void;
@@ -932,7 +1017,7 @@ function Bracket({
   const semis = ipl ? semiStage.filter((r) => r.fixture.slot) : semiStage;
   const finals = [...(ipl ? semiStage.filter((r) => !r.fixture.slot) : []), ...res.fixtures.filter((r) => r.fixture.stage === "final")];
   const champion = res.champion && "id" in res.champion ? teamOf(res.champion.id) : null;
-  const card = (r: Resolved) => <FixtureCard key={r.fixture.id} r={r} title={cardTitle(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} onResult={() => onResult(r)} onEdit={() => onEdit(r)} onScore={() => onScore(r, titleOf(r))} onToss={() => onToss(r, titleOf(r))} />;
+  const card = (r: Resolved) => <FixtureCard key={r.fixture.id} r={r} title={cardTitle(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} scorer={scorer} onResult={() => onResult(r)} onEdit={() => onEdit(r)} onScore={() => onScore(r, titleOf(r))} onToss={() => onToss(r, titleOf(r))} />;
   return (
     <div className="space-y-3">
       {!leagueDone && <p className="text-[13px] text-primary-500">The places fill in from the table once every league match has a result.</p>}

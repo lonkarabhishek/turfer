@@ -110,5 +110,6 @@ export function toMine(data: unknown): MineItem[] {
       played: n(x.played),
       createdAt: typeof x.created_at === "string" ? x.created_at : "",
       updatedAt: typeof x.updated_at === "string" ? x.updated_at : "",
+      ...(x.role === "manager" || x.role === "scorer" ? { role: x.role as "manager" | "scorer" } : {}),
     }));
 }

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, TAG_PLAYED_ASK, TOURNAMENT_HOST_SHOWN, TOURNAMENT_NOTE, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
+import { BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, TAG_PLAYED_ASK, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_NOTE, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
 import { BOOKINGS_LINE, claimCopyProblem } from "../turfPage/claimPrompts";
 
 test("approved: their turf is on myTapturf now", () => {
@@ -158,4 +158,14 @@ test("a note to an organiser about their tournament opens that tournament", () =
   assert.deepEqual(notificationLink(TOURNAMENT_NOTE, { code: "x1m3t4krhy27" }), { href: "/tournament/x1m3t4krhy27", label: "Open the tournament" });
   assert.equal(notificationLink(TOURNAMENT_NOTE, { code: "../admin" }), null);
   assert.equal(notificationLink(TOURNAMENT_NOTE, {}), null);
+});
+
+test("notificationLink: someone added as a manager or a scorer goes to that tournament, asked for this phone's access", () => {
+  assert.equal(TOURNAMENT_HELPER_ADDED, "tournament_helper_added");
+  assert.deepEqual(notificationLink(TOURNAMENT_HELPER_ADDED, { code: "abcdefghijkl", role: "scorer" }), { href: "/tournament/abcdefghijkl?manage=1", label: "Open the tournament" });
+  for (const bad of [null, {}, { code: "ABCDEFGHIJKL" }, { code: "abc" }, { code: "abcdefghijkl/../admin" }, { code: 12 }]) assert.equal(notificationLink(TOURNAMENT_HELPER_ADDED, bad), null);
+  // The type is the migration's own.
+  const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261225_tournament_helpers.sql"), "utf8");
+  assert.ok(sql.includes("              'tournament_helper_added',\n"));
+  assert.ok(sql.includes("jsonb_build_object('code', p_code, 'role', p_role),"));
 });

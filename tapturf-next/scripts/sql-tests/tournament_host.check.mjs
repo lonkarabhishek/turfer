@@ -123,6 +123,8 @@ create function cron.schedule(job_name text, schedule text, command text) return
   $$ insert into cron.jobs values (job_name, schedule, command) on conflict (name) do update set schedule = excluded.schedule, command = excluded.command returning 1::bigint $$;
 create table private.app_secrets (name text primary key, value text not null);
 create table public.users (id uuid primary key, name character varying, email text, phone text, profile_image_url text);
+-- A stand-in for the notices a later tournament file writes (20261225_tournament_helpers.sql asks for the table).
+create table public.notifications (id uuid primary key default gen_random_uuid(), user_id uuid, type text not null, title text not null, message text not null, metadata jsonb default '{}'::jsonb, is_read boolean default false, created_at timestamptz default now());
 create function public._is_site_owner(p_firebase_token text default null) returns boolean language sql stable as $$ select false $$;
 -- The tick's rule (20261027_verified_tick.sql) reads a dozen tables this check has no use for: a stand-in with its
 -- name, arguments and settings, answering from a list. The header's md5 is checked against the real body above.

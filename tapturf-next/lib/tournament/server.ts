@@ -11,6 +11,7 @@ import { accountRpcIfThere } from "../account/server";
 import { later } from "../account/route";
 import { ACTIVITY_UNKNOWN, pollActivity, toActivityRead, type ActivityRead } from "./activity";
 import { mintTournamentCode } from "./codes";
+import { asHelperError, isHelperRole, toHelpers, type HelperError, type HelperRole, type HelpersList } from "./helpers";
 import { HOST_UNKNOWN, hostCopyFresh, toHostRead, type HostRead } from "./host";
 import { liveNowOf, liveResultOf, sameLiveResult } from "./live";
 import { opData, toMine, toTournament } from "./read";
@@ -447,7 +448,7 @@ export async function recordTournamentResult(liveCode: string, match: unknown, r
 /* Accounts                                                            */
 /* ------------------------------------------------------------------ */
 
-type Claim = { kept: true; device: boolean } | { error: TournamentError | "other" };
+type Claim = { kept: true; device: boolean; role?: HelperRole } | { error: TournamentError | "other" };
 
 /**
  * Keep the tournament with this account, from a browser holding its
@@ -470,14 +471,79 @@ export async function claimTournament(code: string, secret: string, userId: stri
     purgeTournament(code);
     return { kept: true, device: true };
   }
-  return { error: asError(r) };
+  if (r !== "forbidden") return { error: asError(r) };
+  // Not the organiser's account: a manager or a scorer the organiser added gets this phone its own secret
+  // (20261225_tournament_helpers.sql). Before that file, forbidden as it always was.
+  const help = await accountRpcIfThere("tournament_helper_device", { p_code: code, p_user_id: userId, p_secret: secret });
+  if ("missing" in help) return { error: "forbidden" };
+  if ("unavailable" in help) return { error: "unavailable" };
+  const h = help.data;
+  if ((h.r === "ok" || h.r === "known") && isHelperRole(h.role)) return { kept: true, device: true, role: h.role };
+  return { error: asError(h.r) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Managers and scorers                                                */
+/* ------------------------------------------------------------------ */
+
+/** Before the migration the functions are not there: left alone a minute per instance, then asked again. */
+let helpersOffUntil = 0;
+
+async function helperCall(fn: string, args: Record<string, unknown>): Promise<Record<string, unknown> | "missing" | "unavailable"> {
+  const key = tournamentKey();
+  if (!key) return "unavailable";
+  if (Date.now() < helpersOffUntil) return "missing";
+  try {
+    const { data, error } = await liveWriteClient().rpc(fn, { p_key: key, ...args });
+    if (error) {
+      if (missingFn(error.code)) {
+        helpersOffUntil = Date.now() + 60_000;
+        return "missing";
+      }
+      console.warn(`tournament: ${fn} failed`, error.code, error.message);
+      return "unavailable";
+    }
+    return data && typeof data === "object" ? (data as Record<string, unknown>) : "unavailable";
+  } catch (e) {
+    console.warn(`tournament: ${fn} threw`, e);
+    return "unavailable";
+  }
+}
+
+export type HelpersRead = HelpersList | { error: HelperError | "off" };
+
+/** The organiser's list of who helps (their own secret only). error off: the database has no helpers yet. Never throws. */
+export async function tournamentHelpers(code: string, secret: string): Promise<HelpersRead> {
+  const d = await helperCall("tournament_helpers", { p_code: code, p_secret: secret });
+  if (d === "missing") return { error: "off" };
+  if (d === "unavailable") return { error: "unavailable" };
+  return d.r === "ok" ? toHelpers(d) : { error: asHelperError(d.r) };
+}
+
+/** The organiser adds a public profile as a manager or a scorer (or changes the role of one already added). */
+export async function addTournamentHelper(code: string, secret: string, username: string, role: HelperRole): Promise<{ ok: true } | { error: HelperError | "off" }> {
+  const d = await helperCall("tournament_helper_add", { p_code: code, p_secret: secret, p_username: username, p_role: role });
+  if (d === "missing") return { error: "off" };
+  if (d === "unavailable") return { error: "unavailable" };
+  return d.r === "ok" || d.r === "known" ? { ok: true } : { error: asHelperError(d.r) };
+}
+
+/** The organiser changes a helper's role, or takes them off (role none). */
+export async function setTournamentHelper(code: string, secret: string, n: number, role: HelperRole | "none"): Promise<{ ok: true } | { error: HelperError | "off" }> {
+  const d = await helperCall("tournament_helper_set", { p_code: code, p_secret: secret, p_n: n, p_role: role });
+  if (d === "missing") return { error: "off" };
+  if (d === "unavailable") return { error: "unavailable" };
+  return d.r === "ok" ? { ok: true } : { error: asHelperError(d.r) };
 }
 
 /** The account's tournaments, newest first; null when they can't be read (before the migration too). */
 export async function myTournaments(userId: string): Promise<MineItem[] | null> {
-  const res = await accountRpcIfThere("tournament_mine", { p_user_id: userId });
+  const [res, help] = await Promise.all([accountRpcIfThere("tournament_mine", { p_user_id: userId }), accountRpcIfThere("tournament_helping", { p_user_id: userId })]);
   if ("missing" in res || "unavailable" in res || res.data.r !== "ok") return null;
-  return toMine(res.data);
+  const mine = toMine(res.data);
+  // The ones they help with (a manager or a scorer of someone else's), after their own; none when that can't be read.
+  const helping = "data" in help && help.data.r === "ok" ? toMine(help.data).filter((t) => t.role && !mine.some((m) => m.code === t.code)) : [];
+  return [...mine, ...helping];
 }
 
 /* ------------------------------------------------------------------ */

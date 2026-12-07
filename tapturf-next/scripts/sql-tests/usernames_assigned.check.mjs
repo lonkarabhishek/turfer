@@ -161,6 +161,9 @@ const READERS = {
   "public.auction_team_tag": "taggable", "public.auction_owner_tags": "taggable",
   // 20261223_me_home.sql: the signed-in home's read, the account's own username whatever its switch says (its own view).
   "public.me_home": "own",
+  // 20261225_tournament_helpers.sql: a tournament's organiser adds a helper only by a public profile's username, and
+  // their own list names a helper's username only while that profile is public.
+  "public.tournament_helper_add": "taggable", "public.tournament_helpers": "taggable",
 };
 {
   const all = new Set();

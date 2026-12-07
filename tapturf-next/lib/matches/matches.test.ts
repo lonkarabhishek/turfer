@@ -235,3 +235,19 @@ test("my tournaments: the account's, then the ones this phone runs", () => {
   const lots = Array.from({ length: 20 }, (_, i) => ({ ...mine[0], code: `t${String(i).padStart(11, "0")}` }));
   assert.equal(tournamentRows(lots, {}).length, TOURNAMENTS_MAX);
 });
+
+test("my tournaments: one I help with says so, and asks for this phone's access when it has none", () => {
+  const base = { format: "league" as const, status: "on" as const, teams: 4, fixtures: 6, played: 2, createdAt: "", updatedAt: "" };
+  const list = [
+    { ...base, code: "t00000000001", name: "My Cup" },
+    { ...base, code: "t00000000002", name: "Nashik Winter Cup", role: "scorer" as const },
+    { ...base, code: "t00000000003", name: "Office League", role: "manager" as const },
+  ];
+  const here = { t00000000003: { secret: "a".repeat(64), name: "Office League", at: 5, role: "manager" as const }, t00000000004: { secret: "b".repeat(64), name: "Old Cup", at: 3, role: "scorer" as const } };
+  assert.deepEqual(tournamentRows(list, here), [
+    { code: "t00000000001", name: "My Cup", sub: "League · 4 teams · 2 of 6 played", here: false, href: "/tournament/t00000000001?manage=1" },
+    { code: "t00000000002", name: "Nashik Winter Cup", sub: "You score its matches · League · 4 teams · 2 of 6 played", here: false, href: "/tournament/t00000000002?manage=1" },
+    { code: "t00000000003", name: "Office League", sub: "You help manage it · League · 4 teams · 2 of 6 played", here: true, href: "/tournament/t00000000003" },
+    { code: "t00000000004", name: "Old Cup", sub: "You score its matches", here: true, href: "/tournament/t00000000004" },
+  ]);
+});
