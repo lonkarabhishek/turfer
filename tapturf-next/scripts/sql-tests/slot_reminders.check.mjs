@@ -44,7 +44,6 @@ let passed = 0;
 const ok = (c, w) => { assert.ok(c, w); passed++; };
 const eq = (a, b, w) => { assert.deepEqual(a, b, w); passed++; };
 const md5 = (s) => crypto.createHash("md5").update(s).digest("hex");
-const read = (f) => fs.readFileSync(`${M}/${f}`, "utf8");
 
 /* ---------------- the file itself ---------------- */
 ok(sql.startsWith("set local lock_timeout = '5s';\n"), "starts by waiting 5 s at most for a lock");
