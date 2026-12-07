@@ -290,10 +290,13 @@ const SECTIONS: LegalSection[] = [
           live, its live link&rsquo;s code and its result when it ends. If you type a team owner&rsquo;s name,
           it is sent too and shown with the team, with whether you marked that owner as also playing; type
           a name only. If the tournament gives awards (player
-          of the match, player of the series or tournament, best batter, bowler and fielder), which ones it
+          of the match, MVP, player of the series or tournament, best batter, bowler and fielder), which ones it
           gives and any winner&rsquo;s name you type are sent too and shown on its page; type a
-          player&rsquo;s name only. For matches scored live its page also shows who leads each award, worked
-          out from those matches&rsquo; scorecards. If you describe your tournament in your own words on
+          player&rsquo;s name only. So are the names you give the awards or their section, and any award
+          you add of your own. For matches scored live its page also shows who leads each award, worked
+          out from those matches&rsquo; scorecards, and once every match is played a summary of the
+          tournament from the same scorecards: each named player&rsquo;s runs, average, wickets, catches
+          and MVP points. If you describe your tournament in your own words on
           the setup screen instead of filling in the form, that message and the form as it stands (the
           tournament&rsquo;s and teams&rsquo; names, the format, overs, dates, awards and points; not the
           venue, and not who you are) go to our server and are read by Anthropic&rsquo;s AI, which fills in

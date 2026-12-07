@@ -2,7 +2,7 @@ import { derive, type InningsView, type MatchView, type OverView } from "../cric
 import { formatNrr, formatOvers, formatRate, runRate } from "../cricket/overs";
 import { deriveBoard } from "../board/index";
 import { isLiveBoard, sanitizeLive } from "../live/match";
-import { END_AWARDS, awardTitle, awardsList, type Awards } from "../tournament/awards";
+import { END_AWARDS, awardName, awardsList, type Awards } from "../tournament/awards";
 import { dayLabel, fixtureTitle, timeLabel, whenLabel } from "../tournament/format";
 import { flipped } from "../tournament/live";
 import { formatLabel, placeLabel, resolve, type Resolved } from "../tournament/standings";
@@ -513,8 +513,14 @@ function awardsFact(a: Awards | undefined, format: Format, teamName: (id: number
   const named = END_AWARDS.filter((k) => a.won?.[k]).map((k) => {
     const w = a.won![k]!;
     const team = teamName(w.team);
-    return `${awardTitle(k, format)}, ${w.name}${team ? ` (${team})` : ""}`;
+    return `${awardName(a, k, format)}, ${w.name}${team ? ` (${team})` : ""}`;
   });
+  // The organiser's own awards, where a winner was typed.
+  for (const m of a.more ?? []) {
+    if (!m.won) continue;
+    const team = teamName(m.won.team);
+    named.push(`${m.name}, ${m.won.name}${team ? ` (${team})` : ""}`);
+  }
   return `Awards this tournament gives: ${awardsList(a, format)}. ${named.length ? `Named by the organiser so far: ${named.join("; ")}.` : "The organiser has not named a winner yet."}`;
 }
 

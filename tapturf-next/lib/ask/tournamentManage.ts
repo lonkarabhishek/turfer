@@ -100,7 +100,7 @@ export function manageReply(about: { overs: number | null }, q: string): string 
     case "off":
       return `${LEAD} Manage has "Take the tournament down" at the bottom: its link stops showing it.`;
     case "awards":
-      return `${LEAD} Open Manage, then Awards: pick which awards it gives and type each winner's name. A match's player of the match goes in with its result.`;
+      return `${LEAD} Open Manage, then Awards: pick which awards it gives (the MVP among them), rename any of them or the section, add awards of your own, choose one award a player, and type each winner's name. A match's player of the match goes in with its result.`;
     case "result":
       return `${LEAD} Open Matches: "Enter result" on a match takes both scores, and "Edit result" or "Correct result" on one that has a result changes it or clears it. A match scored with Score live takes its result from the scorer.`;
     case "when":
@@ -172,7 +172,7 @@ export function manageAction(about: { overs: number | null; matches: readonly { 
   return found && found.state === "scheduled" ? { do: "overs", overs, fixture: found.id, match: found.title } : null;
 }
 
-const AWARD_WORDS: Record<string, string> = { match: "player of the match", player: "player of the series or tournament", batter: "best batter", bowler: "best bowler", fielder: "best fielder" };
+const AWARD_WORDS: Record<string, string> = { match: "player of the match", mvp: "MVP", player: "player of the series or tournament", batter: "best batter", bowler: "best bowler", fielder: "best fielder" };
 export const AWARD_IDS = Object.keys(AWARD_WORDS);
 
 /** "Sat 12 Dec, 5 pm" from a day and a time, either of which may be missing. */

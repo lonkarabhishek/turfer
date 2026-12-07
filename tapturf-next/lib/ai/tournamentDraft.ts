@@ -28,7 +28,7 @@ const Read = z.object({
   overs: z.number().nullable(),
   starts: z.string().nullable(),
   ends: z.string().nullable(),
-  awards: z.array(z.enum(["match", "player", "batter", "bowler", "fielder"])).nullable(),
+  awards: z.array(z.enum(["match", "mvp", "player", "batter", "bowler", "fielder"])).nullable(),
   // All four numbers when points are mentioned at all (the ones not said are CURRENT FORM's): the API takes at most 16 fields that may be null, and this keeps the schema at 13.
   points: z.object({ win: z.number(), tie: z.number(), no_result: z.number(), loss: z.number() }).nullable(),
   visibility: z.enum(["public", "private"]).nullable(),
@@ -50,7 +50,7 @@ Fields:
 - playoffs: what comes after the league. "semis": semi-finals then a final ("knockouts for the top 4", "semi final aur final"). "ipl": the IPL's way for the top four, with Qualifier 1, Eliminator and Qualifier 2 ("IPL style", "playoffs like IPL", "qualifier and eliminator", "top two get a second chance"); the plain word "playoffs" means this too. "final": only a final for the top two. "none": no playoffs, the table decides ("league only", "table topper wins", "no final").
 - overs: overs a side ("8 overs", "T10" is 10, "T20" is 20).
 - starts, ends: YYYY-MM-DD in India. TODAY is given. "Tomorrow", "kal" is tomorrow; a weekday name is the next such day, today included; "this weekend" starts on the coming Saturday and ends on the Sunday after it; one day only: set starts and leave ends null.
-- awards: the complete list the tournament should give, from "match" (player or man of the match), "player" (player or man of the series or tournament), "batter" (best batter), "bowler" (best bowler), "fielder" (best fielder). "No awards" is an empty list. Null when awards are not mentioned.
+- awards: the complete list the tournament should give, from "match" (player or man of the match), "mvp" (MVP, most valuable player), "player" (player or man of the series or tournament), "batter" (best batter), "bowler" (best bowler), "fielder" (best fielder). "No awards" is an empty list. Null when awards are not mentioned.
 - points: points for a win, a tie, a no result and a loss: all four numbers, the ones the message gives and, for the rest, the numbers in CURRENT FORM. Null when points are not mentioned.
 - visibility: "private" (only by its link, "don't list it", "sirf link se") or "public".
 - cannot: things the message asks for that this form cannot do. "quarter_finals"; "groups" (pools, group stage); "third_place" (a third-place or bronze match); "knockout" (a straight knockout with no league at all); "schedule" (a day or time for each match, how many matches a day, which ground); "players" (squads, captains, player names); "venue" (naming the turf or ground); "other" (anything else it asks for that no field above can hold: entry fees, prize money, umpires, rules of play). Still set every field you can.

@@ -70,7 +70,12 @@ export function TournamentAwards({ awards, format, leaders, over, teamName, onMa
       </ul>
       {(worked || onManage) && (
         <div className="px-3.5 py-2.5 border-t border-primary-100 space-y-2">
-          {worked && <p className="text-[12px] leading-snug text-primary-500">{AWARDS_COPY.how}</p>}
+          {worked && (
+            <p className="text-[12px] leading-snug text-primary-500">
+              {AWARDS_COPY.how}
+              {awards?.once ? ` ${AWARDS_COPY.howOnce}` : ""}
+            </p>
+          )}
           {onManage && (
             <button type="button" onClick={onManage} className="press-tight inline-flex items-center h-10 px-4 rounded-full border border-primary-200 text-[13px] font-bold text-primary-800 hover:border-accent-500">
               Name the winners

@@ -18,6 +18,7 @@ import { actionOp, roundsPlan } from "@/lib/tournament/actionOp";
 import { viewsLabel } from "@/lib/live/views";
 import { turfPath } from "@/lib/utils/turfPath";
 import { aboutOf, scoredLiveCount } from "@/lib/tournament/about";
+import { awardsHeading } from "@/lib/tournament/awards";
 import { activityWhen, sameActivity, takenDownLine } from "@/lib/tournament/activity";
 import { dayLabel, fixtureTitle, groupFixtures, timeLabel, whenLabel } from "@/lib/tournament/format";
 import { hostNote, sameHost } from "@/lib/tournament/host";
@@ -27,6 +28,7 @@ import { HELPER_COPY, mayDo, powers, toRole, type Role } from "@/lib/tournament/
 import { TOURNAMENT_LIVE_POLL_MS, TOURNAMENT_POLL_MS, TOURNAMENT_POLL_TIMEOUT_MS, tournamentUrl, type Op, type Playoffs, type Team, type Tournament, type TournamentGetResponse } from "@/lib/tournament/types";
 import { changeTournament, claimTournament, errorText, readTournament } from "./api";
 import { TournamentAwards, useAwardLeaders } from "./TournamentAwards";
+import { TournamentSummary, useTournamentSummary } from "./TournamentSummary";
 import { AutoFixturesSheet, AwardsSheet, FixtureSheet, HostLine, ManageRow, ResultSheet, SettingsSheet, TeamSheet } from "./OrganiserSheets";
 import { TOSS_PATH, tossHref } from "@/lib/tools/tossMatch";
 import { AUTO_COPY, autoFits } from "@/lib/tournament/autoFixtures";
@@ -122,6 +124,9 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
   const res: Resolution = useMemo(() => resolve(t, data.live), [t, data.live]);
   // Who leads the awards, from the scorecards: asked only when the tournament gives awards and a match was scored live.
   const leaders = useAwardLeaders(code, t.settings.awards, t.fixtures, res.played);
+  // Every match played: the tournament is done, and its summary is asked for (never before, never on a timer).
+  const over = res.total > 0 && res.played >= res.total;
+  const summary = useTournamentSummary(code, over, res.played);
   const anyLive = res.fixtures.some((r) => r.state === "live" && !r.live?.closed);
   const live = useRef(anyLive);
   live.current = anyLive;
@@ -595,11 +600,12 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
             {t.settings.awards && (
               <div className="mt-5">
                 <h2 id="t-awards" className="text-[16px] lg:text-[20px] font-bold text-primary-900 mb-2 lg:mb-3">
-                  Awards
+                  {awardsHeading(t.settings.awards)}
                 </h2>
-                <TournamentAwards awards={t.settings.awards} format={t.settings.format} leaders={leaders} over={res.total > 0 && res.played >= res.total} teamName={(id) => teamOf(id)?.name ?? null} onManage={organiser ? () => setOpen({ kind: "awards" }) : undefined} />
+                <TournamentAwards awards={t.settings.awards} format={t.settings.format} leaders={leaders} over={over} teamName={(id) => teamOf(id)?.name ?? null} onManage={organiser ? () => setOpen({ kind: "awards" }) : undefined} />
               </div>
             )}
+            {over && <TournamentSummary name={t.name} url={url} summary={summary.summary} failed={summary.failed} />}
           </section>
 
           {hasPlayoffs && (
@@ -622,7 +628,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 {/* The league's fixtures made from matches per team, for a tournament already running (lib/tournament/autoFixtures.ts). */}
                 {autoFits(t) && <ManageRow icon={<ListPlus className="w-5 h-5" />} title={AUTO_COPY.row} sub={AUTO_COPY.rowSub} onClick={() => setOpen({ kind: "auto" })} />}
                 <ManageRow icon={<Settings2 className="w-5 h-5" />} title="Settings" sub="Name, overs, points, venue and dates" onClick={() => setOpen({ kind: "settings" })} />
-                <ManageRow icon={<Award className="w-5 h-5" />} title="Awards" sub={t.settings.awards ? "Which ones, and the winners' names" : "Player of the match, best batter and more"} onClick={() => setOpen({ kind: "awards" })} />
+                <ManageRow icon={<Award className="w-5 h-5" />} title="Awards" sub={t.settings.awards ? "Which ones, their names, and the winners" : "MVP, best batter, your own awards and more"} onClick={() => setOpen({ kind: "awards" })} />
                 {/* Managers and scorers: the organiser's own to choose (lib/tournament/helpers.ts). */}
                 {can.host && <ManageRow icon={<Users className="w-5 h-5" />} title={HELPER_COPY.row} sub={HELPER_COPY.rowSubUnknown} onClick={() => setOpen({ kind: "helpers" })} />}
                 {/* A player auction for this tournament (/auction): the one already held, or a new one that knows this tournament. */}

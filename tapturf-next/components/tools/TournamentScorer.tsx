@@ -6,7 +6,7 @@ import { formatOvers, formatNrr } from "@/lib/cricket/overs";
 import { computeStandings, decideResult, describeResult, seriesStatus, DEFAULT_POINTS, type PointsConfig, type ResultChoice } from "@/lib/cricket/nrr";
 import { emptyScoreDraft, readScoreDraft, scoreDraftOf, type ScoreDraft } from "@/lib/cricket/resultForm";
 import { trackTool } from "@/lib/analytics/tools";
-import { AWARD_KEYS, AWARD_NAME_MAX, AWARDS_COPY, AWARDS_DEFAULT, awardTitle, readAwardName, readAwards, type AwardKey, type Awards, type EndAward } from "@/lib/tournament/awards";
+import { AWARD_NAME_MAX, AWARDS_COPY, AWARDS_DEFAULT, awardsHeading, awardsList, readAwardName, readAwards, type AwardKey, type Awards } from "@/lib/tournament/awards";
 import { legsOf } from "@/lib/tournament/fixtures";
 import { fixtureTitle } from "@/lib/tournament/format";
 import { leagueEach, pickEach, planSummary, TRI_FINAL_DEFAULT } from "@/lib/tournament/plan";
@@ -15,6 +15,7 @@ import { formatLabel, qualifyWord, type Resolved } from "@/lib/tournament/standi
 import type { Legs, Playoffs } from "@/lib/tournament/types";
 import { ToolCta } from "./ToolCta";
 import { AwardChoices } from "@/components/tournament/AwardChoices";
+import { AwardsEditor } from "@/components/tournament/AwardsEditor";
 import { FixtureChoices } from "@/components/tournament/FixtureChoices";
 import { GoLive, StartLiveCta } from "@/components/tournament/GoLive";
 import { SHELF_KEY, keptLine, removeAsk, shelve, unshelve } from "@/lib/tournament/shelf";
@@ -44,7 +45,8 @@ function readStored(v: unknown): Tournament | null {
   if (!t || typeof t !== "object" || t.v !== 1 || !Array.isArray(t.teams) || !Array.isArray(t.matches)) return null;
   // A plan is read again as stored: one that does not read whole is no plan, and the tournament works as it did before plans.
   const plan = readPlan(t.plan, t.format, t.teams.length);
-  const awards = readAwards(t.awards, t.teams.length);
+  // Awards read again as stored. One whose awards were all switched off keeps an empty list, so its Awards block stays and they can be switched back on.
+  const awards = readAwards(t.awards, t.teams.length) ?? (t.awards && typeof t.awards === "object" ? { has: [] } : null);
   const { plan: _stored, awards: _awards, ...rest } = t;
   void _stored;
   void _awards;
@@ -525,54 +527,36 @@ function Fixtures({ view, titleOf, onOpen, onClear, onExtra, busy }: { view: Pla
 }
 
 /**
- * The tournament's awards on the phone: each one it gives, and for the
- * ones given at the end a name to type and the team to pick. Kept with
+ * The tournament's awards on the phone (components/tournament/
+ * AwardsEditor.tsx, the live page's own editor): the section's name, which
+ * awards it gives and their names, awards of the organiser's own, and for
+ * the ones given at the end a name to type and the team to pick. Kept with
  * the tournament in this browser as it is typed; "Go live" carries them
  * to the live page. The player of the match is typed with each result.
  */
 function LocalAwards({ awards, format, teams, onChange }: { awards: Awards; format: "league" | "bilateral" | "tri"; teams: string[]; onChange: (a: Awards) => void }) {
-  const set = (k: EndAward, name: string, team: number | null) => {
-    const won = { ...awards.won };
-    // Kept as typed while typing; a name that is not one (a phone number, an email) is not kept.
-    if (name.trim()) won[k] = { name: name.slice(0, AWARD_NAME_MAX), team };
-    else delete won[k];
-    onChange(Object.keys(won).length ? { has: awards.has, won } : { has: awards.has });
-  };
+  const [open, setOpen] = useState(false);
+  const named = Object.keys(awards.won ?? {}).length + (awards.more ?? []).filter((m) => m.won).length;
   return (
     <section aria-labelledby="ts-awards" className="mt-6">
-      <h3 id="ts-awards" className="text-[15px] font-bold text-primary-900">
-        {AWARDS_COPY.heading}
-      </h3>
-      <ul className="mt-2 divide-y divide-primary-100 rounded-2xl border border-primary-200 overflow-hidden">
-        {AWARD_KEYS.filter((k) => awards.has.includes(k)).map((k) => {
-          const title = awardTitle(k, format);
-          if (k === "match") {
-            return (
-              <li key={k} className="px-3 py-2.5 bg-white">
-                <p className="text-[13px] font-semibold text-primary-800">{title}</p>
-                <p className="text-[12px] text-primary-500">Type the name when you enter each result.</p>
-              </li>
-            );
-          }
-          const w = awards.won?.[k];
-          return (
-            <li key={k} className="px-3 py-2.5 bg-white">
-              <p className="text-[13px] font-semibold text-primary-800 mb-1.5">{title}</p>
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] gap-2">
-                <TextInput value={w?.name ?? ""} onChange={(v) => set(k, v, w?.team ?? null)} placeholder={AWARDS_COPY.nameLabel} maxLength={AWARD_NAME_MAX} ariaLabel={`${title}: ${AWARDS_COPY.nameLabel.toLowerCase()}`} />
-                <select value={w?.team ?? ""} disabled={!w} onChange={(e) => w && set(k, w.name, e.target.value ? Number(e.target.value) : null)} aria-label={`${title}: team`} className="w-full h-12 px-3 rounded-xl bg-white border border-primary-200 text-[16px] text-primary-900 disabled:text-primary-300 focus:outline-none focus:ring-2 focus:ring-accent-500/40">
-                  <option value="">Team</option>
-                  {teams.map((name, i) => (
-                    <option key={name} value={i + 1}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 id="ts-awards" className="text-[15px] font-bold text-primary-900">
+          {awardsHeading(awards)}
+        </h3>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press-tight min-h-10 text-[13px] font-semibold text-accent-700">
+          {open ? "Done" : "Names, winners and your own awards"}
+        </button>
+      </div>
+      {open ? (
+        <div className="mt-2 rounded-2xl border border-primary-200 bg-white p-3">
+          <AwardsEditor value={awards} onChange={onChange} format={format} teams={teams.map((name, i) => ({ id: i + 1, name }))} idPrefix="ts-aw" matchNote="Type the name when you enter each result." />
+        </div>
+      ) : (
+        <p className="mt-1 text-[13px] text-primary-500">
+          {awardsList(awards, format) || "None yet"}
+          {named ? ` · ${named} named` : ""}
+        </p>
+      )}
     </section>
   );
 }

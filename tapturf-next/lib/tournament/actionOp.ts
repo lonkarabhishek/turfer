@@ -52,7 +52,8 @@ export function actionOp(a: ManageAction, t: Pick<Tournament, "name" | "settings
     case "awards": {
       const has = AWARD_KEYS.filter((k) => a.has.includes(k));
       const { awards, ...rest } = t.settings;
-      return settings(has.length ? { ...rest, awards: { ...(awards ?? {}), has } } : rest);
+      // Awards of the organiser's own stay when the usual ones are all taken off.
+      return settings(has.length || awards?.more?.length ? { ...rest, awards: { ...(awards ?? {}), has } } : rest);
     }
   }
 }

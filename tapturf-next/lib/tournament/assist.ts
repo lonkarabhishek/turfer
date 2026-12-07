@@ -308,7 +308,7 @@ export function didOf(a: Draft, b: Draft, said: readonly AssistField[] = []): st
   const when = whenLabel({ format: fb, starts: b.starts || null, ends: b.ends || null });
   if ((a.starts !== b.starts || a.ends !== b.ends) && when) out.push(when);
   const aw = (d: Draft) => AWARD_KEYS.filter((k) => (d.awards ?? []).includes(k));
-  if (aw(a).join() !== aw(b).join()) out.push(aw(b).length === 0 ? "No awards" : aw(b).length === AWARD_KEYS.length ? "All five awards" : `${aw(b).length} ${aw(b).length === 1 ? "award" : "awards"}`);
+  if (aw(a).join() !== aw(b).join()) out.push(aw(b).length === 0 ? "No awards" : aw(b).length === AWARD_KEYS.length ? "All six awards" : `${aw(b).length} ${aw(b).length === 1 ? "award" : "awards"}`);
   if (a.points.win !== b.points.win || a.points.tie !== b.points.tie || a.points.nr !== b.points.nr || a.points.loss !== b.points.loss) out.push(`Points: win ${b.points.win}, tie ${b.points.tie}, no result ${b.points.nr}${b.points.loss ? `, loss ${b.points.loss}` : ""}`);
   if ((a.listed !== false) !== (b.listed !== false)) out.push(b.listed === false ? "Private: by its link only" : "Public");
   return out;

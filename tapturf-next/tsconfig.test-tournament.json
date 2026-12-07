@@ -24,6 +24,7 @@
     "lib/tournament/local.test.ts",
     "lib/tournament/shelf.test.ts",
     "lib/tournament/owners.test.ts",
+    "lib/tournament/summary.test.ts",
     "lib/tournament/helpers.test.ts",
     "lib/tournament/autoFixtures.test.ts",
     "lib/tournament/store.test.ts",

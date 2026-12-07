@@ -27,7 +27,7 @@ const Read = z.object({
   day2: z.string().nullable(),
   time: z.string().nullable(),
   points: z.object({ win: z.number(), tie: z.number(), no_result: z.number(), loss: z.number() }).nullable(),
-  awards: z.array(z.enum(["match", "player", "batter", "bowler", "fielder"])).nullable(),
+  awards: z.array(z.enum(["match", "mvp", "player", "batter", "bowler", "fielder"])).nullable(),
 });
 
 export const TOURNAMENT_CHANGE_SYSTEM = `You read one message from the organiser of a cricket tournament on TapTurf, an Indian sports site, and say which ONE change to the tournament it asks for. Reply only with the JSON object. You never talk to the organiser: nothing you write is shown, only the fields are used. The message may be in English, Hinglish, Hindi or Marathi.
@@ -45,7 +45,7 @@ do:
 - "points": points for a win, a tie, a no result and a loss: all four numbers, the ones the message gives and, for the rest, the tournament's own.
 - "dates": the tournament's own dates: day is its first day, day2 its last, only the ones said.
 - "private": only people with the link should see it. "public": anyone can find it.
-- "awards": the complete list of awards it should give, from "match" (player or man of the match), "player" (player or man of the series or tournament), "batter", "bowler", "fielder"; an empty list for none.
+- "awards": the complete list of awards it should give, from "match" (player or man of the match), "mvp" (MVP, most valuable player), "player" (player or man of the series or tournament), "batter", "bowler", "fielder"; an empty list for none.
 - "none": anything else. That includes taking a match or the tournament out, entering or correcting a result or a score, the venue, adding or removing a team, changing the format or the playoffs, a question, and any message where the match or the team meant is not clear from the list.`;
 
 /** The tournament as the model is told it. */
