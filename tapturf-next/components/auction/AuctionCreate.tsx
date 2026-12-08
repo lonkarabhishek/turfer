@@ -11,7 +11,9 @@ import { money, shortAmount } from "@/lib/auction/rules";
 import { newSecret, saveDesk } from "@/lib/auction/store";
 import { MIN_TIMER, NAME_MAX, OWNER_MAX, TEAM_COLORS, TEAM_MAX, type AutoNext, type Mode, type Unit } from "@/lib/auction/types";
 import { AT_MAX_DAY, AT_MIN_DAY, atLabel, atOf, atState, readAt } from "@/lib/auction/when";
-import { auctionsReady, createAuction, errorText, signedInNow, weekText } from "./api";
+import { quotaLeft, type Quota } from "@/lib/auction/quota";
+import { auctionsReady, createAuction, errorText, myQuota, signedInNow, weekText } from "./api";
+import { QuotaNote } from "./QuotaNote";
 import { initials, inkOn, useToday } from "./ui";
 
 /**
@@ -22,7 +24,10 @@ import { initials, inkOn, useToday } from "./ui";
  * form and what it comes to). Players are added on the desk afterwards.
  * Starting one takes a sign-in (the server refuses anyone else): someone
  * signed out is sent to sign in from the button, and what they filled in
- * waits in this tab and is back in the form when they return. This browser
+ * waits in this tab and is back in the form when they return. A signed-in
+ * account is told how many auctions it has left this month (2 a month for
+ * everyone, lib/auction/quota.ts), and with none left the button gives way
+ * to where to write for more. This browser
  * makes and keeps the secret that runs the desk (lib/auction/store.ts).
  * Until the server can take auctions it says so and shows no form.
  */
@@ -123,6 +128,11 @@ export function AuctionCreate() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; n: number } | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  /** What this account has this month; null until read, when signed out, or before the limit is set up. */
+  const [quota, setQuota] = useState<Quota | null>(null);
+  /** The server turned a create away for the month: its card takes the focus. */
+  const [turned, setTurned] = useState(0);
+  const quotaRef = useRef<HTMLDivElement>(null);
   /** India's today, known once the page is awake: for how the day reads, and to say when one has already gone by. */
   const today = useToday(null);
   /** The draft read from the tab, once (an effect can run twice; the tab's copy is gone after the first). */
@@ -175,6 +185,20 @@ export function AuctionCreate() {
     };
   }, [userId]);
 
+  // How many auctions this account has left this month, so nobody fills the form in to be turned away at the end.
+  useEffect(() => {
+    if (!userId) return;
+    let on = true;
+    void myQuota().then((q) => on && setQuota(q));
+    return () => {
+      on = false;
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (turned) quotaRef.current?.focus();
+  }, [turned]);
+
   // A refusal is read out and takes the focus, so it is not missed under the button.
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -195,6 +219,8 @@ export function AuctionCreate() {
 
   /** Known to be signed out (never while the sign-in is still being read). */
   const signedOut = settled && !user;
+  /** Signed in with none left this month: the card stands where the form was. */
+  const noneLeft = !!user && quota !== null && quotaLeft(quota) === 0;
 
   const submit = async () => {
     if (busy) return;
@@ -224,6 +250,14 @@ export function AuctionCreate() {
     // The server would not take this device's sign-in (it ran out): sign in again, the form kept.
     if (res.status === 401 || res.body.error === "login") return signInFirst();
     if (res.body.error === "week") return fail(weekText("next" in res.body ? res.body.next : undefined));
+    // This month's auctions are used: the card says so, with when the next opens and where to write for more.
+    if (res.body.error === "month") {
+      const { next, limit } = res.body as { next?: number; limit?: number };
+      if (typeof next === "number" && typeof limit === "number") {
+        setQuota({ used: limit, limit, next });
+        return setTurned((n) => n + 1);
+      }
+    }
     fail(errorText(res.body.error, res.body.field));
   };
 
@@ -234,6 +268,15 @@ export function AuctionCreate() {
         <p className="text-[12px] font-bold uppercase tracking-wide text-accent-700">Coming soon</p>
         <h2 className="mt-1 text-[22px] font-bold leading-tight text-primary-900">Auctions are not ready here yet</h2>
         <p className="mt-2 text-[15px] leading-relaxed text-primary-600">The database part goes live with the next update. Come back after that and you can set up your auction in a few minutes.</p>
+      </div>
+    );
+  }
+
+  // None left this month: no form to fill in for nothing, only what to do about it (what was typed stays in this tab's memory).
+  if (noneLeft && quota) {
+    return (
+      <div className="rounded-3xl border border-primary-200 bg-white p-4 shadow-soft sm:p-6">
+        <QuotaNote quota={quota} username={user?.username} cardRef={quotaRef} />
       </div>
     );
   }
@@ -273,6 +316,7 @@ export function AuctionCreate() {
           {SIGN_IN_COPY.back}
         </p>
       )}
+      {user && quota && <QuotaNote quota={quota} username={user.username} />}
       {form.tournament && (
         <p className="flex items-start gap-2.5 rounded-2xl border border-primary-200 px-4 py-3 text-[14px] leading-snug text-primary-700">
           <Trophy className="mt-0.5 h-4 w-4 shrink-0 text-accent-600" aria-hidden />

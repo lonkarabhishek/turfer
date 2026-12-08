@@ -1,6 +1,7 @@
 import { hasSignIn, signInKnown, signInToken } from "@/lib/account/client";
 import type { ActResponse, Auction, AuctionError, BidResponse, CreateBody, CreateResponse, HistoryItem, Manage, MineItem, Op, Role, Stats } from "@/lib/auction/types";
 import { toAuction, toHistory, toManage, toMine } from "@/lib/auction/read";
+import { monthText, readQuota, type Quota } from "@/lib/auction/quota";
 import { readOwnerTags, readTags, toPlays, type OwnerTags, type PlayerTags } from "@/lib/auction/tags";
 
 /**
@@ -134,6 +135,14 @@ export async function myAuctions(): Promise<MineItem[] | null> {
   return Array.isArray(list) ? toMine(list) : null;
 }
 
+/** What the signed-in account has this month; null when signed out, not read, or the limit is not set up yet. */
+export async function myQuota(): Promise<Quota | null> {
+  const t = await token();
+  if (!t) return null;
+  const r = await call<{ quota?: unknown }>("/api/auction/quota", {}, t);
+  return r.status === 200 ? readQuota((r.body as { quota?: unknown }).quota) : null;
+}
+
 export async function readHistory(code: string): Promise<HistoryItem[] | null> {
   const r = await call<{ history?: unknown }>(`/api/auction/${code}/history`);
   return r.status === 200 ? toHistory((r.body as { history?: unknown }).history) : null;
@@ -206,6 +215,8 @@ export function errorText(e: AuctionError | string | undefined, field?: string):
       return "Something changed just before that. Check what is on the block and try again.";
     case "week":
       return "You've started 2 auctions in the last 7 days, the most one account can. Try again in a few days.";
+    case "month":
+      return monthText();
     case "mine":
       return "You've put in 5 names for this auction, the most one account can. Ask the organiser to add anyone else.";
     case "none":

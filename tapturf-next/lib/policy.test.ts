@@ -589,3 +589,17 @@ test("policy: what the coin toss keeps on the phone, and the count of what follo
   assert.equal(PRIVACY_NOTICE.id, "2026-12-02-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-08");
 });
+
+test("the privacy page says how many auctions an account can start, and what is kept when more is arranged", () => {
+  const from = privacyPage.indexOf('<p id="player-auctions"');
+  const para = privacyPage.slice(from, privacyPage.indexOf("</p>", from)).replace(/\s+/g, " ");
+  assert.match(para, /One account can start 2 auctions in a calendar month \(India time\); one you took down still counts\./);
+  assert.match(para, /If you need more, you email us and we arrange it: we then keep, with your account, the number of auctions a month we agreed, the day it runs to and a short note of what was agreed\. No payment is taken on TapTurf for it\./);
+  assert.doesNotMatch(privacyPage, /2 auctions in any 7 days/);
+  // The page says what the database keeps: the table's own columns, and the rule's own number.
+  const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261231_auction_monthly.sql"), "utf8");
+  const at = sql.indexOf("create table if not exists private.auction_allowances (");
+  assert.deepEqual([...sql.slice(at, sql.indexOf("\n);", at)).matchAll(/^  (\w+) /gm)].map((m) => m[1]).filter((c) => c !== "constraint" && c !== "primary"), ["user_id", "monthly", "until", "note", "set_at"]);
+  const words = fs.readFileSync(path.join(process.cwd(), "lib/auction/quota.ts"), "utf8");
+  assert.match(words, /export const AUCTIONS_A_MONTH = 2;/);
+});

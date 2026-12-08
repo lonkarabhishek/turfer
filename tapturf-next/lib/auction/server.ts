@@ -7,6 +7,7 @@ import { logoVersion } from "../logo/server";
 import { getTournament } from "../tournament/server";
 import { mintAuctionCode } from "./codes";
 import { opData } from "./payload";
+import { readQuota, type Quota } from "./quota";
 import { toAuction, toHistory, toManage, toMine, toOwners } from "./read";
 import { toOwnerTags, toPlays, toTags, type OwnerTags, type PlayerTags } from "./tags";
 import { AUCTION_EVENT, auctionTopic, type ActAnswer, type Auction, type AuctionError, type CreateBody, type HistoryItem, type Manage, type MineItem, type Op, type Role, type Stats } from "./types";
@@ -25,7 +26,7 @@ export const auctionKey = (): string | null => liveWriteKey();
 /** PostgREST's (and Postgres's) "no such function": the migration is not applied yet. */
 export const missingFn = (code: string | undefined) => code === "PGRST202" || code === "42883";
 
-const ANSWERS: readonly ActAnswer[] = ["ok", "forbidden", "gone", "taken", "limit", "busy", "closed", "paused", "low", "leader", "purse", "squad", "none", "moved", "week", "mine", "room", "other", "bad", "unavailable"];
+const ANSWERS: readonly ActAnswer[] = ["ok", "forbidden", "gone", "taken", "limit", "busy", "closed", "paused", "low", "leader", "purse", "squad", "none", "moved", "week", "month", "mine", "room", "other", "bad", "unavailable"];
 const asAnswer = (r: unknown): ActAnswer => (ANSWERS.includes(r as ActAnswer) ? (r as ActAnswer) : "unavailable");
 
 /** HTTP status per answer. */
@@ -47,6 +48,7 @@ export function auctionStatus(r: AuctionError | "ok"): number {
     none: 409,
     moved: 409,
     week: 429,
+    month: 429,
     mine: 429,
     room: 409,
     other: 403,
@@ -296,7 +298,7 @@ function answer(code: string, data: unknown, what: string): Changed {
 }
 
 /** A new auction: a code minted here, kept with the organiser's account. Never throws. */
-export async function createAuction(input: CreateBody, userId: string, ipHash: string): Promise<{ code: string } | { error: AuctionError; next?: number }> {
+export async function createAuction(input: CreateBody, userId: string, ipHash: string): Promise<{ code: string } | { error: AuctionError; next?: number; limit?: number }> {
   const key = auctionKey();
   if (!key) return { error: "unavailable" };
   const data = { name: input.name, settings: input.settings, teams: input.teams };
@@ -312,9 +314,14 @@ export async function createAuction(input: CreateBody, userId: string, ipHash: s
       if (r === "ok") return { code };
       if (r === "taken") continue;
       if (r === "busy") console.warn("auction: site-wide create cap reached");
-      // 2 auctions an account in 7 days: the answer says when the next may be started.
-      const next = (out as { next?: unknown } | null)?.next;
-      return { error: r, ...(r === "week" && typeof next === "number" && Number.isSafeInteger(next) ? { next } : {}) };
+      // An account's auctions for the month (or, before 20261231, 2 in 7 days): the answer says when the next may be started.
+      const { next, limit } = (out ?? {}) as { next?: unknown; limit?: unknown };
+      const timed = r === "week" || r === "month";
+      return {
+        error: r,
+        ...(timed && typeof next === "number" && Number.isSafeInteger(next) ? { next } : {}),
+        ...(r === "month" && typeof limit === "number" && Number.isSafeInteger(limit) && limit >= 0 ? { limit } : {}),
+      };
     } catch (e) {
       console.warn("auction: create threw", e);
       return { error: "unavailable" };
@@ -544,6 +551,30 @@ export async function claimAuction(code: string, userId: string, secret: string)
     return asAnswer((data as { r?: unknown } | null)?.r);
   } catch {
     return "unavailable";
+  }
+}
+
+let quotaAskAt = 0;
+/**
+ * What that account has this month (public.auction_quota). null: it could
+ * not be asked, or the database has no such function yet
+ * (20261231_auction_monthly.sql; asked again after a minute), and the
+ * create page then says nothing of a number. Never throws.
+ */
+export async function auctionQuota(userId: string): Promise<Quota | null> {
+  const key = auctionKey();
+  if (!key || Date.now() < quotaAskAt) return null;
+  try {
+    const { data, error } = await createReadOnlyClient().rpc("auction_quota", { p_key: key, p_user_id: userId });
+    if (error) {
+      if (missingFn(error.code)) quotaAskAt = Date.now() + 60_000;
+      else console.warn("auction: quota read failed", error.code, error.message);
+      return null;
+    }
+    return (data as { r?: unknown } | null)?.r === "ok" ? readQuota(data) : null;
+  } catch (e) {
+    console.warn("auction: quota read threw", e);
+    return null;
   }
 }
 

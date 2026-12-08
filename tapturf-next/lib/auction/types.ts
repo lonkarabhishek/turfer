@@ -218,8 +218,10 @@ export type ActAnswer =
   | "squad"
   | "none"
   | "moved"
-  /** This account started 2 auctions in the last 7 days (20261217_auction_guardrails.sql). */
+  /** This account started 2 auctions in the last 7 days (20261217_auction_guardrails.sql; only until 20261231 is applied). */
   | "week"
+  /** This account has started its auctions for this month of India's calendar (20261231_auction_monthly.sql). */
+  | "month"
   /** This account has put in 5 names for this auction already. */
   | "mine"
   | "room"
@@ -266,8 +268,8 @@ export type Op =
 export type OpName = Op["op"];
 
 export type CreateBody = { secret: string; name: string; settings: Settings; teams: TeamInput[] };
-/** next: with "week", when this account may start its next auction (server ms). */
-export type CreateResponse = { code: string; rev: number } | { error: AuctionError; field?: string; next?: number };
+/** next: with "week" or "month", when this account may start its next auction (server ms). limit: with "month", how many it has a month. */
+export type CreateResponse = { code: string; rev: number } | { error: AuctionError; field?: string; next?: number; limit?: number };
 export type GetResponse = Auction | { error: "not_found" | "unavailable" };
 export type ActResponse = { ok: true; rev: number; view: Auction | null; manage?: Manage | null } | { error: AuctionError; field?: string; rev?: number; view?: Auction | null };
 export type BidResponse = { ok: true; rev: number; view: Auction | null } | { error: AuctionError; rev?: number; view?: Auction | null };

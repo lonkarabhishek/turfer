@@ -44,6 +44,7 @@ import {
   type CountRow,
   type WindowKey,
 } from "@/lib/admin/auctions";
+import { AuctionAllowance } from "./AuctionAllowance";
 import { useFoldReport } from "./Fold";
 
 /**
@@ -99,6 +100,9 @@ export function AuctionNumbers() {
   const [problem, setProblem] = useState<Problem | null>(null);
   // When the list's times were worked out against: set with the answer, so a render reads no clock.
   const [readAt, setReadAt] = useState(0);
+  // The auction whose organiser "More auctions for an account" below was asked about.
+  const [limitFor, setLimitFor] = useState("");
+  const allowanceRef = useRef<HTMLDivElement>(null);
   // Read only once the fold around it is open.
   const [opened, setOpened] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -274,6 +278,18 @@ export function AuctionNumbers() {
                         </a>
                       )}
                     </p>
+                    {!a.own && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLimitFor(a.code);
+                          allowanceRef.current?.scrollIntoView({ block: "center" });
+                        }}
+                        className="mt-1 inline-flex min-h-11 items-center text-[13px] font-semibold text-accent-700 hover:underline"
+                      >
+                        Give this organiser more auctions
+                      </button>
+                    )}
                   </li>
                 );
               })}
@@ -281,6 +297,11 @@ export function AuctionNumbers() {
           </>
         )}
       </section>
+
+      {/* An account's own number of auctions a month, once more is arranged by email. */}
+      <div ref={allowanceRef}>
+        <AuctionAllowance today={auctions.today} who={limitFor} />
+      </div>
     </div>
   );
 }

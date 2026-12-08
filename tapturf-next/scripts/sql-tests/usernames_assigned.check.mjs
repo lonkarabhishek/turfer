@@ -166,6 +166,9 @@ const READERS = {
   "public.tournament_helper_add": "taggable", "public.tournament_helpers": "taggable",
   // 20261229_player_stats.sql: a finished match's line is kept only for a username that is a public profile's now.
   "public.player_stats_put": "taggable",
+  // 20261231_auction_monthly.sql: the site owner looks an account up by its username to set how many auctions it may
+  // start in a month, and is shown that username back. Site owner only; any row, as his other lists.
+  "private.auction_allowance_who": "admin", "public.admin_auction_allowance": "admin",
 };
 {
   const all = new Set();

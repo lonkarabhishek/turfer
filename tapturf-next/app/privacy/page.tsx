@@ -386,7 +386,7 @@ const SECTIONS: LegalSection[] = [
           numbers and note you add, their base price and photo, and every bid, sale and undo with its time.
           The purses are play money for the auction; nothing is paid on TapTurf. Starting one needs a
           sign-in, and it is kept with your account so you can run it from another of your devices; your
-          account is never shown on its pages. One account can start 2 auctions in any 7 days. Each team&rsquo;s owner gets a bidding link of their own:
+          account is never shown on its pages. One account can start 2 auctions in a calendar month (India time); one you took down still counts. If you need more, you email us and we arrange it: we then keep, with your account, the number of auctions a month we agreed, the day it runs to and a short note of what was agreed. No payment is taken on TapTurf for it. Each team&rsquo;s owner gets a bidding link of their own:
           whoever has that link can bid for that team, so send it only to its owner, and make a new one on
           the Teams tab if it goes astray. If you open the player registration link, a signed-in player
           can put their own name in (a name, a role, optional numbers, a short note and an optional photo;
