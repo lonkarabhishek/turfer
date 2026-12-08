@@ -258,7 +258,7 @@ begin
         insert into public.notifications (user_id, type, title, message, metadata, is_read)
         values (r.user_id, 'stats_added', 'A match was added to your cricket stats',
                 'You were tagged in a cricket match scored on TapTurf' || case when v_say <> '' then ' (' || v_say || ')' else '' end
-                  || '. It now counts on your stats. Not you? Take it out under Passport.',
+                  || '. It now counts on your stats. Not you? Take it out under Matches on your Me tab.',
                 jsonb_build_object('about', 'stats'), false);
         v_told := v_told + 1;
       exception when others then

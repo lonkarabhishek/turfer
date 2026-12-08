@@ -22,6 +22,8 @@ import { NotificationsPrompt } from "./NotificationsPrompt";
 import { PushSwitch } from "@/components/push/PushSwitch";
 import { useMeData } from "./useMeData";
 import { PassportEntry } from "@/components/profile/PassportEntry";
+import { MyStats, MyStatsHow } from "@/components/profile/MyStats";
+import { StatsEntry } from "@/components/profile/StatsEntry";
 import { turfersMeaning, turfersWord } from "@/lib/profile/turfers";
 import { PassportTab } from "@/components/profile/PassportTab";
 import { StreakLine } from "@/components/profile/StreakNudge";
@@ -147,6 +149,15 @@ function Me({
       // On a phone the section starts under the card: bring it up.
       const el = document.getElementById("me-panel");
       if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+    });
+  };
+
+  // The Matches tab at the stats: MyStats scrolls to itself once it is drawn there (the address carries #stats).
+  const openStats = () => {
+    pick("matches", "#stats");
+    requestAnimationFrame(() => {
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      document.getElementById("stats")?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
     });
   };
 
@@ -401,6 +412,8 @@ function Me({
               </ul>
               {/* The passport's way in (not while it is open). The weekly streak is the emoji beside the username now. */}
               {!onPassport && <PassportEntry onOpen={() => openPassport()} />}
+              {/* Their cricket stats' way in, only once a scored match tagged them (components/profile/StatsEntry.tsx). */}
+              <StatsEntry onOpen={openStats} />
             </div>
           </section>
 
@@ -491,7 +504,15 @@ function Me({
                 turfRequests={<MyBookingRequests bookings={data.bookings} reload={data.reloadBookings} />}
               />
             )}
-            {tab === "matches" && <MyMatches data={matches} auctions={auctions} />}
+            {tab === "matches" && (
+              <>
+                {/* Their cricket stats from matches scored live where they were tagged (lib/stats): only with a match. */}
+                <MyStats className="mb-8" />
+                <MyMatches data={matches} auctions={auctions} />
+                {/* With none yet: how a match gets counted, quietly, last. */}
+                <MyStatsHow className="mt-8" />
+              </>
+            )}
             {tab === "notifications" && (
               <>
                 <PushSwitch className="mb-5" />
@@ -499,7 +520,7 @@ function Me({
               </>
             )}
             {tab === "profile" && <ProfileSection user={user} onEditPhoto={() => setPhotoOpen(true)} />}
-            {tab === "passport" && <PassportTab onLoaded={setPassport} />}
+            {tab === "passport" && <PassportTab onLoaded={setPassport} onOpenStats={openStats} />}
           </div>
 
           {/* On a phone they come last: nothing above the sections moves when Your turfs arrives, and

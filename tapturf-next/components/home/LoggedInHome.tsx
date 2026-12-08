@@ -24,6 +24,7 @@ import { UserAvatar } from "@/components/account/UserAvatar";
 import { AssignedUsernameCard } from "@/components/account/AssignedUsernameCard";
 import { askUsernameEdit } from "@/components/account/useAssignedUsername";
 import { StreakNudge } from "@/components/profile/StreakNudge";
+import { MyStatsCard } from "@/components/profile/MyStats";
 import { usePlayed } from "@/components/profile/usePlayed";
 import { PlayersBar } from "@/components/game/PlayersBar";
 import { joinedOnTapTurf, speedOf } from "@/lib/games/progress";
@@ -220,6 +221,9 @@ export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLine
 
             {/* ─── Turfs they tapped Call or WhatsApp on ─────── */}
             <ContactedTurfs turfs={contacted} now={now} />
+
+            {/* ─── Their cricket stats, once a match scored live tagged them (lib/stats): nothing otherwise ─── */}
+            <MyStatsCard href="/dashboard?tab=matches#stats" className="mb-7" />
 
             {/* ─── Your upcoming games ──────────────────────── */}
             {upcoming.length > 0 && (

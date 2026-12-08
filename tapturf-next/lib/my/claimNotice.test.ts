@@ -152,10 +152,10 @@ test("notificationLink: a given username that became public goes to the switch t
   }
 });
 
-test("notificationLink: a match added to their cricket stats opens the stats on the Passport", () => {
+test("notificationLink: a match added to their cricket stats opens the stats on the Matches tab", () => {
   assert.equal(STATS_ADDED, "stats_added");
   for (const meta of [{ about: "stats" }, {}, null]) {
-    assert.deepEqual(notificationLink(STATS_ADDED, meta), { href: "/dashboard?tab=passport#stats", label: "See your stats" });
+    assert.deepEqual(notificationLink(STATS_ADDED, meta), { href: "/dashboard?tab=matches#stats", label: "See your stats" });
   }
 });
 

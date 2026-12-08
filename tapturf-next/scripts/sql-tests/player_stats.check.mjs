@@ -179,7 +179,7 @@ eq(
 );
 eq(
   await notices(ASHA),
-  [{ type: "stats_added", title: "A match was added to your cricket stats", message: "You were tagged in a cricket match scored on TapTurf (34 off 21, 2/12, 1 catch). It now counts on your stats. Not you? Take it out under Passport.", metadata: { about: "stats" } }],
+  [{ type: "stats_added", title: "A match was added to your cricket stats", message: "You were tagged in a cricket match scored on TapTurf (34 off 21, 2/12, 1 catch). It now counts on your stats. Not you? Take it out under Matches on your Me tab.", metadata: { about: "stats" } }],
   "the notice: numbers only, no name of a side",
 );
 eq((await notices(MOVED)).length, 1, "the player under their new username is told too");
@@ -193,10 +193,10 @@ eq(await put(C2, "m1", 5, [{ u: "ravi_k", team: "x".repeat(90), vs: 7, res: "zz"
 const junk = (await all()).find((x) => x.code === C2);
 eq(junk.n, { bi: 2, bo: 2, r: 0, b: 999, f4: 0, s6: 2, hs: 0, hso: false, wi: 0, wb: 999, wr: 0, w: 20, m: 99, bw: 10, br: 0, c: 20, st: 0, ro: 3, pm: false }, "each number within what a match can hold, anything else 0");
 eq([junk.user_id, junk.team.length, junk.vs, junk.res], [RAVI, 40, "7", "n"], "the account is the username's, the names are cut, an unknown result is none");
-eq((await notices(RAVI))[0].message, "You were tagged in a cricket match scored on TapTurf (0 off 999, 20/0, 20 catches). It now counts on your stats. Not you? Take it out under Passport.", "the notice is made from the kept numbers, never from what was sent");
+eq((await notices(RAVI))[0].message, "You were tagged in a cricket match scored on TapTurf (0 off 999, 20/0, 20 catches). It now counts on your stats. Not you? Take it out under Matches on your Me tab.", "the notice is made from the kept numbers, never from what was sent");
 await link("match0000005", { starter: null });
 eq(await put("match0000005", "m1", 5, [line("ravi_k", { bi: 0, bo: 0, r: 0, b: 0, hs: 0, wi: 0, wb: 0, wr: 0, w: 0, bw: 0, br: 0, c: 0 })]), { r: "ok", n: 1, told: 1 }, "a player who only fielded");
-eq((await notices(RAVI))[1].message, "You were tagged in a cricket match scored on TapTurf. It now counts on your stats. Not you? Take it out under Passport.", "is told without numbers");
+eq((await notices(RAVI))[1].message, "You were tagged in a cricket match scored on TapTurf. It now counts on your stats. Not you? Take it out under Matches on your Me tab.", "is told without numbers");
 
 // ── 5. Sent again ──
 eq(await hide(MOVED, C1, "m1", true), { r: "ok" }, "a player takes the match out");

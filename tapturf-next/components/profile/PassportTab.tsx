@@ -15,7 +15,7 @@ import type { PassportResponse } from "@/lib/profile/types";
 import { FlauntMedals } from "./FlauntMedals";
 import { MedalArt } from "./MedalArt";
 import { MedalTile, PassportNumbers, ReviewedList } from "./PassportParts";
-import { MyStats } from "./MyStats";
+import { MyStatsCard } from "./MyStats";
 import { PlayedWithList, WhatsAppSwitch } from "./PlayedWith";
 import { ShareProfile } from "./ShareProfile";
 import { RoundStamps, StampPage, TurfStamps } from "./Stamps";
@@ -31,7 +31,7 @@ import { TaggedGames } from "./TaggedGames";
  * onLoaded: the Me card shows the same numbers while this tab is open, and
  * the played summary it brings refreshes every badge and tile.
  */
-export function PassportTab({ onLoaded }: { onLoaded?: (r: PassportResponse) => void }) {
+export function PassportTab({ onLoaded, onOpenStats }: { onLoaded?: (r: PassportResponse) => void; onOpenStats?: () => void }) {
   const { user, getToken } = useAuth();
   const [data, setData] = useState<{ for: string; r: PassportResponse } | { for: string; failed: true } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -95,7 +95,7 @@ export function PassportTab({ onLoaded }: { onLoaded?: (r: PassportResponse) => 
     );
   }
   // After "Yes, I played" or "No, I didn't": the passport is read again (what is shown stays until it arrives).
-  return <Passport r={mine.r} onChanged={() => setAttempt((n) => n + 1)} />;
+  return <Passport r={mine.r} onChanged={() => setAttempt((n) => n + 1)} onOpenStats={onOpenStats} />;
 }
 
 // The aside goes under the title when both don't fit on one line (a 320 px phone).
@@ -239,7 +239,7 @@ function Medals({ medals, games, now }: { medals: Medal[]; games: number; now: n
   );
 }
 
-function Passport({ r, onChanged }: { r: PassportResponse; onChanged: () => void }) {
+function Passport({ r, onChanged, onOpenStats }: { r: PassportResponse; onChanged: () => void; onOpenStats?: () => void }) {
   const [now] = useState(() => Date.now());
   const { passport: p, playedWith, whatsapp } = r;
   const n = p.numbers;
@@ -326,8 +326,8 @@ function Passport({ r, onChanged }: { r: PassportResponse; onChanged: () => void
         <Medals medals={p.medals} games={n.games} now={now} />
       </section>
 
-      {/* ─── Cricket stats: matches scored live where they were tagged (lib/stats); draws nothing while not available ─── */}
-      <MyStats className={section} />
+      {/* ─── Cricket stats: the card, for a player a scored match tagged (lib/stats); the rest is on the Matches tab ─── */}
+      <MyStatsCard heading className={section} onOpen={onOpenStats} href={onOpenStats ? undefined : "/dashboard?tab=matches#stats"} />
 
       {/* ─── Stamps ──────────────────────────────────────── */}
       <section id="stamps" aria-labelledby="pp-stamps" className={section}>

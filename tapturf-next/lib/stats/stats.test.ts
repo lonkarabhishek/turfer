@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { apply, check, derive, newMatch, type BallEvent, type BallWicket, type Match, type MatchEvent } from "../cricket/scoring";
 import { BANNED_COPY } from "../seo/defaults";
-import { NO_NUMBERS, STATS_COPY, STAT_LINES_MAX, careerOf, careerTiles, dayWords, hasCareer, readLine, readNumbers, readStatRows, resWord, rowLine, rowTitle, type StatRow } from "./career";
+import { FORM_MAX, NO_NUMBERS, STATS_COPY, STAT_LINES_MAX, careerOf, careerTiles, dayWords, entryLine, formOf, hasCareer, heroOf, readLine, readNumbers, readStatRows, resWord, rowLine, rowTitle, type StatRow } from "./career";
 import { statLines } from "./lines";
 
 /* Titans (a): Amit a1 (@amit_k), Rahul a2, Karan a3
@@ -153,6 +153,39 @@ test("career totals", () => {
   assert.equal(none.bat.avg, "-");
   // Never out: no average to give.
   assert.equal(careerOf([row({ bi: 1, r: 12, b: 6, hs: 12 })]).bat.avg, "-");
+});
+
+test("the card: matches, runs and wickets, then a line each for the bat, the ball and the field", () => {
+  const c = careerOf([
+    row({ bi: 1, bo: 1, r: 30, b: 20, f4: 3, s6: 1, hs: 30, hso: true, wi: 1, wb: 12, wr: 18, w: 2, bw: 2, br: 18, c: 1, st: 2 }),
+    row({ match: "m2", res: "l", bi: 1, bo: 0, r: 45, b: 30, hs: 45, wi: 1, wb: 7, wr: 9, w: 1, bw: 1, br: 9, ro: 1 }),
+  ]);
+  assert.deepEqual(heroOf(c), {
+    big: [{ label: "Matches", value: "2" }, { label: "Runs", value: "75" }, { label: "Wickets", value: "3" }],
+    lines: [
+      { label: "Bat", parts: ["Highest 45*", "Avg 75.00", "SR 150.0"] },
+      { label: "Bowl", parts: ["Best 2/18", "Econ 8.53", "3.1 ov"] },
+      { label: "Field", parts: ["1 catch", "2 stumpings", "1 run out"] },
+    ],
+  });
+  assert.equal(entryLine(c), "2 matches · 75 runs · 3 wickets");
+  // Never out: no average is said. Never bowled, nothing in the field: no such line, and the row leaves wickets out.
+  const bat = careerOf([row({ bi: 1, r: 12, b: 6, hs: 12 })]);
+  assert.deepEqual(heroOf(bat), { big: [{ label: "Match", value: "1" }, { label: "Runs", value: "12" }, { label: "Wickets", value: "0" }], lines: [{ label: "Bat", parts: ["Highest 12*", "SR 200.0"] }] });
+  assert.equal(entryLine(bat), "1 match · 12 runs");
+  // In the side, did nothing: the card still has its three numbers and no line.
+  const none = careerOf([row({})]);
+  assert.deepEqual(heroOf(none).lines, []);
+  assert.equal(entryLine(none), "1 match");
+  assert.equal(heroOf(careerOf([row({ wi: 1, wb: 6, wr: 4, w: 1, bw: 1, br: 4 })])).big[2].label, "Wicket");
+});
+
+test("form: the last five counted matches, newest first", () => {
+  const rows = ["w", "l", "t", "n", "w", "w", "l"].map((res, i) => row({ match: `m${i}`, res: res as "w", hidden: i === 1 }));
+  assert.equal(FORM_MAX, 5);
+  assert.deepEqual(formOf(rows), ["w", "t", "n", "w", "w"], "a match taken out is no part of it");
+  assert.deepEqual(formOf(rows, 2), ["w", "t"]);
+  assert.deepEqual(formOf([]), []);
 });
 
 test("reading what the database answers", () => {

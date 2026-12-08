@@ -212,9 +212,22 @@ export const STATS_COPY = {
   notMeHint: "Take this match out of your stats",
   countAgain: "Count it",
   takenOut: "Not counted",
+  /** Every match taken out. */
+  allOut: "None of your matches is counted right now. Tap Count it on one to bring it back.",
   failed: "That didn't save. Try again.",
   showAll: (n: number) => `Show all ${n} matches`,
   unavailable: "Stats aren't available right now.",
+  /** The card (components/profile/StatsHero.tsx). */
+  cardLabel: "Cricket",
+  cardFrom: "Scored live on TapTurf",
+  cardFromMine: "Matches you were tagged in",
+  form: "Last 5",
+  formLabel: "Your last matches, newest first",
+  allNumbers: "All numbers",
+  /** The Me card's row, the Passport's and the home's card. */
+  entryTitle: "Cricket stats",
+  seeAll: "See all your stats",
+  homeTitle: "Your cricket",
   /** In the scorer, under a tagged player. */
   scorerNote: "With the live link on, this match counts on their TapTurf stats once it is finished.",
 } as const;
@@ -246,6 +259,53 @@ export function dayWords(on: string): string {
 }
 
 export type StatTile = { label: string; value: string };
+
+/** How many of a player's last matches the card shows as form. */
+export const FORM_MAX = 5;
+
+/** How their side did in their last counted matches, newest first (the rows come newest first). */
+export function formOf(rows: readonly StatRow[], max = FORM_MAX): Res[] {
+  return rows
+    .filter((r) => !r.hidden)
+    .slice(0, max)
+    .map((r) => r.res);
+}
+
+/** "12 matches · 245 runs · 9 wickets": runs only for someone who batted, wickets only for someone who bowled. */
+export function entryLine(c: Career): string {
+  return [count(c.matches, "match", "matches"), c.bat.inns > 0 ? count(c.bat.runs, "run") : "", c.bowl.balls > 0 ? count(c.bowl.wickets, "wicket") : ""].filter(Boolean).join(" · ");
+}
+
+/** parts: the facts of a line, each kept whole when the line wraps. */
+export type Hero = { big: StatTile[]; lines: { label: string; parts: string[] }[] };
+
+/**
+ * The card's numbers: matches, runs and wickets large, then one line
+ * each for the bat, the ball and the field, only where there is
+ * something to say (no average for a batter never out, no bowling line
+ * for someone who never bowled).
+ */
+export function heroOf(c: Career): Hero {
+  const n = (x: number) => x.toLocaleString("en-IN");
+  const lines: Hero["lines"] = [];
+  if (c.bat.inns > 0) {
+    lines.push({ label: "Bat", parts: [`Highest ${c.bat.best ?? "-"}`, c.bat.avg !== "-" ? `Avg ${c.bat.avg}` : "", c.bat.sr !== "-" ? `SR ${c.bat.sr}` : ""].filter(Boolean) });
+  }
+  if (c.bowl.balls > 0) {
+    lines.push({ label: "Bowl", parts: [`Best ${c.bowl.best ?? "-"}`, `Econ ${c.bowl.econ}`, `${c.bowl.overs} ov`] });
+  }
+  if (c.field.total > 0) {
+    lines.push({ label: "Field", parts: [c.field.catches ? count(c.field.catches, "catch", "catches") : "", c.field.stumpings ? count(c.field.stumpings, "stumping") : "", c.field.runOuts ? count(c.field.runOuts, "run out") : ""].filter(Boolean) });
+  }
+  return {
+    big: [
+      { label: c.matches === 1 ? "Match" : "Matches", value: n(c.matches) },
+      { label: "Runs", value: n(c.bat.runs) },
+      { label: c.bowl.wickets === 1 ? "Wicket" : "Wickets", value: n(c.bowl.wickets) },
+    ],
+    lines,
+  };
+}
 
 /** The tiles of each block, in the order they are shown. A block with nothing in it is an empty list. */
 export function careerTiles(c: Career): { batting: StatTile[]; bowling: StatTile[]; fielding: StatTile[] } {

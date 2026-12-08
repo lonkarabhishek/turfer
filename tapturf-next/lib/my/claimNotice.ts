@@ -153,8 +153,8 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   if (type === USERNAME_ASSIGNED) return { href: "/dashboard?tab=profile#username", label: "Open Profile" };
   // The way to hide the profile again is the profile's own switch.
   if (type === USERNAME_PUBLIC) return { href: "/dashboard?tab=profile#find-and-tag", label: "Open Profile" };
-  // Their stats, and each match with "Not me", are on the Passport.
-  if (type === STATS_ADDED) return { href: "/dashboard?tab=passport#stats", label: "See your stats" };
+  // Their stats, and each match with "Not me", are on the Me tab's Matches.
+  if (type === STATS_ADDED) return { href: "/dashboard?tab=matches#stats", label: "See your stats" };
   // The way to hide the name is the profile's own switch.
   if (type === TOURNAMENT_HOST_SHOWN) return { href: "/dashboard?tab=profile#find-and-tag", label: "Open that switch" };
   // The way to take it off the turf's page is the tournament's own venue, under Manage on its page.
