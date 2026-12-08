@@ -191,10 +191,6 @@ const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString(
 
 export const STATS_COPY = {
   heading: "Cricket stats",
-  /** Under the heading on a public profile. */
-  from: (matches: number) => `From ${count(matches, "match", "matches")} scored live on TapTurf.`,
-  /** Under the heading on the player's own Passport. */
-  fromMine: (matches: number) => `From ${count(matches, "match", "matches")} scored live on TapTurf where you were tagged.`,
   record: (c: Pick<Career, "won" | "lost" | "tied">) => [c.won ? `${c.won} won` : "", c.lost ? `${c.lost} lost` : "", c.tied ? `${c.tied} tied` : ""].filter(Boolean).join(" · "),
   batting: "Batting",
   bowling: "Bowling",
@@ -219,8 +215,6 @@ export const STATS_COPY = {
   unavailable: "Stats aren't available right now.",
   /** The card (components/profile/StatsHero.tsx). */
   cardLabel: "Cricket",
-  cardFrom: "Scored live on TapTurf",
-  cardFromMine: "Matches you were tagged in",
   form: "Last 5",
   formLabel: "Your last matches, newest first",
   allNumbers: "All numbers",
@@ -231,6 +225,23 @@ export const STATS_COPY = {
   /** In the scorer, under a tagged player. */
   scorerNote: "With the live link on, this match counts on their TapTurf stats once it is finished.",
 } as const;
+
+/** A live link's match is cleared 30 days after its last update: a scorecard is linked a little less long. */
+export const SCORECARD_DAYS = 28;
+
+/**
+ * The scorecard of a match in the player's own list, while it is still
+ * kept: /live/<code>. Shown to that player alone (they were tagged in
+ * it, and need to see it to say "Not me"), never on a public page. null
+ * once the match is older than SCORECARD_DAYS. today: India's date.
+ */
+export function scorecardHref(row: Pick<StatRow, "code" | "on">, today: string): string | null {
+  const a = Date.parse(`${row.on}T00:00:00Z`);
+  const b = Date.parse(`${today}T00:00:00Z`);
+  if (Number.isNaN(a) || Number.isNaN(b)) return null;
+  const days = Math.round((b - a) / 86_400_000);
+  return days >= 0 && days <= SCORECARD_DAYS ? `/live/${row.code}` : null;
+}
 
 /** "Titans v Strikers", or what there is of it. */
 export const rowTitle = (x: Pick<StatRow, "team" | "vs">): string => (x.team && x.vs ? `${x.team} v ${x.vs}` : x.team || x.vs || "Cricket match");

@@ -2,8 +2,7 @@ import { accountRpcIfThere } from "../account/server";
 import { derive } from "../cricket/scoring";
 import { isLiveBoard, sanitizeLive } from "../live/match";
 import { liveWriteClient, liveWriteKey } from "../live/server";
-import { profileOwner } from "../profile/server";
-import { careerOf, hasCareer, readStatRows, type Career, type StatRow } from "./career";
+import { readStatRows, type StatRow } from "./career";
 import { statLines } from "./lines";
 
 /**
@@ -74,25 +73,4 @@ export async function hideStatRow(userId: string, code: string, match: string, h
   const r = await accountRpcIfThere("player_stat_hide", { p_user_id: userId, p_code: code, p_match: match, p_hide: hide });
   if (!("data" in r)) return "unavailable";
   return r.data.r === "ok" || r.data.r === "none" || r.data.r === "bad" ? r.data.r : "unavailable";
-}
-
-/**
- * The totals on a public profile (/u/<username>): only for a username
- * whose profile is public now, never a match they took out, and totals
- * alone (no match, side or day leaves here). null: nothing to show, or
- * it could not be read; the profile then shows without them.
- */
-export async function loadPublicCareer(username: string): Promise<Career | null> {
-  try {
-    if (Date.now() < readOffUntil) return null;
-    const owner = await profileOwner(username);
-    if (!("ok" in owner) || !owner.ok) return null;
-    const rows = await readStatRowsOf(owner.ok);
-    if (!rows) return null;
-    const career = careerOf(rows);
-    return hasCareer(career) ? career : null;
-  } catch (e) {
-    console.warn("stats: public career read failed", e);
-    return null;
-  }
 }

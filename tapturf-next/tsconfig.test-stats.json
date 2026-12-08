@@ -19,6 +19,8 @@
   },
   "files": [
     "lib/stats/stats.test.ts",
-    "lib/stats/routes.test.ts"
+    "lib/stats/routes.test.ts",
+    "lib/stats/imported.test.ts",
+    "lib/stats/importRoutes.test.ts"
   ]
 }

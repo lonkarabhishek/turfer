@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { careerOf, hasCareer, type Career, type StatRow } from "@/lib/stats/career";
-import { keptMyStats, loadMyStats, onMyStats } from "@/lib/stats/client";
+import { keptMyImport, keptMyStats, loadMyStats, onMyStats } from "@/lib/stats/client";
+import type { Imported } from "@/lib/stats/imported";
 
 /**
  * The signed-in player's own cricket stats, from the read every view on
@@ -12,7 +13,7 @@ import { keptMyStats, loadMyStats, onMyStats } from "@/lib/stats/client";
  * ones they took out among them). career: the totals, only when there is
  * a counted match.
  */
-export function useMyStats(): { userId: string | null; rows: StatRow[] | null | undefined; career: Career | null } {
+export function useMyStats(): { userId: string | null; rows: StatRow[] | null | undefined; career: Career | null; imported: Imported | null | undefined } {
   const { user, getToken } = useAuth();
   const userId = user?.id ?? null;
   const [, bump] = useState(0);
@@ -29,5 +30,7 @@ export function useMyStats(): { userId: string | null; rows: StatRow[] | null | 
     const c = rows ? careerOf(rows) : null;
     return hasCareer(c) ? c : null;
   }, [rows]);
-  return { userId, rows, career };
+  // Their self-declared CricHeroes numbers: the set, null for none, undefined while not known or not available.
+  const imported = userId ? keptMyImport(userId) : undefined;
+  return { userId, rows, career, imported };
 }

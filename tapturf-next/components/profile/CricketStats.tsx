@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { STATS_COPY, careerTiles, type Career, type Res, type StatTile } from "@/lib/stats/career";
+import { SOURCE_COPY } from "@/lib/stats/imported";
 import { StatsHero } from "./StatsHero";
 
 /**
@@ -12,7 +14,9 @@ import { StatsHero } from "./StatsHero";
  * (never bowled, no catch) is not drawn. form: the player's own last
  * matches, passed only where it is theirs to see.
  */
-export function CricketStats({ career, mine = false, form }: { career: Career; mine?: boolean; form?: readonly Res[] }) {
+export function CricketStats({ career, name, form }: { career: Career; name?: string; form?: readonly Res[] }) {
+  // name: whose public profile this is; left out on the player's own tab.
+  const [before, after] = SOURCE_COPY.from(career.matches, name ?? null);
   const tiles = careerTiles(career);
   const blocks: { title: string; tiles: StatTile[]; cols: string }[] = [
     { title: STATS_COPY.batting, tiles: tiles.batting, cols: "grid-cols-4" },
@@ -21,8 +25,15 @@ export function CricketStats({ career, mine = false, form }: { career: Career; m
   ].filter((b) => b.tiles.length > 0);
   return (
     <div data-cricket-stats>
-      <StatsHero career={career} mine={mine} form={form} />
-      <p className="mt-2 px-1 text-[13px] leading-snug text-primary-500">{mine ? STATS_COPY.fromMine(career.matches) : STATS_COPY.from(career.matches)}</p>
+      <StatsHero career={career} form={form} />
+      {/* The source in words, with the scorer it was scored on as a link. */}
+      <p className="mt-2 px-1 text-[13px] leading-snug text-primary-600">
+        {before}
+        <Link href={SOURCE_COPY.scorerHref} prefetch={false} className="font-semibold text-accent-700 underline underline-offset-2">
+          {SOURCE_COPY.scorerLabel}
+        </Link>
+        {after}
+      </p>
       {blocks.length > 0 && (
         <details className="group mt-1">
           <summary className="inline-flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 rounded-lg px-1 text-[14px] font-semibold text-accent-700 hover:text-accent-800 focus-neon [&::-webkit-details-marker]:hidden">

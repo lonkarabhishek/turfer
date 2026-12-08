@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { apply, check, derive, newMatch, type BallEvent, type BallWicket, type Match, type MatchEvent } from "../cricket/scoring";
 import { BANNED_COPY } from "../seo/defaults";
-import { FORM_MAX, NO_NUMBERS, STATS_COPY, STAT_LINES_MAX, careerOf, careerTiles, dayWords, entryLine, formOf, hasCareer, heroOf, readLine, readNumbers, readStatRows, resWord, rowLine, rowTitle, type StatRow } from "./career";
+import { FORM_MAX, NO_NUMBERS, SCORECARD_DAYS, STATS_COPY, STAT_LINES_MAX, careerOf, careerTiles, dayWords, entryLine, formOf, hasCareer, heroOf, readLine, readNumbers, readStatRows, resWord, rowLine, rowTitle, scorecardHref, type StatRow } from "./career";
 import { statLines } from "./lines";
 
 /* Titans (a): Amit a1 (@amit_k), Rahul a2, Karan a3
@@ -188,6 +188,16 @@ test("form: the last five counted matches, newest first", () => {
   assert.deepEqual(formOf([]), []);
 });
 
+test("a match's scorecard is linked only while it is still kept", () => {
+  const r = row({ on: "2026-12-01" });
+  assert.equal(SCORECARD_DAYS, 28);
+  assert.equal(scorecardHref(r, "2026-12-01"), "/live/abcdefghijkl");
+  assert.equal(scorecardHref(r, "2026-12-29"), "/live/abcdefghijkl");
+  assert.equal(scorecardHref(r, "2026-12-30"), null, "past 28 days the match may be cleared");
+  assert.equal(scorecardHref(r, "2026-11-30"), null, "a day that has not come is no day");
+  assert.equal(scorecardHref(r, "soon"), null);
+});
+
 test("reading what the database answers", () => {
   const good = { code: "abcdefghijkl", match: "m1", on: "2026-12-05", team: "  Titans ", vs: "Strikers", res: "w", bi: 1, bo: 1, r: 34, b: 21, f4: 2, s6: 3, hs: 34, hso: true, wi: 1, wb: 12, wr: 12, w: 2, m: 0, bw: 2, br: 12, c: 1, st: 0, ro: 0, pm: true, hidden: false };
   const rows = readStatRows([good, { ...good, code: "NOPE" }, { ...good, on: "5 Dec" }, null, { ...good, match: "m2", r: -4, b: 1e9, res: "x", hidden: true, pm: "yes" }]);
@@ -209,8 +219,6 @@ test("words", () => {
   assert.deepEqual(["w", "l", "t", "n"].map((r) => resWord(r as "w")), ["Won", "Lost", "Tied", ""]);
   assert.equal(dayWords("2026-12-05"), "Sat 5 Dec 2026");
   assert.equal(dayWords("nope"), "");
-  assert.equal(STATS_COPY.from(1), "From 1 match scored live on TapTurf.");
-  assert.equal(STATS_COPY.fromMine(12), "From 12 matches scored live on TapTurf where you were tagged.");
   assert.equal(STATS_COPY.potm(1), "Player of the match once");
   assert.equal(STATS_COPY.potm(3), "Player of the match 3 times");
   // The house rules for words people read.

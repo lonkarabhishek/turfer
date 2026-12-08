@@ -240,12 +240,27 @@ const SECTIONS: LegalSection[] = [
           they are as right as the scoring was. You are told in the app when a match is added (a few times a
           day at most). Your public profile shows the totals: matches, runs, average, strike rate, highest
           score, wickets, economy, catches and the like. Totals only, never which match, which side or which
-          day. Your Me tab lists the matches themselves, to you alone, and &ldquo;Not me&rdquo; on any of them
+          day. Your Me tab lists the matches themselves, to you alone, each with a link to its scorecard for
+          about four weeks (while we still keep it), and &ldquo;Not me&rdquo; on any of them
           takes it out of your stats (you can count it again). Only a tag counts: a name that is only typed is
           nobody&rsquo;s stats, and a match kept on the scorer&rsquo;s phone with no live link is never
           counted. Turn off &ldquo;Let others find and tag me&rdquo; and nobody can tag you, so nothing new is
           added, and your public profile is hidden with the totals on it. To have your stats cleared, email{" "}
           <Email />.
+        </p>
+        <p id="cricheroes" className="scroll-mt-24">
+          <strong>If you bring your numbers from CricHeroes.</strong> On the Me tab you can add your career
+          cricket numbers from CricHeroes: matches, runs, highest score, average, strike rate, wickets, catches
+          and the like. You type them, or you upload up to three screenshots of your own CricHeroes stats screen
+          and we read the numbers into the form for you to check. Screenshots are made smaller on your phone,
+          sent to our server and read once by Anthropic&rsquo;s AI. We do not keep them; we count how many
+          you had read each day and nothing else about them. TapTurf never opens CricHeroes itself. What
+          you save is kept with your account: the numbers, the day you saved them, whether a screenshot was
+          used, and your CricHeroes profile link if you paste one. They show on your public profile and your Me
+          tab under &ldquo;From CricHeroes&rdquo;, marked self-declared, apart from the stats scored on TapTurf
+          and never added to them, with your CricHeroes link beside them so anyone can check. The link opens
+          cricheroes.com in a new tab; we pass nothing about you or the visitor to it. They count toward no
+          medal. Change them or take them off on the Me tab at any time; taking them off blanks what we kept.
         </p>
         <p id="played-with" className="scroll-mt-24">
           <strong>Played with, and your WhatsApp number.</strong> Your Me tab lists the people who were in the
@@ -273,7 +288,9 @@ const SECTIONS: LegalSection[] = [
           TapTurf&rsquo;s team sees it. Your Me tab lists the live matches and tournaments you started, to
           you alone. If you tag players with their TapTurf usernames,
           those usernames go with the match, and once a cricket match is finished each tagged player&rsquo;s
-          numbers from it go to their own cricket stats (see &ldquo;Cricket stats&rdquo; above). While you follow a live score, your browser joins a count of
+          numbers from it go to their own cricket stats (see &ldquo;Cricket stats&rdquo; above), and for about
+          four weeks each tagged player can open that match&rsquo;s scorecard from their own Me tab, even if
+          you made its link private. While you follow a live score, your browser joins a count of
           people watching it. Nothing about you is sent. Opening a live score also adds one to its view count (and,
           once a day per browser, to its count of viewers), which identifies nobody and is kept after the match is cleared.
           From 1 December 2026 a live link is public unless you choose Private: it is listed on
@@ -589,7 +606,8 @@ const SECTIONS: LegalSection[] = [
           public on your profile page and in player search, and your profile also shows your game and review
           counts, how many players you have played with (a number, never who), your current weekly streak (a
           number of weeks), medals, reviewed turfs and, if a match scored live on TapTurf tagged you, your
-          cricket stats as totals (see &ldquo;Cricket stats&rdquo; and &ldquo;Your username and public profile&rdquo; above), unless
+          cricket stats as totals and, if you added them, the numbers you declared from CricHeroes with your
+          CricHeroes link (see &ldquo;Cricket stats&rdquo;, &ldquo;If you bring your numbers from CricHeroes&rdquo; and &ldquo;Your username and public profile&rdquo; above), unless
           you turn off &ldquo;Let others find and tag me&rdquo;. Your phone number and email are never shown
           there.
         </p>
@@ -616,7 +634,8 @@ const SECTIONS: LegalSection[] = [
           <li>
             Anthropic, whose AI checks a profile photo you upload before it shows, checks the photos you add
             to a report and the photos turf owners add, answers questions in Ask TapTurf, and reads what you
-            type when you describe a game or a tournament to set it up.
+            type when you describe a game or a tournament to set it up, and reads the screenshots you upload to
+            bring your CricHeroes numbers over.
           </li>
           <li>Vercel, which hosts the website.</li>
           <li>

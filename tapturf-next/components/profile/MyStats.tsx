@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BarChart3, ChevronDown, ChevronRight } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { STATS_COPY, dayWords, formOf, resWord, rowLine, rowTitle, type StatRow } from "@/lib/stats/career";
+import { STATS_COPY, dayWords, formOf, resWord, rowLine, rowTitle, scorecardHref, type StatRow } from "@/lib/stats/career";
+import { SOURCE_COPY } from "@/lib/stats/imported";
 import { hideMyStat } from "@/lib/stats/client";
 import { CricketStats } from "./CricketStats";
 import { StatsHero } from "./StatsHero";
@@ -63,12 +64,14 @@ export function MyStats({ className = "" }: { className?: string }) {
   }
 
   const shown = all ? rows : rows.slice(0, FIRST);
+  // India's date, for which scorecards are still kept (worked out after the first render: this section is never server HTML).
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
   return (
     <section id="stats" aria-labelledby="me-stats" className={`scroll-mt-24 ${className}`}>
       <Head id="me-stats" />
       {career ? (
-        <CricketStats career={career} mine form={formOf(rows)} />
+        <CricketStats career={career} form={formOf(rows)} />
       ) : (
         // Every match taken out: nothing is counted, and the list below is how to count one again.
         <p className="rounded-2xl border border-primary-200 bg-white px-4 py-3 text-[14px] leading-snug text-primary-600">{STATS_COPY.allOut}</p>
@@ -87,6 +90,13 @@ export function MyStats({ className = "" }: { className?: string }) {
                   <p className="truncate text-[15px] font-semibold text-primary-900">{rowTitle(r)}</p>
                   <p className="text-[13px] text-primary-500">{[dayWords(r.on), res, r.pm ? "Player of the match" : ""].filter(Boolean).join(" · ")}</p>
                   <p className="mt-0.5 text-[14px] text-primary-700 tabular-nums">{rowLine(r)}</p>
+                  {scorecardHref(r, today) && (
+                    // Their own match's scorecard, to them alone, while it is still kept.
+                    <Link href={scorecardHref(r, today) as string} prefetch={false} className="mt-0.5 inline-flex min-h-[32px] items-center gap-1 text-[13px] font-semibold text-accent-700 underline underline-offset-2">
+                      {SOURCE_COPY.scorecard}
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                    </Link>
+                  )}
                   {r.hidden && <p className="mt-0.5 text-[13px] font-medium text-primary-600">{STATS_COPY.takenOut}</p>}
                   {failed === key && (
                     <p role="alert" className="mt-0.5 text-[13px] font-medium text-red-700">
@@ -161,7 +171,7 @@ export function MyStatsCard({ onOpen, href, className = "", heading = false }: {
   return (
     <section id={heading ? "stats" : undefined} aria-labelledby={heading ? "pp-stats" : undefined} aria-label={heading ? undefined : STATS_COPY.heading} className={`${heading ? "scroll-mt-24 " : ""}${className}`}>
       {heading && <Head id="pp-stats" />}
-      <StatsHero career={career} mine form={formOf(rows)}>
+      <StatsHero career={career} form={formOf(rows)}>
         {href ? (
           <Link href={href} className={foot}>
             {STATS_COPY.seeAll}

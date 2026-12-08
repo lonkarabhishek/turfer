@@ -22,6 +22,7 @@ import { NotificationsPrompt } from "./NotificationsPrompt";
 import { PushSwitch } from "@/components/push/PushSwitch";
 import { useMeData } from "./useMeData";
 import { PassportEntry } from "@/components/profile/PassportEntry";
+import { MyImport } from "@/components/profile/MyImport";
 import { MyStats, MyStatsHow } from "@/components/profile/MyStats";
 import { StatsEntry } from "@/components/profile/StatsEntry";
 import { turfersMeaning, turfersWord } from "@/lib/profile/turfers";
@@ -508,9 +509,12 @@ function Me({
               <>
                 {/* Their cricket stats from matches scored live where they were tagged (lib/stats): only with a match. */}
                 <MyStats className="mb-8" />
+                {/* Their self-declared CricHeroes numbers, apart and labelled (lib/stats/imported.ts): only with a set. */}
+                <MyImport place="top" className="mb-8" />
                 <MyMatches data={matches} auctions={auctions} />
-                {/* With none yet: how a match gets counted, quietly, last. */}
+                {/* With none yet: how a match gets counted, quietly, last; then the way to bring CricHeroes numbers over. */}
                 <MyStatsHow className="mt-8" />
+                <MyImport place="foot" className="mt-4" />
               </>
             )}
             {tab === "notifications" && (

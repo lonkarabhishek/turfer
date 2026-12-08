@@ -1,6 +1,7 @@
 import { Fragment } from "react";
-import { Trophy } from "lucide-react";
+import { BadgeCheck, Trophy } from "lucide-react";
 import { STATS_COPY, heroOf, resWord, type Career, type Res } from "@/lib/stats/career";
+import { SOURCE_COPY } from "@/lib/stats/imported";
 
 const FORM_TONE: Record<Res, string> = {
   w: "bg-accent-400 text-accent-950",
@@ -20,7 +21,7 @@ const FORM_LETTER: Record<Res, string> = { w: "W", l: "L", t: "T", n: "-" };
  * profile renders it on the server. children: what goes at the foot (a
  * link, on the cards that open the full stats).
  */
-export function StatsHero({ career, form, mine = false, children }: { career: Career; form?: readonly Res[]; mine?: boolean; children?: React.ReactNode }) {
+export function StatsHero({ career, form, children }: { career: Career; form?: readonly Res[]; children?: React.ReactNode }) {
   const hero = heroOf(career);
   const decided = career.won + career.lost + career.tied;
   return (
@@ -30,7 +31,11 @@ export function StatsHero({ career, form, mine = false, children }: { career: Ca
       <div className="relative">
         <div className="flex items-baseline justify-between gap-3">
           <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-accent-300">{STATS_COPY.cardLabel}</p>
-          <p className="text-[12px] text-white/60">{mine ? STATS_COPY.cardFromMine : STATS_COPY.cardFrom}</p>
+          {/* Where these numbers are from, on the card itself: never shown without it (lib/stats/imported.ts SOURCE_COPY). */}
+          <p className="inline-flex items-center gap-1 text-[12px] font-medium text-white/75">
+            <BadgeCheck className="h-3.5 w-3.5 text-accent-300" aria-hidden />
+            {SOURCE_COPY.tapturf}
+          </p>
         </div>
 
         <dl className="mt-3 grid grid-cols-3 gap-2">

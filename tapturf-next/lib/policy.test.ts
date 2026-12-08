@@ -32,9 +32,25 @@ test("cricket stats: the policy says what is kept, what is public and how to tak
   assert.match(para, /&ldquo;Not me&rdquo; on any of them takes it out of your stats/);
   assert.match(para, /Only a tag counts: a name that is only typed is nobody&rsquo;s stats/);
   assert.match(para, /Turn off &ldquo;Let others find and tag me&rdquo; and nobody can tag you, so nothing new is added/);
+  assert.match(para, /each with a link to its scorecard for about four weeks \(while we still keep it\)/);
   // No new site-wide notice for it (the site owner's call); the policy's date moves.
   assert.equal(PRIVACY_NOTICE.id, "2026-12-02-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-08");
+});
+
+test("numbers from CricHeroes: the policy says they are self-declared, kept apart, and what becomes of a screenshot", () => {
+  const at = privacyPage.indexOf(`id="cricheroes"`);
+  assert.ok(at >= 0, "the policy has #cricheroes");
+  const para = privacyPage.slice(at, privacyPage.indexOf("</p>", at)).replace(/\s+/g, " ");
+  assert.match(para, /You type them, or you upload up to three screenshots of your own CricHeroes stats screen and we read the numbers into the form for you to check\./);
+  assert.match(para, /sent to our server and read once by Anthropic&rsquo;s AI\. We do not keep them;/);
+  assert.match(privacyPage.replace(/\s+/g, " "), /and reads the screenshots you upload to bring your CricHeroes numbers over\./, "Anthropic's entry names this use");
+  assert.match(para, /TapTurf never opens CricHeroes itself\./);
+  assert.match(para, /marked self-declared, apart from the stats scored on TapTurf and never added to them, with your CricHeroes link beside them so anyone can check/);
+  assert.match(para, /They count toward no medal\./);
+  assert.match(para, /Change them or take them off on the Me tab at any time; taking them off blanks what we kept\./);
+  const live = privacyPage.slice(privacyPage.indexOf(`id="live-links"`)).replace(/\s+/g, " ");
+  assert.match(live, /each tagged player can open that match&rsquo;s scorecard from their own Me tab, even if you made its link private\./);
 });
 
 test("policy notice: a new id, so people who dismissed the last one see it", () => {
@@ -279,7 +295,7 @@ test("policy: tools used signed in count toward medals, and the profile shows ho
   assert.match(para("usernames"), /how many different players you have played a TapTurf game with \(a number we call Turfers; never who they are, and never a list\)/);
   assert.match(para("usernames"), /Only counts: never which turfs you played at, when, or with whom\./);
   assert.match(para("played-with"), /Only you see your list; it is never public \(your public profile shows only how many people are on it, as a number\)\./);
-  assert.match(page, /your profile also shows your game and review counts, how many players you have played with \(a number, never who\), your current weekly streak \(a number of weeks\), medals, reviewed turfs and, if a match scored live on TapTurf tagged you, your cricket stats as totals/);
+  assert.match(page, /your profile also shows your game and review counts, how many players you have played with \(a number, never who\), your current weekly streak \(a number of weeks\), medals, reviewed turfs and, if a match scored live on TapTurf tagged you, your cricket stats as totals and, if you added them, the numbers you declared from CricHeroes with your CricHeroes link/);
   // No new site-wide notice (the medals and the counts were on the public profile already; this adds one more count); the policy's date moves to the day it ships.
   assert.equal(PRIVACY_NOTICE.id, "2026-12-02-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-08");
