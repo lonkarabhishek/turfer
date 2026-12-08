@@ -27,6 +27,7 @@ import { NameInput, Options, Pick, Sheet, SheetLabel } from "./ui";
 import { PlayerSearch, TagLine } from "../PlayerSearch";
 import type { PlayerHit } from "@/lib/account/types";
 import type { Tag } from "@/lib/account/tag";
+import { STATS_COPY } from "@/lib/stats/career";
 
 type Commit = (events: MatchEvent[]) => boolean;
 
@@ -620,6 +621,7 @@ export function PlayerSheet({ view, side, id, onCommit, onAction, onClose }: { v
         </p>
       )}
       {tag !== undefined && <p className="mt-1.5 text-[12px] text-primary-500">Save to {tag ? "tag" : "remove the tag"}.</p>}
+      {shown && <p className="mt-1.5 text-[12px] text-primary-500">{STATS_COPY.scorerNote}</p>}
       {(atCrease || bowling) && (
         <div className="mt-4 grid grid-cols-2 gap-2">
           {atCrease && <Pick onClick={() => onAction("swap")} label="Swap strike" disabled={!cur.striker || !cur.nonStriker} />}

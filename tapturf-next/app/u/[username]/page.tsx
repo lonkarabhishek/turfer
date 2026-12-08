@@ -5,6 +5,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { VerifiedTick } from "@/components/account/VerifiedTick";
 import { UserAvatar } from "@/components/account/UserAvatar";
 import { OwnerVerifyNote } from "@/components/account/OwnerVerifyNote";
+import { CricketStats } from "@/components/profile/CricketStats";
 import { MedalArt } from "@/components/profile/MedalArt";
 import { MedalTile, PassportNumbers, ReviewedList } from "@/components/profile/PassportParts";
 import { FlauntMedals } from "@/components/profile/FlauntMedals";
@@ -15,6 +16,8 @@ import { MEDALS, STARTER_MEDALS } from "@/lib/profile/medals";
 import { medalLook } from "@/lib/profile/medalShapes";
 import { turfersMeaning, turfersWord } from "@/lib/profile/turfers";
 import { loadPublicPassport, readPublicProfile } from "@/lib/profile/publicProfile";
+import { STATS_COPY } from "@/lib/stats/career";
+import { loadPublicCareer } from "@/lib/stats/server";
 
 // A TapTurf player's public profile: username, name, photo, join month
 // and the verified tick (a number and an email both confirmed; never
@@ -37,7 +40,10 @@ import { loadPublicPassport, readPublicProfile } from "@/lib/profile/publicProfi
 // the browser). Its owner, signed in, gets "Flaunt my medals" (their
 // medals as an Instagram story picture, components/profile/FlauntMedals.tsx)
 // and "Share my profile", both decided in the browser: this render is the
-// same for everyone. Tags on live scorecards link here. Only for people
+// same for everyone. Then their cricket stats, when a match scored live
+// on TapTurf tagged them (lib/stats/career.ts: totals only, never a match,
+// a side or a day, and never a match they took out). Tags on live
+// scorecards link here. Only for people
 // who left "Let others find and tag me" on; an old username 308s to the
 // current one. Kept out of search engines and the sitemap.
 
@@ -86,7 +92,7 @@ export default async function PlayerProfilePage({ params }: Props) {
   const { u, name, photo, since, verified } = found.profile;
   if (raw !== u) permanentRedirect(`/u/${u}`);
   const month = sinceText(since);
-  const passport = await loadPublicPassport(u);
+  const [passport, career] = await Promise.all([loadPublicPassport(u), loadPublicCareer(u)]);
   const counts = passport?.numbers;
   const played = !!counts && (counts.games > 0 || counts.reviews > 0);
   const medals = passport?.medals ?? [];
@@ -202,6 +208,16 @@ export default async function PlayerProfilePage({ params }: Props) {
               Best streak: <span className="font-semibold text-primary-900">{counts.bestStreak} weeks</span> in a row
             </p>
           )}
+        </section>
+      )}
+
+      {/* Cricket totals from matches scored live where they were tagged (lib/stats): totals only, never a match. */}
+      {career && (
+        <section aria-labelledby="u-stats" className="mt-8">
+          <h2 id="u-stats" className="mb-2 font-display text-[20px] font-semibold text-primary-900">
+            {STATS_COPY.heading}
+          </h2>
+          <CricketStats career={career} />
         </section>
       )}
 

@@ -15,6 +15,7 @@ import type { PassportResponse } from "@/lib/profile/types";
 import { FlauntMedals } from "./FlauntMedals";
 import { MedalArt } from "./MedalArt";
 import { MedalTile, PassportNumbers, ReviewedList } from "./PassportParts";
+import { MyStats } from "./MyStats";
 import { PlayedWithList, WhatsAppSwitch } from "./PlayedWith";
 import { ShareProfile } from "./ShareProfile";
 import { RoundStamps, StampPage, TurfStamps } from "./Stamps";
@@ -324,6 +325,9 @@ function Passport({ r, onChanged }: { r: PassportResponse; onChanged: () => void
         <Heading id="pp-medals" icon={<Award className="w-5 h-5" />} title="Medals" aside={`${earned.length} of ${p.medals.length}`} />
         <Medals medals={p.medals} games={n.games} now={now} />
       </section>
+
+      {/* ─── Cricket stats: matches scored live where they were tagged (lib/stats); draws nothing while not available ─── */}
+      <MyStats className={section} />
 
       {/* ─── Stamps ──────────────────────────────────────── */}
       <section id="stamps" aria-labelledby="pp-stamps" className={section}>

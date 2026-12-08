@@ -230,6 +230,23 @@ const SECTIONS: LegalSection[] = [
           about a minute. New views of a live score stop showing your tag within about a minute too; a live
           score page someone already has open drops it at its next score update or when it is reloaded.
         </p>
+        <p id="cricket-stats" className="scroll-mt-24">
+          <strong>Cricket stats.</strong> When someone scores a cricket match on the Live Cricket Scorer with
+          its live link on and tags you with your TapTurf username, your numbers from that match are kept with
+          your account once the match is finished: runs, balls, fours and sixes, whether you were out, the
+          overs you bowled with the runs and wickets, catches, stumpings and run outs, whether your side won,
+          and whether the scorecard named you player of the match, with the two sides&rsquo; names as the
+          scorer typed them and the day. Our server works these out from the scorecard the scorer sent, so
+          they are as right as the scoring was. You are told in the app when a match is added (a few times a
+          day at most). Your public profile shows the totals: matches, runs, average, strike rate, highest
+          score, wickets, economy, catches and the like. Totals only, never which match, which side or which
+          day. Your Me tab lists the matches themselves, to you alone, and &ldquo;Not me&rdquo; on any of them
+          takes it out of your stats (you can count it again). Only a tag counts: a name that is only typed is
+          nobody&rsquo;s stats, and a match kept on the scorer&rsquo;s phone with no live link is never
+          counted. Turn off &ldquo;Let others find and tag me&rdquo; and nobody can tag you, so nothing new is
+          added, and your public profile is hidden with the totals on it. To have your stats cleared, email{" "}
+          <Email />.
+        </p>
         <p id="played-with" className="scroll-mt-24">
           <strong>Played with, and your WhatsApp number.</strong> Your Me tab lists the people who were in the
           same TapTurf games as you, once a game has happened (not one that is cancelled or still to come), with
@@ -255,7 +272,8 @@ const SECTIONS: LegalSection[] = [
           starting notes your account and the link (see &ldquo;When you use our free tools&rdquo;), and only
           TapTurf&rsquo;s team sees it. Your Me tab lists the live matches and tournaments you started, to
           you alone. If you tag players with their TapTurf usernames,
-          those usernames go with the match. While you follow a live score, your browser joins a count of
+          those usernames go with the match, and once a cricket match is finished each tagged player&rsquo;s
+          numbers from it go to their own cricket stats (see &ldquo;Cricket stats&rdquo; above). While you follow a live score, your browser joins a count of
           people watching it. Nothing about you is sent. Opening a live score also adds one to its view count (and,
           once a day per browser, to its count of viewers), which identifies nobody and is kept after the match is cleared.
           From 1 December 2026 a live link is public unless you choose Private: it is listed on
@@ -570,7 +588,8 @@ const SECTIONS: LegalSection[] = [
           <strong>Your profile.</strong> With a username (the one we gave you, or your own; not one we said would stay private, until you keep it or we tell you it is public), your username, name, photo and join month are
           public on your profile page and in player search, and your profile also shows your game and review
           counts, how many players you have played with (a number, never who), your current weekly streak (a
-          number of weeks), medals and reviewed turfs (see &ldquo;Your username and public profile&rdquo; above), unless
+          number of weeks), medals, reviewed turfs and, if a match scored live on TapTurf tagged you, your
+          cricket stats as totals (see &ldquo;Cricket stats&rdquo; and &ldquo;Your username and public profile&rdquo; above), unless
           you turn off &ldquo;Let others find and tag me&rdquo;. Your phone number and email are never shown
           there.
         </p>

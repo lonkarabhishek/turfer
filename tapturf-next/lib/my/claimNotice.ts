@@ -130,6 +130,8 @@ export const USERNAME_ASSIGNED = "username_assigned";
  * this type to it).
  */
 export const USERNAME_PUBLIC = "username_public";
+/** A finished cricket match that tagged them was added to their stats (20261229_player_stats.sql, lib/stats/career.ts). */
+export const STATS_ADDED = "stats_added";
 
 /** Invitations to a game (20261211_game_invites.sql, 20261212_game_squads.sql): to the player, with two answers; to the host, the ones that point at filling a spot. */
 export const INVITE_TO_PLAYER = ["game_invite", "game_squad_invite", "game_squad_reminder"] as const;
@@ -151,6 +153,8 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   if (type === USERNAME_ASSIGNED) return { href: "/dashboard?tab=profile#username", label: "Open Profile" };
   // The way to hide the profile again is the profile's own switch.
   if (type === USERNAME_PUBLIC) return { href: "/dashboard?tab=profile#find-and-tag", label: "Open Profile" };
+  // Their stats, and each match with "Not me", are on the Passport.
+  if (type === STATS_ADDED) return { href: "/dashboard?tab=passport#stats", label: "See your stats" };
   // The way to hide the name is the profile's own switch.
   if (type === TOURNAMENT_HOST_SHOWN) return { href: "/dashboard?tab=profile#find-and-tag", label: "Open that switch" };
   // The way to take it off the turf's page is the tournament's own venue, under Manage on its page.

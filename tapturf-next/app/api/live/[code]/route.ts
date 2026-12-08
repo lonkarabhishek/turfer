@@ -27,6 +27,7 @@ import {
   type LiveRow,
 } from "@/lib/live/server";
 import { LIVE_CDN_FRESH_S, LIVE_CDN_STALE_S, LIVE_MAX_BODY_BYTES, type LiveError, type LiveGetResponse } from "@/lib/live/types";
+import { recordPlayerStats } from "@/lib/stats/server";
 import { recordTournamentResult } from "@/lib/tournament/server";
 
 // One live scorecard link (lib/live/types.ts has the whole flow).
@@ -152,6 +153,8 @@ export async function PUT(req: Request, { params }: Ctx) {
     if (signer && starterWanted(code)) later(() => recordLiveStarter(code, signer, isLiveBoard(match) ? "board" : "cricket"));
     // A finished cricket match: its result onto any live tournament fixture scored on this link (20261102_live_tournaments.sql).
     if (store.status === "done" && !isLiveBoard(match)) later(() => recordTournamentResult(code, match, rev ?? body.rev));
+    // And what it gave each player tagged with a TapTurf profile, for their stats (lib/stats, 20261229_player_stats.sql).
+    if (store.status === "done" && !isLiveBoard(match)) later(() => recordPlayerStats(code, match, rev ?? body.rev));
     // The host's Public or Private choice, when this write carried it: said back only once it is recorded, so the
     // scorer sends it again until then. The match is stored either way.
     if (body.listed !== undefined && (await setLiveListed(code, body.secret, body.listed)) === "ok") return reply("ok", { rev: rev ?? body.rev, listed: body.listed });
