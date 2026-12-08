@@ -164,6 +164,8 @@ const READERS = {
   // 20261225_tournament_helpers.sql: a tournament's organiser adds a helper only by a public profile's username, and
   // their own list names a helper's username only while that profile is public.
   "public.tournament_helper_add": "taggable", "public.tournament_helpers": "taggable",
+  // 20261229_player_stats.sql: a finished match's line is kept only for a username that is a public profile's now.
+  "public.player_stats_put": "taggable",
 };
 {
   const all = new Set();
