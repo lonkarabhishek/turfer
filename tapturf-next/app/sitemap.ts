@@ -141,6 +141,13 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "monthly" as const,
       priority: 0.8,
     })),
+    // A turf for a corporate match: the request page (lib/corporate/request.ts).
+    {
+      url: `${BASE}/corporate-turf-booking`,
+      lastModified: new Date("2026-12-08"),
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
+    },
     // Live player auctions: the front door only (an auction's own pages are user-made and never listed).
     {
       url: `${BASE}/auction`,

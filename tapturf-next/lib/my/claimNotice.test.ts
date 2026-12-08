@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, STATS_ADDED, TAG_PLAYED_ASK, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_NOTE, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
+import { BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, CORPORATE_REQUEST_NEW, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, STATS_ADDED, TAG_PLAYED_ASK, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_NOTE, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
 import { BOOKINGS_LINE, claimCopyProblem } from "../turfPage/claimPrompts";
 
 test("approved: their turf is on myTapturf now", () => {
@@ -175,4 +175,12 @@ test("notificationLink: someone added as a manager or a scorer goes to that tour
   const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261225_tournament_helpers.sql"), "utf8");
   assert.ok(sql.includes("              'tournament_helper_added',\n"));
   assert.ok(sql.includes("jsonb_build_object('code', p_code, 'role', p_role),"));
+});
+
+test("a corporate turf request's notice opens the admin's list, and its words are the database file's", () => {
+  assert.equal(CORPORATE_REQUEST_NEW, "corporate_request_new");
+  assert.deepEqual(notificationLink(CORPORATE_REQUEST_NEW, { kind: "corporate_request" }), { href: "/admin#corporate-requests", label: "Open Corporate requests" });
+  assert.deepEqual(notificationLink(CORPORATE_REQUEST_NEW, null), { href: "/admin#corporate-requests", label: "Open Corporate requests" });
+  const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20270101_corporate_requests.sql"), "utf8");
+  assert.ok(sql.includes("             'corporate_request_new',\n             'A corporate turf request came in',\n             v_company || ', ' || v_city || '. See it in Admin, under Corporate requests.',"));
 });

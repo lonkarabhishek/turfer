@@ -603,3 +603,27 @@ test("the privacy page says how many auctions an account can start, and what is 
   const words = fs.readFileSync(path.join(process.cwd(), "lib/auction/quota.ts"), "utf8");
   assert.match(words, /export const AUCTIONS_A_MONTH = 2;/);
 });
+
+test("the privacy page says what a corporate turf request keeps, who is emailed, and how the assistant's link works", () => {
+  const from = privacyPage.indexOf('<p id="corporate-requests"');
+  assert.ok(from > 0);
+  const para = privacyPage.slice(from, privacyPage.indexOf("</p>", from)).replace(/\s+/g, " ");
+  assert.match(para, /your office or company&rsquo;s name, your name, your email address and mobile number and whether it is on WhatsApp/);
+  assert.match(para, /No sign-in is asked, and we keep nothing else with it: no account, no IP address and no device identifier\./);
+  assert.match(para, /We email the request to TapTurf&rsquo;s team and email you a confirmation with a copy of it; both are sent through Resend\./);
+  assert.match(para, /may give a turf your office&rsquo;s name, your name and your contact details so that it can arrange it with you/);
+  assert.match(para, /carries your answers in the part of the address after the #, which your browser does not send to us or to anyone/);
+  assert.match(para, /Nothing reaches us until you press Send\./);
+  assert.match(para, /to have what you sent removed, email info@tapturf\.in\./);
+  // The table keeps what the page says and nothing about who sent it.
+  const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20270101_corporate_requests.sql"), "utf8");
+  const at = sql.indexOf("create table if not exists private.corporate_requests (");
+  const cols = [...sql.slice(at, sql.indexOf("\n);", at)).matchAll(/^  (\w+) /gm)].map((m) => m[1]);
+  assert.deepEqual(cols, ["id", "ref", "company", "name", "email", "phone", "whatsapp", "city", "area", "sport", "kind", "day", "flexible", "start_time", "hours", "players", "grounds", "budget", "needs", "note", "status", "handled_at", "team_mailed_at", "them_mailed_at", "created_at"]);
+  // The route reads no sign-in, and the answers in a link are read from the fragment and taken off the address.
+  const route = fs.readFileSync(path.join(process.cwd(), "lib/corporate/route.ts"), "utf8");
+  assert.doesNotMatch(route, /verifyCaller|liveSigner|bearerToken|p_user|p_ip|p_net|p_device/);
+  const form = fs.readFileSync(path.join(process.cwd(), "components/corporate/CorporateForm.tsx"), "utf8");
+  assert.match(form, /window\.history\.replaceState\(window\.history\.state, "", window\.location\.pathname\)/);
+  assert.doesNotMatch(form, /localStorage|sessionStorage|document\.cookie/);
+});

@@ -119,6 +119,12 @@ export const LIVE_NOW_PUBLIC = "live_now_public";
 export const LISTING_REQUEST_NEW = "listing_request_new";
 
 /**
+ * The site owner's own accounts are told when an office asks for a turf for a corporate match
+ * (20270101_corporate_requests.sql, public.corporate_request_add; lib/admin/corporateRequests.ts): it opens the admin's list.
+ */
+export const CORPORATE_REQUEST_NEW = "corporate_request_new";
+
+/**
  * An account that had no username was given one and told once (20261128_usernames_assigned.sql;
  * lib/account/assigned.ts ASSIGNED_NOTICE has the words, and its test holds this type to it).
  */
@@ -163,6 +169,7 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   // The tournament's page, asked for this phone's access as it opens.
   if (type === TOURNAMENT_HELPER_ADDED) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}?manage=1`, label: "Open the tournament" } : null;
   if (type === LISTING_REQUEST_NEW) return { href: "/admin#turfs-sent-in", label: "Open Turfs sent in" };
+  if (type === CORPORATE_REQUEST_NEW) return { href: "/admin#corporate-requests", label: "Open Corporate requests" };
   // The way to make it private is the tournament's own settings, or the scorer that scored the match.
   if (type === LIVE_NOW_PUBLIC) {
     if (typeof m.code !== "string" || !/^[a-z0-9]{12}$/.test(m.code)) return null;

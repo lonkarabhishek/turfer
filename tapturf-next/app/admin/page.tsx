@@ -48,6 +48,8 @@ import { OwnerOutreach } from "@/components/admin/OwnerOutreach";
 import { OutcomeTotals } from "@/components/admin/OutcomeTotals";
 import { ListingRequests } from "@/components/admin/ListingRequests";
 import { LISTING_ADMIN_COPY, LISTING_FOLD_ID, LISTING_FOLD_LINE, LISTING_FOLD_TITLE } from "@/lib/admin/listingRequests";
+import { CORPORATE_ADMIN_COPY, CORPORATE_FOLD_ID, CORPORATE_FOLD_LINE, CORPORATE_FOLD_TITLE } from "@/lib/admin/corporateRequests";
+import { CorporateRequests } from "@/components/admin/CorporateRequests";
 import { GrowthNumbers } from "@/components/admin/GrowthNumbers";
 import { AuctionNumbers } from "@/components/admin/AuctionNumbers";
 import { AUCTIONS_ID, AUCTIONS_INTRO, AUCTIONS_LINE, AUCTIONS_TITLE } from "@/lib/admin/auctions";
@@ -143,6 +145,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <Fold id={LISTING_FOLD_ID} title={LISTING_FOLD_TITLE} line={LISTING_FOLD_LINE}>
         <p className="text-[13px] text-primary-500 mb-3">{LISTING_ADMIN_COPY.intro}</p>
         <ListingRequests />
+      </Fold>
+
+      {/* Corporate requests (20270101_corporate_requests.sql): offices asking for a turf from /corporate-turf-booking, to find one by hand and reply by email (one small read in the browser, so the fold says how many wait). */}
+      <Fold id={CORPORATE_FOLD_ID} title={CORPORATE_FOLD_TITLE} line={CORPORATE_FOLD_LINE}>
+        <p className="text-[13px] text-primary-500 mb-3">{CORPORATE_ADMIN_COPY.intro}</p>
+        <CorporateRequests />
       </Fold>
 
       {/* Owner outreach (20261113_owner_outreach.sql): a city's turfs by Call and WhatsApp taps, to phone or WhatsApp each owner with their free report (read in the browser, once opened). */}

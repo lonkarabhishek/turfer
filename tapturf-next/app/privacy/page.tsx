@@ -201,6 +201,23 @@ const SECTIONS: LegalSection[] = [
           hours, prices and that phone number then show for players, and we may call or WhatsApp the number
           about the listing. To have what you sent removed, email info@tapturf.in.
         </p>
+        <p id="corporate-requests" className="scroll-mt-24">
+          <strong>If you ask us for a turf for a corporate match.</strong> On the corporate matches page you
+          can send us a request: your office or company&rsquo;s name, your name, your email address and mobile
+          number and whether it is on WhatsApp, and what you need (the city and area, the sport, the day and
+          time, how long, how many players and grounds, your budget, what the turf must have, and any note you
+          add). No sign-in is asked, and we keep nothing else with it: no account, no IP address and no
+          device identifier. We email the request to TapTurf&rsquo;s team and email you a confirmation with
+          a copy of it; both are sent through Resend. Only TapTurf&rsquo;s team sees what you sent. We use
+          it to look for a turf that fits, and for that we tell the turfs we ask what you need, and may give
+          a turf your office&rsquo;s name, your name and your contact details so that it can arrange it
+          with you. We reply to you by email, and may call or WhatsApp the number about the request.
+          If you used the prompt on that page with an AI assistant, what you told the assistant stays with
+          that assistant&rsquo;s provider; a link it writes carries your answers in the part of the address
+          after the #, which your browser does not send to us or to anyone, and the page removes it from the
+          address once the form is filled in. Nothing reaches us until you press Send. If someone gave your
+          address by mistake, or to have what you sent removed, email info@tapturf.in.
+        </p>
         <p id="usernames" className="scroll-mt-24">
           <strong>Your username and public profile.</strong> TapTurf gives every account a username, made
           from the name on the account and nothing else: never from your phone number or your email. It
