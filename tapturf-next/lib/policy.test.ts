@@ -59,17 +59,19 @@ test("policy notice: a new id, so people who dismissed the last one see it", () 
   assert.ok(PRIVACY_NOTICE.id.slice(0, 10) <= PRIVACY_UPDATED, "a change the policy's date already covers");
 });
 
-test("policy notice: the ad on the Cricket Toss page and an auction's page, and where the policy says it", () => {
+test("policy notice: the ad on the Cricket Toss page, and where the policy says it", () => {
   assert.equal(
     PRIVACY_NOTICE.text,
-    "If you accept cookies, TapTurf can now show an ad from Google AdSense on the Cricket Toss page and at the foot of a player auction's page. AdSense uses cookies to show and measure ads and may personalise them. If you reject, none of it loads.",
+    "If you accept cookies, TapTurf can now show an ad from Google AdSense on the Cricket Toss page. AdSense uses cookies to show and measure ads and may personalise them. If you reject, none of it loads.",
   );
   assert.equal(PRIVACY_NOTICE.anchor, "ads");
   const at = privacyPage.indexOf(`id="ads"`);
   assert.ok(at >= 0, "the policy has #ads");
   const para = privacyPage.slice(at, privacyPage.indexOf("</p>", at)).replace(/\s+/g, " ");
-  assert.match(para, /TapTurf may show one ad, on the Cricket Toss page, under the toss, and one at the very foot of a player auction&rsquo;s public page \(never on the team owners&rsquo; bidding page, the organiser&rsquo;s desk, the big screen or the registration form\)\. It shows only after you accept cookies/);
-  assert.match(para, /\(on an auction&rsquo;s page only once you scroll near the foot of it\)/);
+  assert.match(para, /TapTurf may show one ad, on the Cricket Toss page, under the toss\. It shows only after you accept cookies: then that page loads Google AdSense, Google&rsquo;s advertising service\./);
+  // The auction page's ad was taken off on 8 Dec 2026 (the site owner: "Remove ad from auction page too"): neither the page nor the notice says there is one.
+  assert.doesNotMatch(para, /auction/);
+  assert.doesNotMatch(PRIVACY_NOTICE.text, /auction/);
   assert.match(para, /cookies on your device \(named __gads, __gpi and __eoi\)/, "the cookies by name");
   assert.match(para, /Google may use them to show you personalised ads/);
   assert.match(para, /adssettings\.google\.com/, "where to turn personalised ads off");

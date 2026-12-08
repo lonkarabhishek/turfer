@@ -19,7 +19,7 @@ export const PRIVACY_UPDATED = "2026-12-08";
 /** The latest change that needs a notice on the site, as the policy promises. */
 export const PRIVACY_NOTICE = {
   id: "2026-12-02-ads",
-  text: "If you accept cookies, TapTurf can now show an ad from Google AdSense on the Cricket Toss page and at the foot of a player auction's page. AdSense uses cookies to show and measure ads and may personalise them. If you reject, none of it loads.",
+  text: "If you accept cookies, TapTurf can now show an ad from Google AdSense on the Cricket Toss page. AdSense uses cookies to show and measure ads and may personalise them. If you reject, none of it loads.",
   anchor: "ads",
   // The notice this one replaced (emails), with the ones before it (booking requests, the map, review photos
   // and reporting, then played with, which already carried the profile photos notice, Managed by, game reports,

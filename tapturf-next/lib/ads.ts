@@ -13,7 +13,10 @@
  * (components/ads/AuctionAd.tsx): after everything on the page, and never
  * on the team owners' bidding page, the organiser's desk, the big screen
  * or the registration form. Nothing else on the site loads Google's ad
- * script or places a unit.
+ * script or places a unit. The auction page's is OFF since 8 Dec 2026 (the
+ * site owner: "Remove ad from auction page too"): the switch below no
+ * longer names it, so that page has no slot and loads nothing, and the
+ * privacy page says so. Its code stays behind the switch.
  *
  * The rule it lives under is the cookie banner's: no third-party script
  * before Accept. So the script is never in the server HTML; the browser

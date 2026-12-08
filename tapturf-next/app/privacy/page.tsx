@@ -726,11 +726,8 @@ const SECTIONS: LegalSection[] = [
           choose.
         </p>
         <p id="ads" className="scroll-mt-24">
-          <strong>Ads.</strong> TapTurf may show one ad, on the Cricket Toss page, under the toss, and one at
-          the very foot of a player auction&rsquo;s public page (never on the team owners&rsquo; bidding page,
-          the organiser&rsquo;s desk, the big screen or the registration form). It shows only
-          after you accept cookies: then that page loads Google AdSense, Google&rsquo;s advertising service
-          (on an auction&rsquo;s page only once you scroll near the foot of it).
+          <strong>Ads.</strong> TapTurf may show one ad, on the Cricket Toss page, under the toss. It shows only
+          after you accept cookies: then that page loads Google AdSense, Google&rsquo;s advertising service.
           Its code sets cookies on your device (named __gads, __gpi and __eoi) and, with your IP address and
           the page you are on, Google and its partners use them to show ads, to limit how often you see one
           and to measure them. Google may use them to show you personalised ads, based on your visits to

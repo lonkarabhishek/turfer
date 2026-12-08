@@ -24,6 +24,10 @@ test("ads: the committed production settings hold the switch and nothing secret"
   assert.deepEqual(lines.map((l) => l.split("=")[0]), ["NEXT_PUBLIC_ADS"], "one setting: the ad switch");
   const value = lines[0].split("=")[1];
   assert.ok(value === "off" || adPlaces(value).length > 0, "the switch says off, or names places an ad can be on, and nothing else");
+  // The auction page's ad is off (the site owner, 8 Dec 2026: "Remove ad from auction page too"). The privacy page's Ads
+  // paragraph says an ad shows only where the switch has one, so the two change together.
+  assert.equal(adOn("auction", value), false, "no ad on an auction's page");
+  assert.equal(/auction/.test(read("app/privacy/page.tsx").split('id="ads"')[1].split("</p>")[0]), adOn("auction", value), "the privacy page's Ads paragraph names the auction page exactly when its ad is on");
   assert.doesNotMatch(lines.join("\n"), /key|secret|token|password/i);
 });
 
