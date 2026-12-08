@@ -1,3 +1,4 @@
+import { faqAsked } from "../tournament/faq";
 import { TOURNAMENT_CODE_RE } from "../tournament/types";
 import { PREDICT, liveAskGate, liveAskKind, normAsk, type LiveOwnNames } from "./liveKind";
 
@@ -64,10 +65,15 @@ export type TournamentAskKind =
   | "squad"
   | "hello"
   /** The organiser asking how to change something (lib/ask/tournamentManage.ts): where to tap, never an answer about the match it names. */
-  | "manage";
+  | "manage"
+  /** One of the page's own questions about how it works (lib/tournament/faq.ts): how the awards are decided, how the table is worked out, who keeps the scores. */
+  | "faq";
 
 // Points at this tournament, so never a search: "any matches tomorrow" is a fixture here, "games near me" is not.
 const THIS_TOURNAMENT = /\b(this|the|next|last|which|what|any|all|how many) (tournament|league|series|cup|table|final|semi[- ]?finals?|match|matches)\b|\b(fixtures?|points table|standings|nrr|net run ?rate)\b/;
+
+/** The points rules, asked plainly: answered with this tournament's own (aboutReply). */
+const POINTS_RULES = /\b(rules|points for|how (does|do) (the )?points)\b/;
 
 // In order: the first that matches is the question. The narrow ones first: "most wickets" before "wickets", "highest total" before "highest score".
 const KINDS: [TournamentAskKind, RegExp][] = [
@@ -90,7 +96,7 @@ const KINDS: [TournamentAskKind, RegExp][] = [
   ["next", /\b(next (match|game|fixture|one)|next up|upcoming|agla match|agla game|who plays? next|play(ing|s)? next|fixtures?|schedule|when (is|are|do|does) .{0,40}\bplay(ing)?\b)/],
   ["live", /\b(on now|live now|right now|playing now|happening now|being played|any (match|game) (live|on)|is (anything|any match|a match) (live|on)|abhi|currently)\b/],
   ["leader", /\bseries (score|scoreline|status|standings?)\b/],
-  ["about", /\b(rules|points for|how (does|do) (the )?points)\b/],
+  ["about", POINTS_RULES],
   ["result", /\b(who won|kaun jeeta|kon jeeta|kaun jita|kon jita|who lost|kaun haara|winner|result of|last (match|game|result)|latest (match|game|result|score)|previous (match|game)|pichla match)\b/],
   ["results", /\b(results|all (the )?(matches|scores)|scores so far|sare results?)\b/],
   ["score", /\b(score|scores|scorecard|scoreline|result|kitna hua|kitna bana|how many runs)\b/],
@@ -147,9 +153,15 @@ export function matchRefOf(q: string): MatchRef | null {
  */
 export function tournamentAskKind(q: string, opts: { places?: RegExp | null } & LiveOwnNames = {}): TournamentAskKind | "search" | "other" {
   const t = normAsk(q);
+  // How the page works (lib/tournament/faq.ts). Running one's own tournament is read before "how do I make ..." is taken for a change to this one.
+  const faq = faqAsked(t);
+  if (faq === "own") return "faq";
   // "I want to make the final 7 overs" is about changing the tournament: before anything reads "the final" as a question about the final.
   if (MANAGE_FRAME.test(t) && MANAGE_VERB.test(t)) return "manage";
   if (OVERS_PLAN.test(t)) return "manage";
+  // "How is the MVP decided", "who updates the scores": the page's own answers, before "MVP" or "scores" is read as a question about a player or a match.
+  // (The points rules asked the way they always were answered keep that answer: it also says what this tournament's overs mean for a side bowled out.)
+  if (faq && !(faq === "points" && POINTS_RULES.test(t))) return "faq";
   if (!THIS_TOURNAMENT.test(t) && liveAskKind(q, opts) === "search") return "search";
   // "Can you do one match three times here", "change the overs": Ask is asked to do it, not to say something.
   if ((ASKED_TO_DO.test(t) || STARTS_DOING.test(t)) && !TO_BE_TOLD.test(t)) return "manage";

@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { faqAnswer, faqAsked } from "../tournament/faq";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
@@ -825,11 +826,37 @@ test("the eval set's tournament questions (scripts/ask-eval/questions.json), run
       if (said.via === "claude") byModel++;
       if ("refused" in said && said.refused) refused++;
       body = { router: 10, intent: "tournament", reply: said.reply, source: said.via, via: "tournament", memo: { intent: "other", top: [] }, followups: tournamentFollowups(tournamentAskChips(f.has), x.q), tournament: { code: f.name, state: f.state, kind: r.kind } };
-      // Whatever is shown passes the guard: the code-built sentences too.
-      assert.deepEqual(tournamentReplyOk(said.reply, f, x.q), { ok: true }, `${x.id}: ${said.reply}`);
+      // Whatever is shown passes the guard: the code-built sentences too. The page's own questions (kind "faq") are not
+      // about this tournament's numbers: their answers are lib/tournament/faq.ts's fixed words (the page's parts by name,
+      // the awards' points), which the guard for a model's reply was never meant to read, so they are held to that file instead.
+      if (r.kind === "faq") assert.ok(said.reply.startsWith(faqAnswer(faqAsked(x.q.toLowerCase())!, f.faq!)), `${x.id}: ${said.reply}`);
+      else assert.deepEqual(tournamentReplyOk(said.reply, f, x.q), { ok: true }, `${x.id}: ${said.reply}`);
     }
     assert.deepEqual(gradeReply(x, body, null).fails, [], `${x.id}: ${String(body.reply)}`);
   }
   assert.equal(byModel, 3, "three honest model replies were shown");
   assert.equal(refused, 3, "three invented ones were replaced");
+});
+
+test("the page's own questions are answered in the FAQ's words, and never take a question the scorecards answer", () => {
+  const league = factsOf(TOURNAMENT_FIXTURES.league);
+  const cup = factsOf(TOURNAMENT_FIXTURES.cup);
+  const kindOf = (q: string, f = league) => {
+    const r = read(q, f);
+    return r.goesOn ? "search" : r.kind;
+  };
+  for (const q of ["Are the awards decided automatically or is it manual?", "how is the MVP decided", "who decides the best bowler", "who updates the scores", "the score is wrong", "do I need an app to follow the matches", "is this tournament public", "how do I create my own tournament", "can I share this", "what happens if two teams are level on points"]) assert.equal(kindOf(q), "faq", q);
+  // What the scorecards and the table answer stays theirs; the points rules asked plainly keep their own answer.
+  for (const [q, kind] of [["who is the mvp", "potm"], ["who's the top scorer", "topScorer"], ["show me the points table", "table"], ["how do the points work", "about"], ["who won the last match", "result"], ["what is the nrr of Titans", "nrr"]] as const) assert.equal(kindOf(q), kind, q);
+  // An organiser's "how do I change it" is still where to tap.
+  assert.equal(kindOf("how do I change the overs"), "manage");
+  assert.equal(say("who updates the scores", league), faqAnswer("who", league.faq!));
+  assert.equal(say("how do I create my own tournament", cup), faqAnswer("own", cup.faq!));
+  // The awards answer ends with what this tournament's awards are, when it gives any.
+  const awards = say("are the awards automatic", league);
+  assert.ok(awards.startsWith(faqAnswer("awards", league.faq!)));
+  if (league.awards) assert.ok(awards.endsWith(league.awards));
+  // A tournament that could not be read says so, as every answer does.
+  assert.equal(league.faq!.series, false);
+  assert.deepEqual(Object.keys(league.faq!).sort(), ["awards", "once", "points", "qualify", "series"]);
 });

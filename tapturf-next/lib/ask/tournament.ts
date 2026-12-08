@@ -3,6 +3,7 @@ import { formatNrr, formatOvers, formatRate, runRate } from "../cricket/overs";
 import { deriveBoard } from "../board/index";
 import { isLiveBoard, sanitizeLive } from "../live/match";
 import { END_AWARDS, awardName, awardsList, type Awards } from "../tournament/awards";
+import { FAQ_DEFAULT, NRR_MEANS, faqAnswer, faqAsked, type FaqInput } from "../tournament/faq";
 import { dayLabel, fixtureTitle, timeLabel, whenLabel } from "../tournament/format";
 import { flipped } from "../tournament/live";
 import { formatLabel, placeLabel, resolve, type Resolved } from "../tournament/standings";
@@ -374,6 +375,8 @@ export type TournamentFacts = {
   stats: TournamentStats | null;
   /** The awards it gives and the winners its organiser has named, in a sentence or two (lib/tournament/awards.ts); null when it gives none. */
   awards: string | null;
+  /** What the page's own questions depend on (lib/tournament/faq.ts); null when the tournament could not be read. */
+  faq: FaqInput | null;
   /** From every finished match with scores, typed or scored live: highest first. */
   totals: TeamTotal[];
   byRuns: Margin | null;
@@ -417,6 +420,7 @@ function empty(state: TournamentAskState, name: string | null = null): Tournamen
     total: 0,
     stats: null,
     awards: null,
+    faq: null,
     totals: [],
     byRuns: null,
     byWickets: null,
@@ -758,6 +762,7 @@ export function tournamentFacts(
     total: res.total,
     stats,
     awards: awardsFact(s.awards, s.format, (id) => t.teams.find((x) => x.id === id)?.name ?? null),
+    faq: { series: s.format === "bilateral", points: s.points, qualify: res.qualify, awards: !!s.awards, once: s.awards?.once === true },
     totals,
     byRuns: biggest(done.map((m) => marginOf(m, "run"))),
     byWickets: biggest(done.map((m) => marginOf(m, "wicket"))),
@@ -902,8 +907,8 @@ const TEAM_KINDS: ReadonlySet<string> = new Set(["other", "result", "results", "
 export function tournamentAnswerKind(kind: TournamentAskKind | "other", f: TournamentFacts, q: string): TournamentAskKind | "other" {
   if (f.state !== "on") return kind;
   const t = normAsk(q);
-  // How to change the tournament: never turned into a question about the team, player or match it names.
-  if (kind === "manage") return kind;
+  // How to change the tournament, and how the page works: never turned into a question about the team, player or match it names.
+  if (kind === "manage" || kind === "faq") return kind;
   if (kind === "moments" || kind === "potm") return kind;
   // A named player's numbers, when the message is about what they did (or is little more than the name): "who coaches Amit" is not in any scorecard, so the model says so.
   if (playersNamed(f, q).length) return kind !== "other" || PLAYER_WORDS.test(t) || t.split(" ").length <= 2 ? "player" : "other";
@@ -1262,8 +1267,12 @@ function liveReply(f: TournamentFacts): string {
   return `No match is being scored live right now.${last ? ` The latest result: ${last.line}` : ""} ${nextSentence(f)}`.trim();
 }
 
-const NRR_MEANS =
-  "Net run rate is the runs a team scores per over minus the runs it concedes per over, across its league matches. It separates teams level on points; a side bowled out is counted as facing its full overs, and a match with no result is left out.";
+/** How the page works: the FAQ's own answer (lib/tournament/faq.ts), with what this tournament's awards are where the question is about them. */
+function faqReply(f: TournamentFacts, q: string): string {
+  const id = faqAsked(normAsk(q)) ?? "points";
+  const answer = faqAnswer(id, f.faq ?? FAQ_DEFAULT);
+  return id === "awards" && f.awards ? `${answer} ${f.awards}` : answer;
+}
 
 function nrrReply(f: TournamentFacts, q: string): string {
   if (f.series) return `${NRR_MEANS} A series is decided on matches won, so this page shows none: ${f.series.line}.`;
@@ -1380,6 +1389,8 @@ export function tournamentReply(kind: TournamentAskKind, f: TournamentFacts, q =
       return helloReply(f, q);
     case "manage":
       return manageReply({ overs: f.overs }, q);
+    case "faq":
+      return faqReply(f, q);
     case "teamTotal":
       return teamTotalReply(f);
     case "bigWin":

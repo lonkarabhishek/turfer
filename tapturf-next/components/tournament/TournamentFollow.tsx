@@ -41,6 +41,7 @@ import { ShareSheet } from "./ShareSheet";
 import { TournamentActivity } from "./TournamentActivity";
 import { TournamentAbout } from "./TournamentAbout";
 import { TournamentAsk } from "./TournamentAsk";
+import { TournamentFaq } from "./TournamentFaq";
 import { TournamentSquads, useAuctionOwnerPlays, useTournamentAuction } from "./TournamentSquads";
 import { OWNER_COPY, namesWithOwner, ownerLine, ownerOf } from "@/lib/tournament/owners";
 import { squadNames } from "@/lib/auction/squads";
@@ -737,6 +738,9 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       <TournamentSquads auction={auction} ownerPlays={auctionPlays} className={shown("table")} />
 
       <TournamentActivity code={code} data={data} res={res} now={now} className={shown("activity")} />
+
+      {/* The questions people ask about a tournament's page, answered for this one (lib/tournament/faq.ts); Ask below says the same. */}
+      <TournamentFaq input={{ series: t.settings.format === "bilateral", points: t.settings.points, qualify: res.qualify, awards: !!t.settings.awards, once: t.settings.awards?.once === true }} />
 
       {/* Ask TapTurf about this tournament: under the table and the matches, clear of the masthead and the tabs. */}
       <TournamentAsk code={code} res={res} format={t.settings.format} />
