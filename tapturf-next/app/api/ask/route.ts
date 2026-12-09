@@ -114,6 +114,7 @@ import {
 import { freeFiltersAsked, freeKeep } from "@/lib/ask/freeFilters";
 import { turfPlaysSport } from "@/lib/sports";
 import { ownerAnswer, ownerAsk, ownerText, ownerVenue } from "@/lib/ask/ownerHelp";
+import { auctionAnswer, auctionAsk } from "@/lib/ask/auctionHelp";
 
 // GET /api/ask?q=...&city=pune&lat=..&lng=..
 // One box, four intents: find a turf, find a game, compare venues,
@@ -140,7 +141,7 @@ const BLOG_DEADLINE_MS = 40_000;
 const BLOG_LATE_MS = 20_000;
 
 /** How the sentence was read: a ready answer, a cached reading, Claude now, or keywords; blog: answered from the article on screen; live: from the live score on screen; tournament: from the tournament on screen; owner: a turf owner's question, answered from lib/ask/ownerHelp.ts. */
-type Via = "quick" | "cache" | "claude" | "keywords" | "blog" | "live" | "tournament" | "owner";
+type Via = "quick" | "cache" | "claude" | "keywords" | "blog" | "live" | "tournament" | "owner" | "auction";
 
 function ipHash(req: Request): string {
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
@@ -262,6 +263,8 @@ function parseHistory(raw: string | null, version: RouterVersion): AskTurn[] {
       if (keep.free_hours !== true) delete keep.free_hours;
       // An owner's answer (lib/ask/ownerHelp.ts): only true, so "how long does it take" asks about the same.
       if (f.owner_help === true) keep.owner_help = true;
+      // An auction answer (lib/ask/auctionHelp.ts): only true, so "is it free" asks about the same.
+      if (f.auction_help === true) keep.auction_help = true;
       if (Array.isArray(f.top)) keep.top = (f.top as unknown[]).filter((x) => typeof x === "string").slice(0, 5).map((x) => String(x).slice(0, 80));
       return [{ user: String(h.user).slice(0, MAX_Q), reply: String(h.reply ?? "").slice(0, 200), filters: keep as AskTurn["filters"] }];
     });
@@ -393,6 +396,45 @@ export async function GET(req: Request) {
       intent: "owner",
     });
     return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store", "Server-Timing": timingOf(ms, "owner") } });
+  }
+
+  // A player auction ("auction", "do auction", "IPL style auction for our
+  // league", "nilami"): TapTurf runs them, and the model said it does not
+  // (asks of 9 Dec 2026). Answered from the auction page's own words
+  // (lib/ask/auctionHelp.ts), on any page, before the sentence is read and
+  // never by the model, with one card to /auction. A follow-up after such
+  // an answer ("is it free", "how many teams") asks about the same.
+  const auctionKind = auctionAsk(q, history[history.length - 1]?.filters.auction_help === true);
+  if (auctionKind) {
+    const answer = auctionAnswer(auctionKind);
+    ms.total = Date.now() - started;
+    const body = {
+      query: q,
+      intent: "tool",
+      summary: answer.summary,
+      reply: answer.reply,
+      followups: answer.followups,
+      source: "keywords",
+      via: "auction",
+      ...(version === 10 ? { router: 10 } : {}),
+      filters: { city: null, sport: null, areas: [], maxPrice: null, time: null, when: null, skill: null, open24x7: false, wantsNearby: false, needs: [], players: null, sort: "rating" },
+      needsLocation: false,
+      freeLeft,
+      // A follow-up is another auction question (auction_help), or a fresh search.
+      memo: { intent: "other", auction_help: true, top: [] },
+      relaxed: [],
+      total: 1,
+      tool: answer.card,
+    };
+    logFinish(supabase, logId, {
+      filters: { intent: "tool", tool: "auction", kind: answer.kind, ...(version === 10 ? { _router: 10 } : {}), ...(choice.eval ? { _eval: true } : {}), _src: "auction", _t: ms },
+      results: 1,
+      ms: Date.now() - started,
+      source: "keywords",
+      reply: answer.reply,
+      intent: "tool",
+    });
+    return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store", "Server-Timing": timingOf(ms, "auction") } });
   }
 
   // On a live score page a question about the match is answered from the

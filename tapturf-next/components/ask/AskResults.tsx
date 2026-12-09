@@ -541,14 +541,14 @@ function OwnerHelpCard({ owner }: { owner: NonNullable<AskResponse["owner"]> }) 
   );
 }
 
-/** One of the free cricket tools, opened in place of the chat. */
-function ToolCard({ tool }: { tool: { slug: string; name: string; tagline: string; href: string } }) {
+/** One of the free cricket tools, or the player auction, opened in place of the chat. */
+function ToolCard({ tool }: { tool: { slug: string; name: string; tagline: string; href: string; note?: string } }) {
   const { closePanel } = useAsk();
   return (
     <Link href={tool.href} onClick={closePanel} className="press-tight flex items-center gap-3 rounded-2xl border border-primary-200 bg-white px-4 py-3 hover:border-accent-400 transition-colors">
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-primary-900 text-[15px]">{tool.name}</span>
-        <span className="block text-[13px] text-primary-500">{tool.tagline} Free, no sign-in.</span>
+        <span className="block text-[13px] text-primary-500">{tool.tagline} {tool.note ?? "Free, no sign-in."}</span>
       </span>
       <ArrowRight className="w-4 h-4 text-accent-600 shrink-0" />
     </Link>

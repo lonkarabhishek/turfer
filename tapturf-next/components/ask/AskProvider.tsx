@@ -74,8 +74,8 @@ export type AskResponse = {
   answer?: { answer: string; covered: boolean; link?: { label: string; href: string } } | null;
   /** For create_game: the sentence to draft the wizard from. */
   draft?: string;
-  /** For tool: the free cricket tool that fits. */
-  tool?: { slug: string; name: string; tagline: string; href: string };
+  /** For tool: the free cricket tool that fits, or the player auction (lib/ask/auctionHelp.ts). note: said after the tagline in place of "Free, no sign-in." */
+  tool?: { slug: string; name: string; tagline: string; href: string; note?: string };
   /** For blog: the short version of the article on screen, or an answer about it, with its sources. */
   blog?: BlogAnswer;
   /** For owner: a turf owner's question (lib/ask/ownerHelp.ts): the steps under the reply, what is said after them, and the buttons (myTapturf, a turf's claim link, our email). */
