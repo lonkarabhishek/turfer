@@ -197,6 +197,8 @@ export type Manage = {
   ownerPlays: number[];
   pending: Waiting[];
   writes: number;
+  /** Public or Private as it stands (20270103_auctions_page.sql; added by the server, as owners is). null: not read, or the Auctions page is not set up yet. */
+  listed: { listed: boolean; chosen: boolean } | null;
 };
 
 export type HistoryKind = "start" | "open" | "bid" | "sold" | "unsold" | "pause" | "resume" | "extend" | "undo" | "retain" | "release" | "back" | "finish" | "again";

@@ -53,6 +53,13 @@ export default function LivePage() {
 
       <LiveBrowse />
 
+      <p className="mt-8 text-[15px] leading-relaxed text-primary-600">
+        Looking for a player auction?{" "}
+        <Link href="/auctions" prefetch={false} className="font-semibold text-accent-700 hover:underline">
+          See auctions on TapTurf
+        </Link>
+      </p>
+
       <section className="section-divider" aria-labelledby="live-start">
         <h2 id="live-start" className="font-display text-[22px] font-bold text-primary-900">
           {W.startTitle}

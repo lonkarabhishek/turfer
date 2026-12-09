@@ -5,6 +5,7 @@ import { liveWriteClient, liveWriteKey } from "../live/server";
 import { MAX_TRACKED, windowCounter } from "../limits";
 import { logoVersion } from "../logo/server";
 import { getTournament } from "../tournament/server";
+import { AUCTION_BROWSE_TAG, readAuctionListed, type AuctionListed } from "./browse";
 import { mintAuctionCode } from "./codes";
 import { opData } from "./payload";
 import { readQuota, type Quota } from "./quota";
@@ -431,13 +432,62 @@ export async function manageAuction(code: string, secret: string): Promise<{ ok:
     }
     const m = toManage(data);
     if (m) {
-      const [owners, ownerPlays] = await Promise.all([ownerTagsStored(code, secret, key), ownerPlaysNow(code, key)]);
-      return { ok: { ...m, owners, ownerPlays, view: (await withTournament(m.view)) as Auction } };
+      const [owners, ownerPlays, listed] = await Promise.all([ownerTagsStored(code, secret, key), ownerPlaysNow(code, key), listedNow(code, secret, key)]);
+      return { ok: { ...m, owners, ownerPlays, listed, view: (await withTournament(m.view)) as Auction } };
     }
     const r = asAnswer((data as { r?: unknown } | null)?.r);
     return { error: r === "ok" ? "unavailable" : r };
   } catch (e) {
     console.warn("auction: manage read threw", code, e);
+    return { error: "unavailable" };
+  }
+}
+
+/** Before 20270103_auctions_page.sql the functions are not there: left alone a minute per instance. */
+let listedOffUntil = 0;
+
+/** Public or Private as it stands, for the organiser's desk (lib/auction/browse.ts). null when it can't be read: the desk then offers no choice. */
+async function listedNow(code: string, secret: string, key: string, now = Date.now()): Promise<AuctionListed | null> {
+  if (now < listedOffUntil) return null;
+  try {
+    const { data, error } = await liveWriteClient().rpc("auction_listed_get", { p_key: key, p_code: code, p_secret: secret });
+    if (error) {
+      if (missingFn(error.code)) listedOffUntil = now + 60_000;
+      else console.warn("auction: listed read failed", code, error.code, error.message);
+      return null;
+    }
+    return (data as { r?: unknown } | null)?.r === "ok" ? readAuctionListed(data) : null;
+  } catch (e) {
+    console.warn("auction: listed read threw", code, e);
+    return null;
+  }
+}
+
+/**
+ * The organiser makes the auction public or private. The Auctions page's
+ * shared list is purged, so it follows within the CDN's own minute.
+ * unavailable also before the migration is applied.
+ */
+export async function setAuctionListed(code: string, secret: string, listed: boolean): Promise<{ ok: AuctionListed } | { error: AuctionError }> {
+  const key = auctionKey();
+  if (!key) return { error: "unavailable" };
+  try {
+    const { data, error } = await liveWriteClient().rpc("auction_listed_set", { p_key: key, p_code: code, p_secret: secret, p_listed: listed });
+    if (error) {
+      if (missingFn(error.code)) listedOffUntil = Date.now() + 60_000;
+      else console.warn("auction: listed write failed", code, error.code, error.message);
+      return { error: "unavailable" };
+    }
+    const r = asAnswer((data as { r?: unknown } | null)?.r);
+    if (r !== "ok") return { error: r };
+    try {
+      revalidateTag(AUCTION_BROWSE_TAG, { expire: 0 });
+    } catch (e) {
+      console.warn(`revalidateTag(${AUCTION_BROWSE_TAG}) failed`, e);
+    }
+    return { ok: { listed, chosen: true } };
+  } catch (e) {
+    console.warn("auction: listed write threw", code, e);
     return { error: "unavailable" };
   }
 }

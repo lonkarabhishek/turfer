@@ -115,6 +115,11 @@ export async function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/auctions" className="hover:text-white transition-colors">
+                  Player Auctions
+                </Link>
+              </li>
+              <li>
                 <Link href="/corporate-turf-booking" className="hover:text-white transition-colors">
                   Corporate Matches
                 </Link>

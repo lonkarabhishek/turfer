@@ -289,6 +289,11 @@ export function AuctionHome() {
             <p className="mt-4 max-w-xl text-[14px] leading-relaxed" style={{ color: "var(--au-dim)" }}>
               Free. No app to install. Works for a hall with a projector, or with every owner on their phone.
             </p>
+            <p className="mt-2 max-w-xl text-[14px] leading-relaxed">
+              <Link href="/auctions" prefetch={false} className="inline-flex min-h-[44px] items-center font-semibold text-white underline decoration-white/40 underline-offset-4 hover:decoration-white">
+                See auctions on TapTurf
+              </Link>
+            </p>
           </div>
           <ScreenPreview />
         </div>

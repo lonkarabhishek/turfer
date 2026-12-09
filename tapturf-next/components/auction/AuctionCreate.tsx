@@ -9,6 +9,7 @@ import { myTournaments } from "@/components/tournament/api";
 import { DRAFT_KEY, LIMITS, PURSE_CHIPS, SIGN_IN_COPY, amountOf, autoSellOf, digits, emptyForm, formSettings, formTeams, formWhy, nextColor, readDraft, stepRows, tournamentFrom, writeDraft, type Form, type StepRow } from "@/lib/auction/draft";
 import { money, shortAmount } from "@/lib/auction/rules";
 import { newSecret, saveDesk } from "@/lib/auction/store";
+import { LISTED_COPY } from "@/lib/auction/browse";
 import { MIN_TIMER, NAME_MAX, OWNER_MAX, TEAM_COLORS, TEAM_MAX, type AutoNext, type Mode, type Unit } from "@/lib/auction/types";
 import { AT_MAX_DAY, AT_MIN_DAY, atLabel, atOf, atState, readAt } from "@/lib/auction/when";
 import { quotaLeft, type Quota } from "@/lib/auction/quota";
@@ -631,6 +632,7 @@ export function AuctionCreate() {
           {busy ? "Creating" : signedOut ? SIGN_IN_COPY.button : "Create the auction"}
         </button>
         <p className="mt-3 text-center text-[13px] leading-snug text-primary-600">Next you&apos;ll add your players and get the links for the big screen and each team owner.</p>
+        <p className="mt-1.5 text-center text-[12px] leading-snug text-primary-500">{LISTED_COPY.createNote}</p>
         {/* Nothing while the sign-in is still being read: no line that changes under the button. */}
         {(user || settled) && <p className="mt-1.5 text-center text-[12px] leading-snug text-primary-500">{signedOut ? SIGN_IN_COPY.why : SIGN_IN_COPY.kept}</p>}
       </div>

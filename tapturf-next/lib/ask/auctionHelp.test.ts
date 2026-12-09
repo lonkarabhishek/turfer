@@ -127,6 +127,9 @@ test("the answers are the auction page's own answers", () => {
   const faq = (q: string) => AUCTION_FAQ.find((f) => f.q === q)!.a;
   assert.equal(auctionAnswer("start").reply, AUCTION_LEAD);
   assert.equal(auctionAnswer("join").reply, AUCTION_JOIN);
+  // A public auction is on the Auctions page; Ask says where, and never that none are listed.
+  assert.match(AUCTION_JOIN, /TapTurf's Auctions page \(tapturf\.in\/auctions\) if its organiser keeps it public/);
+  assert.doesNotMatch(AUCTION_JOIN, /listed nowhere/);
   assert.equal(auctionAnswer("money").reply, faq("Is real money involved?"));
   assert.equal(auctionAnswer("register").reply, faq("Can players register themselves?"));
   assert.equal(auctionAnswer("hall").reply, faq("Can we run it in a hall with paddles?"));

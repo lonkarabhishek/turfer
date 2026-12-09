@@ -9,6 +9,7 @@ import { NOTE_MAX, PLAYER_MAX, ROLES, ROLE_LABEL, type Auction, type Role, type 
 import { errorText, register } from "./api";
 import { smallImage } from "./imageFile";
 import { AuctionDay } from "./ui";
+import { LISTED_COPY } from "@/lib/auction/browse";
 
 /**
  * A player puts their own name in for an auction (/auction/<code>/register):
@@ -206,6 +207,7 @@ export function RegisterForm({ initial, serverNow }: { initial: Auction; serverN
         <h1 className="break-words font-display text-[25px] leading-[1.1] tracking-tight text-primary-900 sm:text-3xl">Put your name in for {initial.name}</h1>
         {day}
         <p className="mt-1.5 text-[14px] leading-snug text-primary-600">The organiser approves each name before it shows. Then the teams bid for you.</p>
+        <p className="mt-1 text-[13px] leading-snug text-primary-500">{LISTED_COPY.registerLine}</p>
       </header>
 
       <form

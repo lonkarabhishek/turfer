@@ -1,3 +1,4 @@
+import { readAuctionListed } from "./browse";
 import { settingsWhy } from "./rules";
 import { toPlays } from "./tags";
 import { readAt } from "./when";
@@ -202,7 +203,7 @@ export function toManage(v: unknown): Manage | null {
   const usernames: Record<string, string> = {};
   if (isObj(v.usernames)) for (const [id, u] of Object.entries(v.usernames)) if (/^[0-9]{1,4}$/.test(id) && typeof u === "string" && /^[a-z0-9_]{3,20}$/.test(u)) usernames[id] = u;
   const pending = Array.isArray(v.pending) ? v.pending.map(toWaiting).filter((w): w is Waiting => w !== null) : [];
-  return { view, tokens, usernames, owners: toOwners(v.owners), ownerPlays: toPlays(v.ownerPlays), pending, writes: int(v.writes, 0) ?? 0 };
+  return { view, tokens, usernames, owners: toOwners(v.owners), ownerPlays: toPlays(v.ownerPlays), pending, writes: int(v.writes, 0) ?? 0, listed: readAuctionListed(v.listed) };
 }
 
 const HISTORY_KINDS = ["start", "open", "bid", "sold", "unsold", "pause", "resume", "extend", "undo", "retain", "release", "back", "finish", "again"];

@@ -9,8 +9,8 @@ import { QUOTA_COPY } from "../auction/quota";
  * is read and never by the model: what the auction is and where it starts,
  * or the answer the auction's own page gives to the same question
  * (lib/auction/home.ts AUCTION_FAQ, lib/auction/quota.ts), with one card
- * to /auction. Ask cannot look an auction up: its organiser shares its
- * links, and it is listed nowhere.
+ * to /auction. Ask does not look an auction up: its organiser shares its
+ * links, and a public one is on the Auctions page (lib/auction/browse.ts).
  *
  * Pure, relative imports only (npm run test:ask).
  */
@@ -75,9 +75,9 @@ const faq = (q: string): string => {
 export const AUCTION_LEAD =
   "Yes, TapTurf runs player auctions. It's a free IPL-style auction for your cricket league: give every team a purse, bring the players up one at a time, and owners bid live from their phones or in a hall. Open it below to set one up.";
 
-/** Ask cannot find one auction: its links come from its organiser. */
+/** Ask finds no auction itself: the links come from its organiser, and a public one is on the Auctions page. */
 export const AUCTION_JOIN =
-  "To bid, open the link your organiser sent you: each team's owner has their own, and no account is needed. To watch, open the auction's own link, also from the organiser. I can't look one up from here, since auctions are listed nowhere. An auction you run or play in shows on your Me tab under Matches.";
+  "To bid, open the link your organiser sent you: each team's owner has their own, and no account is needed. To watch, open the auction's own link, or find it on TapTurf's Auctions page (tapturf.in/auctions) if its organiser keeps it public. An auction you run or play in shows on your Me tab under Matches.";
 
 const REPLIES: Record<AuctionKind, () => string> = {
   start: () => AUCTION_LEAD,

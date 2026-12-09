@@ -18,6 +18,8 @@ export function VisibilityChoice({
   disabled = false,
   note,
   className = "",
+  label,
+  line,
 }: {
   kind: VisibilityKind;
   value: boolean | undefined;
@@ -26,6 +28,9 @@ export function VisibilityChoice({
   /** One more line under the explanation (saved, failed, follows the tournament). */
   note?: { text: string; tone?: "plain" | "good" | "bad" } | null;
   className?: string;
+  /** Another thing's own words in place of the Live page's (an auction: lib/auction/browse.ts). */
+  label?: string;
+  line?: string;
 }) {
   const labelId = useId();
   const lineId = useId();
@@ -51,14 +56,14 @@ export function VisibilityChoice({
   return (
     <div className={className} data-visibility={isListed(value) ? "public" : "private"}>
       <p id={labelId} className="mb-1.5 text-[13px] font-semibold text-primary-800">
-        {W.label}
+        {label ?? W.label}
       </p>
       <div role="radiogroup" aria-labelledby={labelId} aria-describedby={lineId} className="flex gap-2">
         {option(true)}
         {option(false)}
       </div>
       <p id={lineId} className="mt-1.5 text-[12px] leading-snug text-primary-500">
-        {visibilityLine(kind, value)}
+        {line ?? visibilityLine(kind, value)}
       </p>
       {note && (
         <p role="status" className={`mt-1 text-[12px] leading-snug ${note.tone === "bad" ? "font-medium text-red-700" : note.tone === "good" ? "font-medium text-accent-700" : "text-primary-500"}`}>

@@ -614,7 +614,14 @@ const SECTIONS: LegalSection[] = [
           on their card, only while the profile is public.
           An auction held for a TapTurf tournament kept with the same account shows its squads on that
           tournament&rsquo;s page too, and scoring one of its matches live starts with those players&rsquo;
-          names. An auction&rsquo;s pages are hidden from search engines and listed nowhere on TapTurf.
+          names. An auction&rsquo;s own pages are hidden from search engines. From 10 December 2026 an auction is
+          public unless its organiser chooses Private on its Share tab: it is listed on TapTurf&rsquo;s
+          Auctions page (tapturf.in/auctions) for anyone to find, with its name, its logo, its day, where it
+          stands and how many teams and players it has, never with its organiser&rsquo;s name or a
+          player&rsquo;s. A private one opens by its link only and is on no list. An auction set up before
+          that day, when this page said auctions were listed nowhere, is listed only if its organiser makes
+          it public. The Auctions page lists an auction while it is being run, before that once its organiser
+          gave it a day, and for 14 days after it finishes.
           Take it down from its Settings at any time, or email <Email /> and we will; to have a player
           taken off a list, ask its organiser or email us.
         </p>

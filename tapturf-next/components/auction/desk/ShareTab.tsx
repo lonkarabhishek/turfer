@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowUpRight, Check, ChevronRight, ClipboardList, Copy, Eye, MonitorPlay, QrCode as QrIcon, Share2, Shield } from "lucide-react";
 import { QrCode } from "../Lists";
+import { ListedChoice } from "./ListedChoice";
 import type { DeskCtx } from "./types";
 
 /**
@@ -151,6 +152,8 @@ export function ShareTab({ desk }: { desk: DeskCtx }) {
     <div>
       <h2 className="text-[20px] font-bold leading-tight text-primary-900">Links to share</h2>
       <p className="mt-1 text-[14px] text-primary-600">Copy a link, send it from your phone, or show its QR code for people to scan.</p>
+
+      <ListedChoice desk={desk} />
 
       <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3 lg:items-start">
         <LinkCard

@@ -2,6 +2,7 @@ import { hasSignIn, signInKnown, signInToken } from "@/lib/account/client";
 import type { ActResponse, Auction, AuctionError, BidResponse, CreateBody, CreateResponse, HistoryItem, Manage, MineItem, Op, Role, Stats } from "@/lib/auction/types";
 import { toAuction, toHistory, toManage, toMine } from "@/lib/auction/read";
 import { monthText, readQuota, type Quota } from "@/lib/auction/quota";
+import { readAuctionListed, type AuctionListed } from "@/lib/auction/browse";
 import { readOwnerTags, readTags, toPlays, type OwnerTags, type PlayerTags } from "@/lib/auction/tags";
 
 /**
@@ -81,6 +82,12 @@ export async function readManage(code: string, secret: string): Promise<Manage |
   if (read) return read;
   const e = (r.body as { error?: unknown }).error;
   return (typeof e === "string" ? e : "unavailable") as AuctionError;
+}
+
+/** The organiser makes the auction public or private (lib/auction/browse.ts). null: it could not be saved. */
+export async function setListed(code: string, secret: string, listed: boolean): Promise<AuctionListed | null> {
+  const r = await call<{ listed?: unknown }>(`/api/auction/${code}/listed`, { method: "POST", body: JSON.stringify({ secret, listed }) });
+  return r.status === 200 ? readAuctionListed((r.body as { listed?: unknown }).listed) : null;
 }
 
 /** A bid from a team owner's phone. */
