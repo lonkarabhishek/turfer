@@ -23,6 +23,7 @@
     "lib/auction/when.test.ts",
     "lib/auction/home.test.ts",
     "lib/auction/quota.test.ts",
-    "lib/auction/quiet.test.ts"
+    "lib/auction/quiet.test.ts",
+    "lib/auction/startConfirm.test.ts"
   ]
 }

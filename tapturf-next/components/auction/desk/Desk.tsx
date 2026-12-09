@@ -12,6 +12,7 @@ import { act, claim, errorText, readManage, type Acted } from "../api";
 import { AuctionDay, LiveDot, useToday } from "../ui";
 import { useAuction } from "../useAuction";
 import { LiveDesk } from "./LiveDesk";
+import { StartConfirm } from "./StartConfirm";
 import { PlayersTab } from "./PlayersTab";
 import { SettingsTab } from "./SettingsTab";
 import { ShareTab } from "./ShareTab";
@@ -380,8 +381,11 @@ function SetupCard({ desk, waiting, go, day, dayPassed }: { desk: DeskCtx; waiti
   const players = auction.players.filter((p) => p.status === "upcoming").length;
   const reason = teams < 2 ? "Add at least 2 teams to start." : players < 1 ? "Add at least 1 player to start." : null;
 
+  // Start asks first (lib/auction/startConfirm.ts): only the sheet's own button starts the auction.
+  const [asking, setAsking] = useState(false);
   const start = async () => {
     const r = await desk.run({ op: "start" });
+    setAsking(false);
     if (r.ok) {
       desk.say("The auction is live. Put the first player on the block.");
       go("live");
@@ -428,7 +432,7 @@ function SetupCard({ desk, waiting, go, day, dayPassed }: { desk: DeskCtx; waiti
         </div>
         <div className="flex flex-col justify-center bg-[#0b0f1a] p-5 text-white sm:p-6">
           <p className="text-[13px] leading-snug text-white/70">Starting opens the room on every screen. It doesn&apos;t put anyone on the block yet: you bring up the first player from the Live tab.</p>
-          <button type="button" onClick={() => void start()} disabled={reason !== null || desk.busy} aria-describedby={reason ? "desk-start-why" : undefined} className="auction-gold-fill mt-4 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full px-6 text-[17px] font-extrabold disabled:opacity-40">
+          <button type="button" onClick={() => setAsking(true)} disabled={reason !== null || desk.busy} aria-haspopup="dialog" aria-describedby={reason ? "desk-start-why" : undefined} className="auction-gold-fill mt-4 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full px-6 text-[17px] font-extrabold disabled:opacity-40">
             {desk.busy ? <Loader2 className="h-5 w-5 motion-safe:animate-spin" aria-hidden /> : <Gavel className="h-5 w-5" aria-hidden />}
             Start the auction
           </button>
@@ -437,6 +441,7 @@ function SetupCard({ desk, waiting, go, day, dayPassed }: { desk: DeskCtx; waiti
               {reason}
             </p>
           )}
+          {asking && <StartConfirm teams={teams} players={players} busy={desk.busy} onStart={() => void start()} onClose={() => setAsking(false)} />}
         </div>
       </div>
     </section>

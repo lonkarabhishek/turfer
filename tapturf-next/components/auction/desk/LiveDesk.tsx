@@ -16,6 +16,7 @@ import { useMoment, type LiveAuction } from "../useAuction";
 import { BidPad } from "./live/BidPad";
 import { ClockControls, HammerRow, UndoButton } from "./live/Hammer";
 import { HistorySheet } from "./live/HistorySheet";
+import { StartConfirm } from "./StartConfirm";
 import { NextUp } from "./live/NextUp";
 import { startMissing, useControls, type Controls } from "./live/controls";
 import { Btn } from "./live/parts";
@@ -233,6 +234,8 @@ function Setup({ c }: { c: Controls }) {
   const missing = startMissing(auction);
   const teams = auction.teams.length;
   const players = auction.players.filter((p) => p.status === "upcoming").length;
+  // Start asks first (lib/auction/startConfirm.ts). With something missing the tap says what, as before, and nothing is asked.
+  const [asking, setAsking] = useState(false);
   return (
     <section className="auction-panel mt-3 flex flex-col items-center px-4 py-8 text-center sm:py-10">
       <p className="auction-label">Before the first player</p>
@@ -246,7 +249,7 @@ function Setup({ c }: { c: Controls }) {
           {missing}
         </p>
       )}
-      <Btn off={c.wait} onClick={c.start} className="auction-gold-fill mt-6 inline-flex h-16 items-center gap-2.5 rounded-full px-9 text-[19px] font-black tracking-tight hover:brightness-105 active:scale-[0.99]">
+      <Btn off={c.wait} onClick={missing ? c.start : () => setAsking(true)} aria-haspopup={missing ? undefined : "dialog"} className="auction-gold-fill mt-6 inline-flex h-16 items-center gap-2.5 rounded-full px-9 text-[19px] font-black tracking-tight hover:brightness-105 active:scale-[0.99]">
         <Play className="h-5 w-5" aria-hidden />
         Start the auction
       </Btn>
@@ -261,6 +264,18 @@ function Setup({ c }: { c: Controls }) {
         </a>
         . Once it starts, you bring players up one at a time from here.
       </p>
+      {asking && (
+        <StartConfirm
+          teams={teams}
+          players={players}
+          busy={c.wait}
+          onStart={() => {
+            setAsking(false);
+            c.start();
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </section>
   );
 }
