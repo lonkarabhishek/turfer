@@ -129,9 +129,11 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
   const res: Resolution = useMemo(() => resolve(t, data.live), [t, data.live]);
   // Who leads the awards, from the scorecards: asked only when the tournament gives awards and a match was scored live.
   const leaders = useAwardLeaders(code, t.settings.awards, t.fixtures, res.played);
-  // Every match played: the tournament is done, and its summary is asked for (never before, never on a timer).
+  // Every match played: the tournament is done, and the leaderboard below is its summary.
   const over = res.total > 0 && res.played >= res.total;
-  const summary = useTournamentSummary(code, over, res.played);
+  // The leaderboard is asked for from the first match played (the site owner, 10 Dec 2026: "show leaderboard from start as well instead of at the last"), again when a match ends, never on a timer.
+  const started = res.played > 0;
+  const summary = useTournamentSummary(code, started, res.played);
   const anyLive = res.fixtures.some((r) => r.state === "live" && !r.live?.closed);
   const live = useRef(anyLive);
   live.current = anyLive;
@@ -621,7 +623,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 <TournamentAwards awards={t.settings.awards} format={t.settings.format} leaders={leaders} over={over} teamName={(id) => teamOf(id)?.name ?? null} onManage={organiser ? () => setOpen({ kind: "awards" }) : undefined} />
               </div>
             )}
-            {over && <TournamentSummary name={t.name} url={url} summary={summary.summary} failed={summary.failed} />}
+            {res.total > 0 && <TournamentSummary name={t.name} url={url} summary={summary.summary} failed={summary.failed} over={over} started={started} />}
           </section>
 
           {hasPlayoffs && (

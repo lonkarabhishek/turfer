@@ -9,7 +9,9 @@ import type { Auction, PlayerStatus } from "@/lib/auction/types";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { AuctionAd } from "@/components/ads/AuctionAd";
 import { myAuctions } from "./api";
+import type { AuctionHost } from "@/lib/auction/host";
 import { BidTicker, RecentSales } from "./Feed";
+import { AuctionHostLine } from "./HostLine";
 import { PlayerRow, SquadList } from "./Lists";
 import { PlayerCards } from "./PlayerCard";
 import { Results } from "./Results";
@@ -69,7 +71,7 @@ function useIsOrganiser(code: string): boolean {
   return here || (mine !== null && mine.user === userId && mine.code === code);
 }
 
-export function Watch({ initial, serverNow }: { initial: Auction; serverNow: number }) {
+export function Watch({ initial, serverNow, host = null }: { initial: Auction; serverNow: number; /** Who organises it, as the server could name them when the page was made (lib/auction/host.ts). */ host?: AuctionHost | null }) {
   const organiser = useIsOrganiser(initial.code);
   const live = useAuction(initial, serverNow);
   const { auction } = live;
@@ -130,6 +132,9 @@ export function Watch({ initial, serverNow }: { initial: Auction; serverNow: num
                   {auction.tournament.name}
                 </Link>
               )}
+              <div>
+                <AuctionHostLine initial={host} />
+              </div>
             </div>
           </header>
 

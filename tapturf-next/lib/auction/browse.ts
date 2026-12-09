@@ -1,3 +1,4 @@
+import { hostOf, type AuctionHost } from "./host";
 import { AT_WORD, atLabel, atState, indiaDay, readAt } from "./when";
 
 /**
@@ -7,9 +8,12 @@ import { AT_WORD, atLabel, atState, indiaDay, readAt } from "./when";
  * answers them (supabase/migrations/20270103_auctions_page.sql): being
  * run now, coming up with a day given, and finished in the last 14 days.
  * Only an auction that is public (below) and kept with an account. A card
- * says the auction's name, where it stands, its counts and its day; never
- * who runs it, never a player or an owner. Everything else is on the
- * auction's own page.
+ * says the auction's name, where it stands, its counts, its day and who
+ * organises it when that can be said (lib/auction/host.ts: a public
+ * profile only); never a player or an owner. Everything else is on the
+ * auction's own page. The page can be searched by an auction's or an
+ * organiser's name and narrowed to one list, in the browser, over the
+ * lists it already has (searchAuctions).
  *
  * Public or Private: an auction set up after the page went up is public
  * unless its organiser picks Private; one set up before is listed only
@@ -52,6 +56,8 @@ export type BrowseAuction = {
   updated: number;
   /** Its logo's version; 0 for none. */
   logo: number;
+  /** Who organises it, as their public profile shows them; null for nobody to name. */
+  host: AuctionHost | null;
 };
 export type AuctionBrowse = { live: BrowseAuction[]; soon: BrowseAuction[]; done: BrowseAuction[] };
 /** GET /api/auction/browse. at: the server's clock when the list was read. */
@@ -83,6 +89,7 @@ export function toCard(x: unknown): BrowseAuction | null {
     at: readAt(o.at),
     updated: o.updated,
     logo: count(o.logo, 1_000_000),
+    host: hostOf(o.host),
   };
 }
 
@@ -127,6 +134,19 @@ export const AUCTIONS_PAGE = {
   nav: "Auctions",
   heading: "Player auctions",
   intro: "Cricket player auctions run on TapTurf: live now, coming up and just finished. Tap one to watch the bidding and see the squads.",
+  /** The small label over the heading. */
+  kicker: "On TapTurf",
+  searchLabel: "Search auctions",
+  searchHint: "Search by auction or organiser",
+  clear: "Clear search",
+  filterLabel: "Show",
+  filters: { all: "All", live: "Live", soon: "Coming up", done: "Finished" },
+  /** Nothing matches what was typed or picked. */
+  noMatch: "No auction matches that.",
+  showAll: "Show all auctions",
+  /** The three numbers on a card. */
+  stats: { teams: "Teams", players: "Players", sold: "Sold" },
+  soonLabel: "Coming up",
   live: "Live now",
   /** Under "Live now" when no auction is being run. */
   noneLive: "No auction is being run right now.",
@@ -189,6 +209,51 @@ export function cardAction(c: Pick<BrowseAuction, "status">): string {
   return c.status === "live" ? AUCTIONS_PAGE.watch : c.status === "done" ? AUCTIONS_PAGE.squads : AUCTIONS_PAGE.open;
 }
 
+/** How far the selling has got, 0 to 100, for the card's bar; null where a bar says nothing (not started, or nobody to sell). */
+export function soldShare(c: Pick<BrowseAuction, "status" | "players" | "sold">): number | null {
+  if (c.status === "setup" || c.players <= 0) return null;
+  return Math.round((Math.min(c.sold, c.players) / c.players) * 100);
+}
+
+/* ------------------------------------------------------------------ */
+/* Search and filter                                                   */
+/* ------------------------------------------------------------------ */
+
+export type BrowseFilter = "all" | "live" | "soon" | "done";
+export const BROWSE_FILTERS: readonly BrowseFilter[] = ["all", "live", "soon", "done"];
+/** What a search box takes. */
+export const SEARCH_MAX = 60;
+
+/** Lower case, accents folded, anything that is not a letter or a digit a space: "Société  CUP!" is "societe cup". */
+export function searchKey(s: string): string {
+  return s
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/** Every word typed is somewhere in the auction's name, its organiser's name or their username. */
+export function matchesSearch(c: Pick<BrowseAuction, "name" | "host">, query: string): boolean {
+  const words = searchKey(query.slice(0, SEARCH_MAX)).split(" ").filter(Boolean);
+  if (!words.length) return true;
+  const hay = searchKey(`${c.name} ${c.host ? `${c.host.name} ${c.host.username}` : ""}`);
+  return words.every((w) => hay.includes(w));
+}
+
+/** The lists as searched and narrowed: a list the filter leaves out is empty, the order of each is kept. */
+export function searchAuctions(b: AuctionBrowse, query: string, filter: BrowseFilter): AuctionBrowse {
+  const pick = (list: BrowseAuction[], mine: BrowseFilter) => (filter === "all" || filter === mine ? list.filter((c) => matchesSearch(c, query)) : []);
+  return { live: pick(b.live, "live"), soon: pick(b.soon, "soon"), done: pick(b.done, "done") };
+}
+
+/** How many each filter would show for what is typed: the number on its chip. */
+export function filterCounts(b: AuctionBrowse, query: string): Record<BrowseFilter, number> {
+  const all = searchAuctions(b, query, "all");
+  return { all: all.live.length + all.soon.length + all.done.length, live: all.live.length, soon: all.soon.length, done: all.done.length };
+}
+
 /* ------------------------------------------------------------------ */
 /* Public or Private                                                   */
 /* ------------------------------------------------------------------ */
@@ -203,14 +268,14 @@ export function readAuctionListed(x: unknown): AuctionListed | null {
 
 export const LISTED_COPY = {
   label: "Who can find it",
-  publicLine: "Anyone can find this auction on TapTurf's Auctions page and watch it. The page lists its name, its day and how many teams and players it has.",
+  publicLine: "Anyone can find this auction on TapTurf's Auctions page and watch it. The page lists its name, its day, how many teams and players it has, and you as its organiser if your profile is public.",
   privateLine: "Only people you send the link to can see this auction. It is on no list.",
   /** Under the choice on an auction from before the page, never chosen. */
   oldLine: "This auction was set up before TapTurf's Auctions page, so it is on no list. Pick Public to list it.",
   saved: { public: "Now public. It shows on the Auctions page within a minute.", private: "Now private. It leaves the Auctions page within a minute." },
   failed: "Couldn't save that. Check your connection and try again.",
   /** Under the create form's button: what a new auction is, and where to change it. */
-  createNote: "Your auction will be public on TapTurf's Auctions page. To keep it to people with the link, pick Private on its Share tab.",
+  createNote: "Your auction will be public on TapTurf's Auctions page, with your name as its organiser if your profile is public. To keep it to people with the link, pick Private on its Share tab.",
   /** On the player registration form: said of every auction, since a private one can be made public later. */
   registerLine: "If the organiser keeps this auction public, anyone can find it on TapTurf's Auctions page and see its players.",
 } as const;

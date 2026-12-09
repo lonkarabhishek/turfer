@@ -3,15 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Crown, Share2 } from "lucide-react";
 import { Segmented } from "@/components/tools/inputs";
-import { NO_SUMMARY, SUMMARY_COPY, SUMMARY_TABS, hasSummary, readSummary, summaryText, totalsLine, type SummaryTab, type TournamentSummary as Summary } from "@/lib/tournament/summary";
+import { NO_SUMMARY, SUMMARY_COPY, SUMMARY_TABS, hasSummary, readSummary, summaryText, summaryUrl, summaryWords, totalsLine, type SummaryTab, type TournamentSummary as Summary } from "@/lib/tournament/summary";
 
 type Got = { key: string; summary: Summary | null };
 
 /**
- * A tournament's summary, from GET /api/tournament/<code>/summary (one
- * shared copy a minute). Asked only once every match is played (wanted),
- * again only if the number of matches played changes (a result corrected,
- * a match added), never on a timer. null while it is being read; a failed
+ * A tournament's leaderboard and summary, from GET
+ * /api/tournament/<code>/summary (one shared copy a minute for each count
+ * of matches played). Asked once a match is played (wanted), again only
+ * when the number of matches played changes (a match ended, a result
+ * corrected), never on a timer. null while it is being read; a failed
  * read is `failed`.
  */
 export function useTournamentSummary(code: string, wanted: boolean, played: number): { summary: Summary | null; failed: boolean } {
@@ -22,11 +23,11 @@ export function useTournamentSummary(code: string, wanted: boolean, played: numb
     if (!wanted || asked.current === key) return;
     asked.current = key;
     // Kept whenever it comes: an effect run again must not throw the answer away.
-    fetch(`/api/tournament/${code}/summary`)
+    fetch(summaryUrl(code, played))
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => setGot({ key, summary: j ? readSummary(j) : null }))
       .catch(() => setGot({ key, summary: null }));
-  }, [code, wanted, key]);
+  }, [code, wanted, key, played]);
   if (!wanted || !got || got.key !== key) return { summary: null, failed: false };
   return { summary: got.summary, failed: got.summary === null };
 }
@@ -80,23 +81,27 @@ function Table<T extends { name: string; team: string }>({ caption, rows, cols }
 }
 
 /**
- * The summary of a tournament that is done (lib/tournament/summary.ts):
- * who won, the totals, the batting, bowling, fielding and MVP points
- * tables one at a time, the records, where the numbers come from, and a
- * way to share it as text. Its heading and a line saying it is being
- * worked out stand from the first render, so what follows it on the page
- * moves once, when the tables arrive, and not again.
+ * A tournament's leaderboard from its first match, and its summary once
+ * it is done (lib/tournament/summary.ts): who won, the totals, the
+ * batting, bowling, fielding and MVP points tables one at a time, the
+ * records, where the numbers come from, and a way to share it as text.
+ * started false: no match is played yet, and one line says what will
+ * show here. over false: matches are still to play, so it is headed
+ * "Leaderboard" and its words say so far. Its heading and a line saying
+ * it is being worked out stand from the first render, so what follows it
+ * on the page moves once, when the tables arrive, and not again.
  */
-export function TournamentSummary({ name, url, summary, failed }: { name: string; url: string; summary: Summary | null; failed: boolean }) {
+export function TournamentSummary({ name, url, summary, failed, over = true, started = true }: { name: string; url: string; summary: Summary | null; failed: boolean; over?: boolean; started?: boolean }) {
+  const W = summaryWords(over);
   const s = summary ?? NO_SUMMARY;
   const tabs = SUMMARY_TABS.filter((t) => s[t].length > 0);
   const [picked, setPicked] = useState<SummaryTab>("batting");
   const [copied, setCopied] = useState(false);
   const tab = tabs.includes(picked) ? picked : tabs[0];
-  if (summary && !hasSummary(summary)) return null;
+  if (started && summary && !hasSummary(summary)) return null;
 
   const share = async () => {
-    const text = summaryText(name, s, url);
+    const text = summaryText(name, s, url, over);
     try {
       if (typeof navigator.share === "function") {
         await navigator.share({ text });
@@ -110,13 +115,15 @@ export function TournamentSummary({ name, url, summary, failed }: { name: string
   };
 
   return (
-    <div className="mt-5" data-nosnippet>
+    <div className="mt-5" data-nosnippet data-tournament-board={!started ? "waiting" : over ? "summary" : "so-far"}>
       <h2 id="t-summary" className="text-[16px] lg:text-[20px] font-bold text-primary-900 mb-2 lg:mb-3">
-        {SUMMARY_COPY.heading}
+        {W.heading}
       </h2>
-      {!summary ? (
+      {!started ? (
+        <p className="rounded-2xl border border-primary-200 bg-white px-3.5 py-3 text-[13px] leading-relaxed text-primary-600">{SUMMARY_COPY.waiting}</p>
+      ) : !summary ? (
         <p className="rounded-2xl border border-primary-200 bg-white px-3.5 py-3 text-[13px] text-primary-500" role="status">
-          {failed ? SUMMARY_COPY.failed : SUMMARY_COPY.loading}
+          {failed ? W.failed : W.loading}
         </p>
       ) : (
         <div className="rounded-2xl border border-primary-200 bg-white overflow-hidden">
@@ -194,11 +201,11 @@ export function TournamentSummary({ name, url, summary, failed }: { name: string
               </div>
               <p className="px-3.5 py-2.5 border-t border-primary-100 text-[12px] leading-snug text-primary-500">
                 {tab === "mvp" ? `${SUMMARY_COPY.mvpHow} ` : ""}
-                {SUMMARY_COPY.from(s.scored, s.played)}
+                {W.from(s.scored, s.played)}
               </p>
             </>
           ) : (
-            <p className="px-3.5 py-2.5 border-t border-primary-100 text-[12px] leading-snug text-primary-500">{SUMMARY_COPY.noCards}</p>
+            <p className="px-3.5 py-2.5 border-t border-primary-100 text-[12px] leading-snug text-primary-500">{W.noCards}</p>
           )}
 
           {s.records.length > 0 && (
@@ -218,7 +225,7 @@ export function TournamentSummary({ name, url, summary, failed }: { name: string
           <div className="border-t border-primary-100 px-3.5 py-2.5">
             <button type="button" onClick={share} className="press-tight inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-primary-200 text-[13px] font-bold text-primary-800 hover:border-accent-500">
               {copied ? <Check className="w-4 h-4 text-accent-600" aria-hidden /> : <Share2 className="w-4 h-4" aria-hidden />}
-              <span aria-live="polite">{copied ? SUMMARY_COPY.copied : SUMMARY_COPY.share}</span>
+              <span aria-live="polite">{copied ? W.copied : W.share}</span>
             </button>
           </div>
         </div>

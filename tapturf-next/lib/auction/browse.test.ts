@@ -10,25 +10,34 @@ import {
   AUCTION_BROWSE_POLL_MS,
   AUCTION_BROWSE_STALE_S,
   AUCTION_LISTED_BY_DEFAULT,
+  BROWSE_FILTERS,
   LISTED_COPY,
   auctionsEmpty,
   cardAction,
   cardFacts,
   cardWhen,
   dayOf,
+  filterCounts,
   listedLine,
+  matchesSearch,
   readAuctionBrowse,
   readAuctionListed,
+  searchAuctions,
+  searchKey,
+  soldShare,
   toAuctionBrowse,
   toCard,
+  type AuctionBrowse,
   type BrowseAuction,
 } from "./browse";
+import { HOST_COPY, hostOf, hostWords, type AuctionHost } from "./host";
 import { BANNED_COPY } from "../seo/defaults";
 
 // Wed 9 Dec 2026, 6:00 pm in India.
 const NOW = Date.UTC(2026, 11, 9, 12, 30);
 const CODE = (n: number) => `a${String(n).padStart(11, "0")}`;
-const card = (over: Partial<BrowseAuction> = {}): BrowseAuction => ({ code: CODE(1), name: "Sunday Premier League", status: "live", paused: false, teams: 6, players: 42, sold: 12, at: null, updated: NOW - 60_000, logo: 0, ...over });
+const card = (over: Partial<BrowseAuction> = {}): BrowseAuction => ({ code: CODE(1), name: "Sunday Premier League", status: "live", paused: false, teams: 6, players: 42, sold: 12, at: null, updated: NOW - 60_000, logo: 0, host: null, ...over });
+const ASHA: AuctionHost = { username: "asha_rao", name: "Asha Rao", photo: "https://example.com/a.jpg", verified: true, medal: null, medals: 0 };
 
 test("a card is read back without trusting it", () => {
   assert.deepEqual(toCard(card()), card());
@@ -48,7 +57,66 @@ test("a card is read back without trusting it", () => {
   assert.equal(toCard({ ...card(), at: "2026-02-31" })!.at, null);
   assert.equal(toCard({ ...card(), at: "2026-12-13T18:30" })!.at, "2026-12-13T18:30");
   // Nothing else comes through, whatever the row carries.
-  assert.deepEqual(Object.keys(toCard({ ...card(), secret: "s", user_id: "u", owner: "Ravi" })!).sort(), ["at", "code", "logo", "name", "paused", "players", "sold", "status", "teams", "updated"]);
+  assert.deepEqual(Object.keys(toCard({ ...card(), secret: "s", user_id: "u", owner: "Ravi" })!).sort(), ["at", "code", "host", "logo", "name", "paused", "players", "sold", "status", "teams", "updated"]);
+});
+
+test("who organises it: the database's shape and the route's own, through the same checks", () => {
+  // As public.auction_browse answers it.
+  assert.deepEqual(toCard({ ...card(), host: { u: "asha_rao", name: " Asha\nRao ", photo: "https://example.com/a.jpg", verified: true, m: null, n: 0 } })!.host, ASHA);
+  // As GET /api/auction/browse hands it on, read again in the browser.
+  assert.deepEqual(toCard(card({ host: ASHA }))!.host, ASHA);
+  assert.deepEqual(readAuctionBrowse({ at: NOW, live: [card({ host: ASHA })], soon: [], done: [] })!.live[0].host, ASHA);
+  // Nobody is named on a guess: no username that can be a profile, no name, a refusal, anything else.
+  for (const bad of [null, undefined, "Asha", [], { r: "unavailable" }, { u: "Not A Username", name: "Asha" }, { u: "asha_rao", name: "  " }, { username: "asha_rao" }, { name: "Asha Rao" }]) {
+    assert.equal(hostOf(bad), null, JSON.stringify(bad));
+  }
+  // A photo from nowhere we know is no photo; the person is still named. Nothing else of the row comes through.
+  const h = hostOf({ u: "asha_rao", name: "Asha Rao", photo: "javascript:alert(1)", verified: "yes", id: "u1", email: "a@example.com", phone: "+91" })!;
+  assert.deepEqual(h, { username: "asha_rao", name: "Asha Rao", photo: null, verified: false, medal: null, medals: 0 });
+  assert.equal(hostWords(ASHA), "Organised by Asha Rao");
+  // The organiser is named only where the database names one: the file says for whom.
+  const sql = readFileSync(join(process.cwd(), "supabase/migrations/20270103_auctions_page.sql"), "utf8");
+  const fn = sql.slice(sql.indexOf("create or replace function private.auction_host_of"), sql.indexOf("create or replace function public.auction_host("));
+  assert.match(fn, /join public\.usernames n on n\.user_id = a\.user_id and n\.taggable/);
+  assert.match(fn, /and private\.auction_is_listed\(a\.code\)/);
+  assert.doesNotMatch(fn, /email|phone|'id'/);
+});
+
+test("search and filter: over the lists the page has, by auction or organiser", () => {
+  assert.equal(searchKey("  Société  CUP! "), "societe cup");
+  const lists: AuctionBrowse = {
+    live: [card({ name: "Sunday Premier League", host: ASHA }), card({ code: CODE(2), name: "Office Box Cup" })],
+    soon: [card({ code: CODE(3), status: "setup", name: "Winter League", at: "2026-12-13" })],
+    done: [card({ code: CODE(4), status: "done", name: "Society Cup", host: { ...ASHA, username: "ravi_k", name: "Ravi Kulkarni" } })],
+  };
+  const codes = (b: AuctionBrowse) => [...b.live, ...b.soon, ...b.done].map((c) => c.code);
+  // Nothing typed and nothing picked: everything, in its order.
+  assert.deepEqual(searchAuctions(lists, "", "all"), lists);
+  assert.deepEqual(searchAuctions(lists, "   ", "all"), lists);
+  // By the auction's name, any case, every word somewhere.
+  assert.deepEqual(codes(searchAuctions(lists, "LEAGUE", "all")), [CODE(1), CODE(3)]);
+  assert.deepEqual(codes(searchAuctions(lists, "cup office", "all")), [CODE(2)]);
+  assert.deepEqual(codes(searchAuctions(lists, "sun prem", "all")), [CODE(1)]);
+  // By who organises it: the name, or the username with or without the @.
+  assert.deepEqual(codes(searchAuctions(lists, "asha", "all")), [CODE(1)]);
+  assert.deepEqual(codes(searchAuctions(lists, "@ravi_k", "all")), [CODE(4)]);
+  assert.equal(matchesSearch(card(), "asha"), false, "an auction that names nobody is not found by a name");
+  assert.deepEqual(codes(searchAuctions(lists, "zzz", "all")), []);
+  // One list at a time, and the two together.
+  assert.deepEqual(codes(searchAuctions(lists, "", "live")), [CODE(1), CODE(2)]);
+  assert.deepEqual(codes(searchAuctions(lists, "", "soon")), [CODE(3)]);
+  assert.deepEqual(codes(searchAuctions(lists, "cup", "done")), [CODE(4)]);
+  assert.deepEqual(codes(searchAuctions(lists, "cup", "soon")), []);
+  // The chips count what each would show for what is typed.
+  assert.deepEqual(filterCounts(lists, ""), { all: 4, live: 2, soon: 1, done: 1 });
+  assert.deepEqual(filterCounts(lists, "cup"), { all: 2, live: 1, soon: 0, done: 1 });
+  assert.deepEqual([...BROWSE_FILTERS], ["all", "live", "soon", "done"]);
+  assert.deepEqual(Object.keys(AUCTIONS_PAGE.filters), [...BROWSE_FILTERS]);
+  // The bar: how far the selling has got, and none where it says nothing.
+  assert.equal(soldShare(card({ players: 40, sold: 10 })), 25);
+  assert.equal(soldShare(card({ status: "done", players: 3, sold: 3 })), 100);
+  assert.equal(soldShare(card({ status: "setup", players: 40 })), null);
+  assert.equal(soldShare(card({ players: 0, sold: 0 })), null);
 });
 
 test("the database's answer: three lists, each auction on the list its status says, once", () => {
@@ -132,7 +200,7 @@ test("the timers and caps are the migration's and the Live page's", () => {
 
 test("the words keep the house rules", () => {
   const flat = (o: object): string[] => Object.values(o).flatMap((v) => (typeof v === "string" ? [v] : v && typeof v === "object" ? flat(v) : []));
-  const said = [...flat(AUCTIONS_PAGE).filter((s) => !s.startsWith("/")), ...flat(LISTED_COPY), cardFacts(card()), cardWhen(card({ status: "done" }), NOW)!];
+  const said = [...flat(AUCTIONS_PAGE).filter((s) => !s.startsWith("/")), ...flat(LISTED_COPY), ...flat(HOST_COPY).filter((s) => !s.startsWith("/")), hostWords(ASHA), cardFacts(card()), cardWhen(card({ status: "done" }), NOW)!];
   for (const s of said) {
     assert.ok(!/book/i.test(s), s);
     assert.ok(!s.includes("!"), s);

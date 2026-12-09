@@ -1,9 +1,13 @@
 import { fieldText } from "./awards";
 
 /**
- * A tournament's summary once it is done (the site owner, 7 Dec 2026:
- * "once tournament is done a detailed summary. Most runs, avg, wickets,
- * fielding, etc etc"): the batting, bowling and fielding tables, the MVP
+ * A tournament's leaderboard while it runs, and its summary once it is
+ * done (the site owner, 7 Dec 2026: "once tournament is done a detailed
+ * summary. Most runs, avg, wickets, fielding, etc etc"; 10 Dec 2026: "for
+ * tournaments, can we show leaderboard from start as well instead of at
+ * the last"): the same tables from the first match played, headed
+ * "Leaderboard" and said to be so far until every match is played, then
+ * "Tournament summary". The batting, bowling and fielding tables, the MVP
  * points behind the MVP award (lib/tournament/awards.ts PLAYER_POINTS),
  * the tournament's totals and its records. The player numbers come from
  * the matches scored ball by ball on TapTurf and from nothing else; a
@@ -65,6 +69,10 @@ export const SUMMARY_TABS: readonly SummaryTab[] = ["batting", "bowling", "field
 
 export const SUMMARY_COPY = {
   heading: "Tournament summary",
+  /** The same section while matches are still to play. */
+  board: "Leaderboard",
+  /** Under "Leaderboard" before any match is played. */
+  waiting: "Most runs, most wickets, fielding and MVP points show here after the first match, for every match scored live on TapTurf.",
   tabs: { batting: "Batting", bowling: "Bowling", fielding: "Fielding", mvp: "MVP points" } as Record<SummaryTab, string>,
   records: "Records",
   champions: (name: string) => `Champions: ${name}`,
@@ -74,13 +82,24 @@ export const SUMMARY_COPY = {
     scored >= played
       ? `From the scorecards of ${scored === 1 ? "the match" : `all ${n(scored)} matches`}, scored live on TapTurf.`
       : `From the ${count(scored, "match", "matches")} scored live on TapTurf, of ${n(played)} played. A result that was typed in has no scorecard, so its players are not counted.`,
+  /** The same while matches are still to play: what it stands on so far, and when it moves. */
+  fromSoFar: (scored: number, played: number) =>
+    scored >= played
+      ? `From the ${scored === 1 ? "one match" : `${n(scored)} matches`} played so far, scored live on TapTurf. Updated after each match.`
+      : `From the ${count(scored, "match", "matches")} scored live on TapTurf, of ${n(played)} played so far. A result that was typed in has no scorecard, so its players are not counted. Updated after each match.`,
   /** A tournament of typed results only. */
   noCards: "Batting, bowling and fielding numbers come from matches scored live on TapTurf. This tournament's results were typed in, so there are none.",
+  /** The same while matches are still to play. */
+  noCardsSoFar: "Batting, bowling and fielding numbers come from matches scored live on TapTurf. The results so far were typed in, so there are none yet.",
   mvpHow: "MVP points: 1 for a run, 20 for a wicket, 8 for a catch, stumping or run out.",
   loading: "Working out the summary",
   failed: "The summary could not be read just now.",
   share: "Share summary",
   copied: "Summary copied",
+  loadingBoard: "Working out the leaderboard",
+  failedBoard: "The leaderboard could not be read just now.",
+  shareBoard: "Share leaderboard",
+  copiedBoard: "Leaderboard copied",
   /** Column heads, each with what it stands for (read out, and the cell's title). */
   cols: {
     inns: ["Inns", "Innings"],
@@ -122,13 +141,26 @@ export function totalsLine(s: Pick<TournamentSummary, "played" | "scored" | "tot
 /** Whether there is anything to show. */
 export const hasSummary = (s: TournamentSummary): boolean => s.played > 0 && (s.scored > 0 || s.records.length > 0);
 
+/** GET /api/tournament/<code>/summary for the page: one address per count of matches played, so a copy kept from before a match ended is never the answer after it. */
+export const summaryUrl = (code: string, played: number): string => `/api/tournament/${code}/summary?p=${played}`;
+
+/** The section's words for where the tournament stands: the leaderboard while matches are to play, the summary once none are. */
+export function summaryWords(over: boolean) {
+  const W = SUMMARY_COPY;
+  return over
+    ? { heading: W.heading, loading: W.loading, failed: W.failed, share: W.share, copied: W.copied, from: W.from, noCards: W.noCards }
+    : { heading: W.board, loading: W.loadingBoard, failed: W.failedBoard, share: W.shareBoard, copied: W.copiedBoard, from: W.fromSoFar, noCards: W.noCardsSoFar };
+}
+
 /**
  * The summary as plain text for a share sheet or WhatsApp: the name, the
  * champion, the totals, the top three of each table and the records, then
- * the tournament's link.
+ * the tournament's link. over false: the tournament is still being
+ * played, so the first line says how many matches it stands on.
  */
-export function summaryText(name: string, s: TournamentSummary, url: string): string {
-  const out: string[] = [`${name}: tournament summary`];
+export function summaryText(name: string, s: TournamentSummary, url: string, over = true): string {
+  // Before the last match it is the leaderboard so far, and says so.
+  const out: string[] = [over ? `${name}: tournament summary` : `${name}: leaderboard after ${count(s.played, "match", "matches")}`];
   if (s.champion) out.push(s.champion === "shared" ? SUMMARY_COPY.shared : SUMMARY_COPY.champions(s.champion));
   out.push(totalsLine(s));
   const who = (r: { name: string; team: string }) => `${r.name}${r.team ? ` (${r.team})` : ""}`;

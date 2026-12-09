@@ -393,7 +393,8 @@ test("policy: a tournament with a TapTurf turf as its venue is listed on that tu
   assert.match(page, /A photo or logo you take\s+off, and the photo of a player you remove or turn away, is cleared from our server at once/, "an auction's logo is cleared as its other pictures are");
   // 7 Dec 2026: the awards' own names, awards of the organiser's own, and the summary once the tournament is done.
   assert.match(page, /So are the names you give the awards or their section, and any award\s+you add of your own\./);
-  assert.match(page, /once every match is played a summary of the\s+tournament from the same scorecards: each named player&rsquo;s runs, average, wickets, catches\s+and MVP points\./);
+  // 10 Dec 2026: the same tables show from the first match played, as a leaderboard.
+  assert.match(page, /from the first match played a leaderboard from the\s+same scorecards, which is the tournament&rsquo;s summary once every match is played: each named\s+player&rsquo;s runs, average, wickets, catches and MVP points\./);
   assert.match(page, /Unless you chose Private, the match is listed on TapTurf&rsquo;s Live page \(see &ldquo;Live score links&rdquo;\), and a match of a tournament listed on its venue&rsquo;s page \(see &ldquo;Live tournaments&rdquo;\) is linked from that page while it is being scored; a private one is listed nowhere on TapTurf\. A score&rsquo;s own page is hidden from search engines; the Live page itself is not, so the two sides and the score of a public match can be found through it\. Anyone who has a link can forward it/);
   assert.match(page, /A session started from a game is also shown on that game&rsquo;s page to anyone who can see the game, and, when the game is at a turf listed on TapTurf, on that turf&rsquo;s page while it is on, as any live tournament with that venue is\./);
   // What the sentence says is what the read gives the page (20261128_turf_events.sql): nothing about the organiser.
@@ -635,15 +636,22 @@ test("the privacy page says auctions can be listed, from when, and what the list
   assert.doesNotMatch(page, /hidden from search engines and listed nowhere on TapTurf/, "the promise from before is gone");
   assert.match(page, /An auction&rsquo;s own pages are hidden from search engines\./);
   assert.match(page, /From 10 December 2026 an auction is public unless its organiser chooses Private on its Share tab: it is listed on TapTurf&rsquo;s Auctions page \(tapturf\.in\/auctions\) for anyone to find/);
-  assert.match(page, /with its name, its logo, its day, where it stands and how many teams and players it has, never with its organiser&rsquo;s name or a player&rsquo;s\./);
-  assert.match(page, /A private one opens by its link only and is on no list\./);
+  assert.match(page, /with its name, its logo, its day, where it stands and how many teams and players it has, never with a player&rsquo;s name\./);
+  // Who organises it (the site owner, 10 Dec 2026): only a public auction, only a public profile, and how to hide it.
+  assert.match(page, /A public auction also names its organiser, on that page and on the auction&rsquo;s own page, with the name, photo and medals their public TapTurf profile shows, only while that profile is public; the organiser hides this by turning off &ldquo;Let others find and tag me&rdquo; or by making the auction private\./);
+  assert.match(page, /A private one opens by its link only, is on no list and names no organiser\./);
   assert.match(page, /An auction set up before that day, when this page said auctions were listed nowhere, is listed only if its organiser makes it public\./);
   assert.match(page, /for 14 days after it finishes\./);
   // The list keeps to that: the card's own fields, and nothing from before the page unless chosen.
   const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20270103_auctions_page.sql"), "utf8");
   const at = sql.indexOf("jsonb_build_object(\n             'code'");
   assert.ok(at > 0);
-  assert.deepEqual([...sql.slice(at, sql.indexOf(") as card", at)).matchAll(/^\s+'(\w+)',/gm)].map((m) => m[1]), ["code", "name", "status", "paused", "teams", "players", "sold", "at", "updated", "logo"]);
+  assert.deepEqual([...sql.slice(at, sql.indexOf(") as card", at)).matchAll(/^\s+'(\w+)',/gm)].map((m) => m[1]), ["code", "name", "status", "paused", "teams", "players", "sold", "at", "updated", "logo", "host"]);
+  // The organiser is read for a public auction only, and only through a profile that is public at that moment.
+  const host = sql.slice(sql.indexOf("create or replace function private.auction_host_of"), sql.indexOf("create or replace function public.auction_host("));
+  assert.match(host, /join public\.usernames n on n\.user_id = a\.user_id and n\.taggable/);
+  assert.match(host, /and private\.auction_is_listed\(a\.code\)/);
+  assert.deepEqual([...host.matchAll(/^\s+'(\w+)',/gm)].map((m) => m[1]), ["u", "name", "photo", "verified", "m", "n"]);
   assert.match(sql, /a\.created_at >= \(select s\.at from private\.auction_listed_since s\)/);
   assert.equal(PRIVACY_UPDATED, "2026-12-10");
 });

@@ -4,6 +4,7 @@ import { toAuction, toHistory, toManage, toMine } from "@/lib/auction/read";
 import { monthText, readQuota, type Quota } from "@/lib/auction/quota";
 import { readAuctionListed, type AuctionListed } from "@/lib/auction/browse";
 import { readOwnerTags, readTags, toPlays, type OwnerTags, type PlayerTags } from "@/lib/auction/tags";
+import { hostOf, type AuctionHost } from "@/lib/auction/host";
 
 /**
  * The browser's side of live auctions: the calls to /api/auction
@@ -112,11 +113,12 @@ export async function settle(code: string): Promise<{ rev: number | null; moved:
 export type RegisterBody = { name: string; role: Role | null; stats: Stats; photo?: { mime: string; data: string }; profile?: true };
 
 /** The players, and the teams' owners, tagged with a public TapTurf profile, with its best medal. null: it could not be read (keep what you have). */
-export async function readAuctionTags(code: string): Promise<{ players: PlayerTags; owners: OwnerTags; plays: number[] } | null> {
-  const r = await call<{ tags?: unknown; owners?: unknown; plays?: unknown }>(`/api/auction/${code}/tags`);
+export async function readAuctionTags(code: string): Promise<{ players: PlayerTags; owners: OwnerTags; plays: number[]; host: AuctionHost | null | undefined } | null> {
+  const r = await call<{ tags?: unknown; owners?: unknown; plays?: unknown; host?: unknown }>(`/api/auction/${code}/tags`);
   if (r.status !== 200) return null;
-  const b = r.body as { tags?: unknown; owners?: unknown; plays?: unknown };
-  return { players: readTags(b.tags), owners: readOwnerTags(b.owners), plays: toPlays(b.plays) };
+  const b = r.body as { tags?: unknown; owners?: unknown; plays?: unknown; host?: unknown };
+  // host: who organises it (lib/auction/host.ts); undefined when it could not be asked (keep what the page has).
+  return { players: readTags(b.tags), owners: readOwnerTags(b.owners), plays: toPlays(b.plays), host: "host" in b ? hostOf(b.host) : undefined };
 }
 export async function register(code: string, body: RegisterBody): Promise<{ ok: true } | { error: AuctionError; field?: string }> {
   const r = await call<{ ok?: boolean }>(`/api/auction/${code}/register`, { method: "POST", body: JSON.stringify(body) }, await token());

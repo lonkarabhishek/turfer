@@ -12,8 +12,15 @@
 --   the players who registered were told it is listed nowhere. Its organiser can make it public.
 --   Only an auction kept with an account, and never one taken down. The list says an auction's name,
 --   where it stands, how many teams and players it has and how many are sold, the day its organiser gave,
---   and its logo's version. Never who runs it, never a player's or an owner's name, never a secret or a
---   team's bidding link. Everything else is on the auction's own page, which opens as it always did.
+--   its logo's version, and who organises it (below). Never a player's or an owner's name, never a secret
+--   or a team's bidding link. Everything else is on the auction's own page, which opens as it always did.
+--
+-- Who organises it (the site owner, 10 Dec 2026: "in the auction page show who is the organiser of auction
+-- as well"). Named only for an auction that is public by the rule above, and only while the account it is
+-- kept with has a public profile right now (public.usernames.taggable, asked on every read), exactly as a
+-- tournament names who started it (20261123_tournament_host.sql): what /u/<username> already shows, never an
+-- account id, a number or an email. A private auction, and one from before the page whose organiser chose
+-- nothing, names nobody, so nothing changes for an auction set up before this file.
 --
 -- New.
 --   private.auction_listed (code, listed, set_at): one row per auction whose organiser chose. Row level
@@ -34,19 +41,25 @@
 --             the one changed last first.
 --       soon  being set up with a day given, from today (India) to 90 days on; the soonest first.
 --       done  finished in the last 14 days; the latest first.
---     Each {code, name, status, paused, teams, players, sold, at, updated, logo}: at is the organiser's
---     own day as kept ("2026-12-13" or "2026-12-13T18:30", India's clock) or null; updated is server ms;
---     logo is the auction's logo version (private.event_logos, where that table is there), 0 for none.
+--     Each {code, name, status, paused, teams, players, sold, at, updated, logo, host}: at is the
+--     organiser's own day as kept ("2026-12-13" or "2026-12-13T18:30", India's clock) or null; updated is
+--     server ms; logo is the auction's logo version (private.event_logos, where that table is there), 0 for
+--     none; host is who organises it, {u, name, photo, verified, m, n}, or null for nobody to name.
+--   private.auction_host_of(p_code): jsonb. Who organises a public auction, as their public profile shows
+--     them (username, name, photo, verified tick, best medal and medal count), or null.
+--   public.auction_host(p_key, p_code): jsonb
+--     The live write key, else {r: unavailable}. The same answer for one auction: its own page asks it.
 --
 -- Read and left as they are: private.auctions, private.auction_teams, private.auction_players,
--- private.event_logos, private.auction_secret_ok, private.live_key_ok, private.auction_ms. No function,
--- table, policy, index or job from before is changed.
+-- private.event_logos, private.auction_secret_ok, private.live_key_ok, private.auction_ms, public.usernames,
+-- public.users, private.user_verified, private.player_badges. No function, table, policy, index or job
+-- from before is changed.
 --
 -- To take one auction off the list by hand (its organiser can put it back):
 --   insert into private.auction_listed (code, listed) values ('<code>', false)
 --   on conflict (code) do update set listed = false, set_at = now();
 --
--- Nothing about a person is read or kept. Additive: written without the three SQL keywords that take
+-- Nothing about a person is kept, and what is read of one is what their public profile shows. Additive: written without the three SQL keywords that take
 -- rows or objects away and without a backslash. Safe to run again (the day the page went up is kept
 -- from the first run). The app works before this file: the page lists nothing and the choice is not
 -- offered.
@@ -61,6 +74,10 @@ begin
      or to_regprocedure('private.live_key_ok(text)') is null
      or to_regprocedure('private.auction_ms(timestamptz)') is null then
     raise exception 'auctions_page needs 20261216_auctions.sql first';
+  end if;
+  if to_regclass('public.usernames') is null or to_regclass('public.users') is null or to_regclass('private.player_badges') is null
+     or to_regprocedure('private.user_verified(uuid)') is null then
+    raise exception 'auctions_page needs the usernames, the verified tick and 20261121_player_badges.sql first';
   end if;
 end;
 $$;
@@ -98,6 +115,51 @@ as $$
            false)
     from private.auctions a
    where a.code = p_code;
+$$;
+
+-- Who organises this auction, as their public profile shows them: only for an auction that is public and
+-- not taken down, and only while that account's profile is public right now. null for anything else.
+create or replace function private.auction_host_of(p_code text)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select jsonb_build_object(
+           'u', n.username,
+           'name', u.name,
+           'photo', u.profile_image_url,
+           'verified', private.user_verified(u.id),
+           'm', b.medal,
+           'n', coalesce(b.medals, 0))
+    from private.auctions a
+    -- Only an organiser whose profile is public right now: the switch is asked on every call.
+    join public.usernames n on n.user_id = a.user_id and n.taggable
+    join public.users u on u.id = n.user_id
+    -- A row that says no medal now has medal null and medals 0 (the table's own check).
+    left join private.player_badges b on b.user_id = n.user_id
+   where a.code = p_code
+     and a.status in ('setup', 'live', 'done')
+     and nullif(btrim(u.name), '') is not null
+     and private.auction_is_listed(a.code);
+$$;
+
+create or replace function public.auction_host(p_key text, p_code text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not private.live_key_ok(p_key) then
+    return jsonb_build_object('r', 'unavailable');
+  end if;
+  if p_code is null or p_code !~ '^[a-z0-9]{12}$' then
+    return null;
+  end if;
+  return private.auction_host_of(p_code);
+end;
 $$;
 
 -- ── 2. The organiser's choice ──────────────────────────────────────────
@@ -224,7 +286,8 @@ begin
              'sold', (select count(*) from private.auction_players x where x.code = k.code and x.status = 'sold'),
              'at', k.at,
              'updated', private.auction_ms(k.updated_at),
-             'logo', coalesce((v_logos ->> k.code)::integer, 0)) as card
+             'logo', coalesce((v_logos ->> k.code)::integer, 0),
+             'host', private.auction_host_of(k.code)) as card
       from picked k
   )
   select coalesce(jsonb_agg(c.card order by c.n) filter (where c.list = 'live'), '[]'::jsonb),
@@ -238,6 +301,9 @@ end;
 $$;
 
 revoke all on function private.auction_is_listed(text) from public, anon, authenticated;
+revoke all on function private.auction_host_of(text) from public, anon, authenticated;
+revoke all on function public.auction_host(text, text) from public;
+grant execute on function public.auction_host(text, text) to anon, authenticated;
 revoke all on function public.auction_listed_set(text, text, text, boolean) from public;
 revoke all on function public.auction_listed_get(text, text, text) from public;
 revoke all on function public.auction_browse(text) from public;
@@ -245,4 +311,5 @@ grant execute on function public.auction_listed_set(text, text, text, boolean) t
 grant execute on function public.auction_listed_get(text, text, text) to anon, authenticated;
 grant execute on function public.auction_browse(text) to anon, authenticated;
 
-comment on function public.auction_browse(text) is 'The Auctions page: public auctions being run, coming up with a day given, and finished in the last 14 days. Only ones kept with an account and listed (private.auction_is_listed). Never who runs one, never a name of a player or an owner.';
+comment on function public.auction_browse(text) is 'The Auctions page: public auctions being run, coming up with a day given, and finished in the last 14 days. Only ones kept with an account and listed (private.auction_is_listed). Who organises one only while their profile is public (private.auction_host_of). Never a name of a player or an owner.';
+comment on function public.auction_host(text, text) is 'Live write key only: who organises this auction, as their public profile shows them, only for a public auction and only while that account has a public profile right now. null for anything else. Never an account id, a number or an email.';

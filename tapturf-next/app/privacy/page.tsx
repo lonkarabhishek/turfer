@@ -350,9 +350,9 @@ const SECTIONS: LegalSection[] = [
           gives and any winner&rsquo;s name you type are sent too and shown on its page; type a
           player&rsquo;s name only. So are the names you give the awards or their section, and any award
           you add of your own. For matches scored live its page also shows who leads each award, worked
-          out from those matches&rsquo; scorecards, and once every match is played a summary of the
-          tournament from the same scorecards: each named player&rsquo;s runs, average, wickets, catches
-          and MVP points. If you describe your tournament in your own words on
+          out from those matches&rsquo; scorecards, and from the first match played a leaderboard from the
+          same scorecards, which is the tournament&rsquo;s summary once every match is played: each named
+          player&rsquo;s runs, average, wickets, catches and MVP points. If you describe your tournament in your own words on
           the setup screen instead of filling in the form, that message and the form as it stands (the
           tournament&rsquo;s and teams&rsquo; names, the format, overs, dates, awards and points; not the
           venue, and not who you are) go to our server and are read by Anthropic&rsquo;s AI, which fills in
@@ -617,8 +617,11 @@ const SECTIONS: LegalSection[] = [
           names. An auction&rsquo;s own pages are hidden from search engines. From 10 December 2026 an auction is
           public unless its organiser chooses Private on its Share tab: it is listed on TapTurf&rsquo;s
           Auctions page (tapturf.in/auctions) for anyone to find, with its name, its logo, its day, where it
-          stands and how many teams and players it has, never with its organiser&rsquo;s name or a
-          player&rsquo;s. A private one opens by its link only and is on no list. An auction set up before
+          stands and how many teams and players it has, never with a player&rsquo;s name. A public
+          auction also names its organiser, on that page and on the auction&rsquo;s own page, with the name,
+          photo and medals their public TapTurf profile shows, only while that profile is public; the
+          organiser hides this by turning off &ldquo;Let others find and tag me&rdquo; or by making the
+          auction private. A private one opens by its link only, is on no list and names no organiser. An auction set up before
           that day, when this page said auctions were listed nowhere, is listed only if its organiser makes
           it public. The Auctions page lists an auction while it is being run, before that once its organiser
           gave it a day, and for 14 days after it finishes.

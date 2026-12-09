@@ -1,23 +1,48 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Gavel } from "lucide-react";
+import { ArrowRight, Gavel, Search, X } from "lucide-react";
+import { UserAvatar } from "@/components/account/UserAvatar";
+import { NameWithTick } from "@/components/account/VerifiedTick";
 import { EventLogo } from "@/components/logo/EventLogo";
-import { AUCTIONS_PAGE as W, AUCTION_BROWSE_POLL_MS, AUCTION_BROWSE_URL, auctionsEmpty, cardAction, cardFacts, cardWhen, readAuctionBrowse, type AuctionBrowseResponse, type BrowseAuction } from "@/lib/auction/browse";
+import {
+  AUCTIONS_PAGE as W,
+  AUCTION_BROWSE_POLL_MS,
+  AUCTION_BROWSE_URL,
+  BROWSE_FILTERS,
+  SEARCH_MAX,
+  auctionsEmpty,
+  cardAction,
+  cardFacts,
+  cardWhen,
+  filterCounts,
+  readAuctionBrowse,
+  searchAuctions,
+  soldShare,
+  type AuctionBrowseResponse,
+  type BrowseAuction,
+  type BrowseFilter,
+} from "@/lib/auction/browse";
+import { HOST_COPY, hostWords } from "@/lib/auction/host";
 
 /**
  * The Auctions page's lists (lib/auction/browse.ts has every word, the
- * parse and the timers): auctions being run now, coming up and just
- * finished, read in the browser from GET /api/auction/browse, one copy
- * everyone shares. Read when the page opens and again every minute, only
- * while the page is on screen; a read that fails keeps what is shown.
- * Nothing here is in the server's HTML, and nothing says who runs an
- * auction or names a player.
+ * parse, the search and the timers): auctions being run now, coming up
+ * and just finished, read in the browser from GET /api/auction/browse,
+ * one copy everyone shares. Read when the page opens and again every
+ * minute, only while the page is on screen; a read that fails keeps what
+ * is shown. The search box and the chips narrow the lists the page
+ * already has: typing asks the server nothing. A card names who
+ * organises the auction only when the list does (lib/auction/host.ts: a
+ * public profile), and never a player. Nothing here is in the server's
+ * HTML.
  */
 export function AuctionsBrowse() {
   const [data, setData] = useState<AuctionBrowseResponse | null>(null);
   const [failed, setFailed] = useState(false);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<BrowseFilter>("all");
   const lastAsk = useRef(0);
 
   useEffect(() => {
@@ -49,16 +74,20 @@ export function AuctionsBrowse() {
     };
   }, []);
 
-  if (!data) {
+  const counts = useMemo(() => (data ? filterCounts(data, query) : null), [data, query]);
+  const shown = useMemo(() => (data ? searchAuctions(data, query, filter) : null), [data, query, filter]);
+
+  if (!data || !shown || !counts) {
     return (
       <div data-nosnippet="" aria-busy={!failed}>
         <p role="status" className="text-[15px] text-primary-500">
           {failed ? W.failed : W.loading}
         </p>
         {!failed && (
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2" aria-hidden>
-            <div className="h-28 animate-pulse rounded-3xl bg-primary-100" />
-            <div className="h-28 animate-pulse rounded-3xl bg-primary-100" />
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
+            <div className="h-56 animate-pulse rounded-3xl bg-primary-100" />
+            <div className="h-56 animate-pulse rounded-3xl bg-primary-100" />
+            <div className="hidden h-56 animate-pulse rounded-3xl bg-primary-100 lg:block" />
           </div>
         )}
       </div>
@@ -67,45 +96,113 @@ export function AuctionsBrowse() {
 
   if (auctionsEmpty(data)) {
     return (
-      <div data-nosnippet="" className="rounded-3xl border border-primary-200 bg-white p-6 text-center shadow-soft" data-auctions-browse="empty">
-        <p className="font-display text-[22px] font-bold text-primary-900">{W.emptyTitle}</p>
+      <div data-nosnippet="" className="rounded-3xl border border-primary-200 bg-white px-6 py-10 text-center shadow-soft" data-auctions-browse="empty">
+        <span className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-100 text-primary-700" aria-hidden>
+          <Gavel className="h-6 w-6" />
+        </span>
+        <p className="mt-4 font-display text-[22px] font-bold text-primary-900">{W.emptyTitle}</p>
         <p className="mx-auto mt-2 max-w-md text-[15px] leading-relaxed text-primary-600">{W.emptyLine}</p>
       </div>
     );
   }
 
   const now = data.at;
+  const searching = query.trim().length > 0;
+  const none = auctionsEmpty(shown);
+  const reset = () => {
+    setQuery("");
+    setFilter("all");
+  };
+
   return (
-    <div data-nosnippet="" data-auctions-browse="full" className="space-y-10">
-      <section aria-labelledby="auctions-live">
-        <h2 id="auctions-live" className="mb-3 flex items-center gap-2 font-display text-[22px] font-bold text-primary-900">
-          {data.live.length > 0 && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600 motion-safe:animate-pulse" aria-hidden />}
-          {W.live}
-        </h2>
-        {data.live.length ? <Cards list={data.live} now={now} /> : <p className="text-[15px] text-primary-500">{W.noneLive}</p>}
-      </section>
+    <div data-nosnippet="" data-auctions-browse="full">
+      <div className="rounded-3xl border border-primary-200 bg-white p-3 shadow-soft sm:p-4" role="search">
+        <label className="flex items-center gap-2 rounded-2xl border border-primary-200 bg-primary-50 px-3 focus-within:border-accent-500 focus-within:bg-white">
+          <Search className="h-5 w-5 shrink-0 text-primary-500" aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value.slice(0, SEARCH_MAX))}
+            placeholder={W.searchHint}
+            aria-label={W.searchLabel}
+            enterKeyHint="search"
+            autoComplete="off"
+            maxLength={SEARCH_MAX}
+            className="min-h-[48px] w-full min-w-0 bg-transparent text-[16px] text-primary-900 placeholder:text-primary-500 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+          />
+          {query && (
+            <button type="button" onClick={() => setQuery("")} aria-label={W.clear} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-primary-600 hover:bg-primary-100 focus-neon">
+              <X className="h-5 w-5" aria-hidden />
+            </button>
+          )}
+        </label>
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={W.filterLabel}>
+          {BROWSE_FILTERS.map((f) => {
+            const on = filter === f;
+            return (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setFilter(f)}
+                data-auctions-filter={f}
+                className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-[14px] font-semibold transition-colors focus-neon ${on ? "border-primary-900 bg-primary-900 text-white" : "border-primary-200 bg-white text-primary-800 hover:border-primary-400"}`}
+              >
+                {f === "live" && counts.live > 0 && <span className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-red-400" : "bg-red-600"} motion-safe:animate-pulse`} aria-hidden />}
+                {W.filters[f]}
+                <span className={`tabular-nums text-[13px] font-bold ${on ? "text-white/75" : "text-primary-500"}`}>{counts[f]}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-      {data.soon.length > 0 && (
-        <section aria-labelledby="auctions-soon">
-          <h2 id="auctions-soon" className="mb-3 font-display text-[22px] font-bold text-primary-900">
-            {W.soon}
-          </h2>
-          <Cards list={data.soon} now={now} />
-        </section>
-      )}
+      <p className="sr-only" role="status">
+        {none ? W.noMatch : ""}
+      </p>
 
-      {data.done.length > 0 && (
-        <section aria-labelledby="auctions-done">
-          <h2 id="auctions-done" className="font-display text-[22px] font-bold text-primary-900">
-            {W.done}
-          </h2>
-          <p className="mb-3 text-[14px] text-primary-500">{W.doneSub}</p>
-          <Cards list={data.done} now={now} />
-        </section>
+      {none ? (
+        <div className="mt-6 rounded-3xl border border-primary-200 bg-white px-6 py-10 text-center shadow-soft" data-auctions-browse="none">
+          <p className="font-display text-[20px] font-bold text-primary-900">{W.noMatch}</p>
+          <button type="button" onClick={reset} className="press-tight mt-4 inline-flex min-h-[44px] items-center rounded-full border border-primary-300 px-5 text-[14px] font-bold text-primary-900 hover:border-primary-500 focus-neon">
+            {W.showAll}
+          </button>
+        </div>
+      ) : (
+        <div className="mt-8 space-y-10">
+          {(shown.live.length > 0 || (filter === "all" && !searching)) && (
+            <section aria-labelledby="auctions-live">
+              <h2 id="auctions-live" className="mb-3 flex items-center gap-2 font-display text-[22px] font-bold text-primary-900">
+                {shown.live.length > 0 && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600 motion-safe:animate-pulse" aria-hidden />}
+                {W.live}
+              </h2>
+              {shown.live.length ? <Cards list={shown.live} now={now} /> : <p className="text-[15px] text-primary-500">{W.noneLive}</p>}
+            </section>
+          )}
+
+          {shown.soon.length > 0 && (
+            <section aria-labelledby="auctions-soon">
+              <h2 id="auctions-soon" className="mb-3 font-display text-[22px] font-bold text-primary-900">
+                {W.soon}
+              </h2>
+              <Cards list={shown.soon} now={now} />
+            </section>
+          )}
+
+          {shown.done.length > 0 && (
+            <section aria-labelledby="auctions-done">
+              <h2 id="auctions-done" className="font-display text-[22px] font-bold text-primary-900">
+                {W.done}
+              </h2>
+              <p className="mb-3 text-[14px] text-primary-500">{W.doneSub}</p>
+              <Cards list={shown.done} now={now} />
+            </section>
+          )}
+        </div>
       )}
 
       {failed && (
-        <p role="status" className="text-[13px] text-primary-500">
+        <p role="status" className="mt-6 text-[13px] text-primary-500">
           {W.failed}
         </p>
       )}
@@ -113,47 +210,91 @@ export function AuctionsBrowse() {
   );
 }
 
+/** Where a card stands, as its pill says it. */
+function Pill({ c }: { c: BrowseAuction }) {
+  if (c.status === "live" && !c.paused) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-[12px] font-bold text-red-700">
+        <span className="h-1.5 w-1.5 rounded-full bg-red-600 motion-safe:animate-pulse" aria-hidden />
+        {W.liveLabel}
+      </span>
+    );
+  }
+  if (c.status === "live") return <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[12px] font-bold text-amber-900">{W.pausedLabel}</span>;
+  if (c.status === "setup") return <span className="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-1 text-[12px] font-bold text-sky-800">{W.soonLabel}</span>;
+  return <span className="inline-flex items-center rounded-full bg-primary-100 px-2.5 py-1 text-[12px] font-bold text-primary-700">{W.finished}</span>;
+}
+
+function Stat({ n, label }: { n: number; label: string }) {
+  return (
+    <span className="min-w-0 rounded-2xl bg-primary-50 px-2 py-2 text-center">
+      <span className="block text-[18px] font-bold leading-tight tabular-nums text-primary-900">{n}</span>
+      <span className="block truncate text-[11px] font-semibold uppercase tracking-wide text-primary-500">{label}</span>
+    </span>
+  );
+}
+
 function Cards({ list, now }: { list: readonly BrowseAuction[]; now: number }) {
   return (
-    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {list.map((c) => {
         const running = c.status === "live" && !c.paused;
         const when = cardWhen(c, now);
         const facts = cardFacts(c);
         const action = cardAction(c);
+        const share = soldShare(c);
+        const sold = c.status !== "setup";
+        const said = [c.status === "live" ? (c.paused ? W.pausedLabel : W.liveLabel) : null, when, c.host ? hostWords(c.host) : null, facts].filter(Boolean).join(". ");
         return (
           <li key={c.code}>
             <Link
               href={`/auction/${c.code}`}
               prefetch={false}
-              aria-label={`${c.name}. ${[c.status === "live" ? (c.paused ? W.pausedLabel : W.liveLabel) : null, when, facts].filter(Boolean).join(". ")}. ${action}`}
-              className={`flex h-full min-h-[44px] items-center gap-3 rounded-3xl border bg-white p-4 shadow-soft transition-colors hover:border-primary-300 focus-neon ${running ? "border-red-600/25" : "border-primary-200"}`}
+              aria-label={`${c.name}. ${said}. ${action}`}
+              data-auction-card={c.status}
+              className={`group flex h-full flex-col overflow-hidden rounded-3xl border bg-white shadow-soft transition-shadow hover:shadow-elevated focus-neon ${running ? "border-red-600/30" : "border-primary-200"}`}
             >
-              {c.logo > 0 ? (
-                <EventLogo kind="auction" code={c.code} v={c.logo} name={c.name} size={48} className="border border-primary-100" />
-              ) : (
-                <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary-100 text-primary-700" aria-hidden>
-                  <Gavel className="h-5 w-5" />
-                </span>
-              )}
-              <span className="min-w-0 flex-1">
-                {c.status === "live" && (
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-semibold">
-                    {c.paused ? (
-                      <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">{W.pausedLabel}</span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-red-700">
-                        <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden />
-                        {W.liveLabel}
-                      </span>
-                    )}
+              <span className="flex items-start gap-3 p-4 pb-3">
+                {c.logo > 0 ? (
+                  <EventLogo kind="auction" code={c.code} v={c.logo} name={c.name} size={52} className="border border-primary-100" />
+                ) : (
+                  <span className={`inline-flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl ${running ? "bg-red-50 text-red-700" : "bg-primary-100 text-primary-700"}`} aria-hidden>
+                    <Gavel className="h-6 w-6" />
                   </span>
                 )}
-                <span className={`block text-[17px] font-bold leading-snug text-primary-900 [overflow-wrap:anywhere] ${c.status === "live" ? "mt-1" : ""}`}>{c.name}</span>
-                {when && <span className="mt-0.5 block text-[15px] font-semibold leading-snug text-primary-800 [overflow-wrap:anywhere]">{when}</span>}
-                <span className="mt-1 block text-[13px] leading-snug text-primary-500">{facts}</span>
+                <span className="min-w-0 flex-1">
+                  <Pill c={c} />
+                  <span className="mt-1.5 block text-[17px] font-bold leading-snug text-primary-900 [overflow-wrap:anywhere]">{c.name}</span>
+                  {when && <span className="mt-0.5 block text-[14px] font-semibold leading-snug text-primary-700 [overflow-wrap:anywhere]">{when}</span>}
+                </span>
               </span>
-              <ChevronRight className={`h-5 w-5 shrink-0 ${running ? "text-red-700" : "text-primary-400"}`} aria-hidden />
+
+              {c.host && (
+                <span className="flex min-w-0 items-center gap-2 px-4 pb-3" data-auction-card-host="">
+                  <UserAvatar src={c.host.photo} name={c.host.name} size={26} />
+                  <span className="min-w-0 truncate text-[13px] leading-snug text-primary-600">
+                    {HOST_COPY.by} <span className="font-bold text-primary-900">
+                      <NameWithTick name={c.host.name} ticked={c.host.verified} />
+                    </span>
+                  </span>
+                </span>
+              )}
+
+              <span className={`mt-auto grid gap-2 px-4 ${sold ? "grid-cols-3" : "grid-cols-2"}`} aria-hidden>
+                <Stat n={c.teams} label={W.stats.teams} />
+                <Stat n={c.players} label={W.stats.players} />
+                {sold && <Stat n={c.sold} label={W.stats.sold} />}
+              </span>
+              {share !== null && (
+                <span className="mx-4 mt-3 block h-1.5 overflow-hidden rounded-full bg-primary-100" aria-hidden>
+                  <span className={`block h-full rounded-full ${running ? "bg-red-600" : "bg-accent-500"}`} style={{ width: `${share}%` }} />
+                </span>
+              )}
+
+              <span className="mt-4 flex items-center justify-between gap-2 border-t border-primary-100 px-4 py-3 text-[14px] font-bold">
+                <span className={running ? "text-red-700" : "text-primary-900"}>{action}</span>
+                <ArrowRight className={`h-4 w-4 shrink-0 transition-transform motion-safe:group-hover:translate-x-0.5 ${running ? "text-red-700" : "text-primary-500"}`} aria-hidden />
+              </span>
             </Link>
           </li>
         );

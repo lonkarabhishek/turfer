@@ -8,6 +8,7 @@ import { MedalArt } from "@/components/profile/MedalArt";
 import { WithMedal } from "@/components/profile/MedalBadge";
 import { money } from "@/lib/auction/rules";
 import type { OwnerTags, PlayerTag, PlayerTags } from "@/lib/auction/tags";
+import type { AuctionHost } from "@/lib/auction/host";
 import { ROLE_LABEL, type Auction, type Player } from "@/lib/auction/types";
 import { medalOf } from "@/lib/profile/playerBadge";
 import { readAuctionTags } from "./api";
@@ -29,7 +30,7 @@ import { PlayerPhoto, TeamMark, teamOf } from "./ui";
  * the card itself reads nothing.
  */
 
-type Cards = { tags: PlayerTags; owners: OwnerTags; /** The ids of the teams whose owner also plays. */ ownerPlays: number[]; show: (id: number) => void };
+type Cards = { tags: PlayerTags; owners: OwnerTags; /** The ids of the teams whose owner also plays. */ ownerPlays: number[]; /** Who organises the auction, when that can be said (lib/auction/host.ts); undefined until it is read. */ host: AuctionHost | null | undefined; show: (id: number) => void };
 const Ctx = createContext<Cards | null>(null);
 /** null outside <PlayerCards>: rows are then plain, as before. */
 export const usePlayerCards = () => useContext(Ctx);
@@ -43,6 +44,7 @@ export function PlayerCards({ auction, children }: { auction: Auction; children:
   const [tags, setTags] = useState<PlayerTags>({});
   const [owners, setOwners] = useState<OwnerTags>({});
   const [ownerPlays, setOwnerPlays] = useState<number[]>([]);
+  const [host, setHost] = useState<AuctionHost | null | undefined>(undefined);
   const [open, setOpen] = useState<number | null>(null);
   useEffect(() => {
     let off = false;
@@ -53,6 +55,7 @@ export function PlayerCards({ auction, children }: { auction: Auction; children:
         setTags(t.players);
         setOwners(t.owners);
         setOwnerPlays(t.plays);
+        if (t.host !== undefined) setHost(t.host);
       });
     };
     const first = setTimeout(load, TAGS_AFTER_MS);
@@ -64,7 +67,7 @@ export function PlayerCards({ auction, children }: { auction: Auction; children:
     };
   }, [code, listed]);
   const show = useCallback((id: number) => setOpen(id), []);
-  const value = useMemo(() => ({ tags, owners, ownerPlays, show }), [tags, owners, ownerPlays, show]);
+  const value = useMemo(() => ({ tags, owners, ownerPlays, host, show }), [tags, owners, ownerPlays, host, show]);
   const player = open !== null ? (auction.players.find((p) => p.id === open) ?? null) : null;
   return (
     <Ctx.Provider value={value}>

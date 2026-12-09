@@ -3,15 +3,19 @@ import { tournamentSummary } from "@/lib/ask/tournament.server";
 import { verifyTournamentCode } from "@/lib/tournament/codes";
 import { tournamentKey } from "@/lib/tournament/server";
 
-// A tournament's summary once it is done (lib/tournament/summary.ts): the
-// batting, bowling and fielding tables, the MVP points, the totals and the
-// records. Worked out from the scorecards of the matches scored live and
+// A tournament's leaderboard while it runs and its summary once it is done
+// (lib/tournament/summary.ts): the batting, bowling and fielding tables,
+// the MVP points, the totals and the records, from the matches played so
+// far. Worked out from the scorecards of the matches scored live and
 // from every result, through the reads a question to Ask TapTurf on that
 // page already makes (lib/ask/tournament.server.ts: the tournament's
 // shared copy, each finished scorecard kept for a day), so it has no
 // database function of its own, exactly as the awards' leaders
-// (../awards/route.ts). The page asks only once every match is played,
-// and everyone shares one copy for a minute.
+// (../awards/route.ts). The page asks from the first match played and again
+// when a match ends, with the count of matches played in the address
+// (?p=3, read by nobody here: it only keeps the CDN's copy from before a
+// match ended from being the answer after it), and everyone shares one
+// copy for a minute.
 //   GET -> { played, total, scored, champion, totals, batting, bowling, fielding, mvp, records }
 
 type Ctx = { params: Promise<{ code: string }> };

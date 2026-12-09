@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PLAYER_POINTS } from "./awards";
-import { NO_SUMMARY, SUMMARY_COPY, SUMMARY_ROWS, SUMMARY_TABS, battingAverage, bowlingAverage, economy, hasSummary, oversOf, readSummary, strikeRate, summaryText, totalsLine, type TournamentSummary } from "./summary";
+import { NO_SUMMARY, SUMMARY_COPY, SUMMARY_ROWS, SUMMARY_TABS, battingAverage, bowlingAverage, economy, hasSummary, oversOf, readSummary, strikeRate, summaryText, summaryUrl, summaryWords, totalsLine, type TournamentSummary } from "./summary";
 
 const S: TournamentSummary = {
   played: 12,
@@ -47,6 +47,28 @@ test("the words: totals in a line, where the numbers come from, and the MVP's su
   assert.deepEqual([...SUMMARY_TABS], ["batting", "bowling", "fielding", "mvp"]);
   assert.deepEqual(SUMMARY_TABS.map((t) => SUMMARY_COPY.tabs[t]), ["Batting", "Bowling", "Fielding", "MVP points"]);
   const said = [SUMMARY_COPY.heading, SUMMARY_COPY.noCards, SUMMARY_COPY.mvpHow, SUMMARY_COPY.loading, SUMMARY_COPY.failed, SUMMARY_COPY.share, SUMMARY_COPY.copied, SUMMARY_COPY.from(3, 5), SUMMARY_COPY.champions("Titans"), SUMMARY_COPY.shared].join(" ");
+  assert.doesNotMatch(said, /!|\bbook/i);
+});
+
+test("while matches are still to play it is the leaderboard, and says so far", () => {
+  const board = summaryWords(false);
+  const done = summaryWords(true);
+  assert.deepEqual([done.heading, board.heading], ["Tournament summary", "Leaderboard"]);
+  assert.deepEqual([done.share, done.copied, done.loading, done.failed], [SUMMARY_COPY.share, SUMMARY_COPY.copied, SUMMARY_COPY.loading, SUMMARY_COPY.failed]);
+  assert.deepEqual([board.share, board.copied, board.loading], ["Share leaderboard", "Leaderboard copied", "Working out the leaderboard"]);
+  assert.equal(done.from(12, 12), SUMMARY_COPY.from(12, 12));
+  assert.equal(board.from(3, 3), "From the 3 matches played so far, scored live on TapTurf. Updated after each match.");
+  assert.equal(board.from(1, 1), "From the one match played so far, scored live on TapTurf. Updated after each match.");
+  assert.equal(board.from(2, 3), "From the 2 matches scored live on TapTurf, of 3 played so far. A result that was typed in has no scorecard, so its players are not counted. Updated after each match.");
+  assert.match(board.noCards, /The results so far were typed in, so there are none yet\.$/);
+  assert.match(SUMMARY_COPY.waiting, /after the first match/);
+  // Shared before the last match: the first line says how many matches it stands on, and no champion is said until there is one.
+  const soFar = summaryText("Sunday Cup", { ...S, played: 3, champion: null }, "u", false).split("\n");
+  assert.equal(soFar[0], "Sunday Cup: leaderboard after 3 matches");
+  assert.ok(!soFar.some((l) => l.startsWith("Champions")));
+  assert.equal(summaryText("Cup", { ...S, played: 1 }, "u", false).split("\n")[0], "Cup: leaderboard after 1 match");
+  assert.equal(summaryText("Sunday Cup", S, "u", true).split("\n")[0], "Sunday Cup: tournament summary");
+  const said = [board.heading, board.share, board.copied, board.loading, board.failed, board.noCards, board.from(2, 3), SUMMARY_COPY.waiting].join(" ");
   assert.doesNotMatch(said, /!|\bbook/i);
 });
 
@@ -102,14 +124,19 @@ test("the route's answer read again in the browser: only what is one, within lim
 test("where the summary shows, and how it is asked for", () => {
   const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
   const page = read("components/tournament/TournamentFollow.tsx");
-  // Only once every match is played, and never on a timer.
+  // From the first match played (the site owner, 10 Dec 2026: "show leaderboard from start as well instead of at the last"), and never on a timer.
   assert.match(page, /const over = res\.total > 0 && res\.played >= res\.total;/);
-  assert.match(page, /useTournamentSummary\(code, over, res\.played\)/);
-  assert.match(page, /\{over && <TournamentSummary\b/);
+  assert.match(page, /const started = res\.played > 0;/);
+  assert.match(page, /useTournamentSummary\(code, started, res\.played\)/);
+  assert.match(page, /\{res\.total > 0 && <TournamentSummary\b[^\n]* over=\{over\} started=\{started\} \/>\}/);
   const ui = read("components/tournament/TournamentSummary.tsx");
   assert.doesNotMatch(ui, /setInterval|setTimeout/);
   assert.match(ui, /data-nosnippet/);
   assert.match(ui, /if \(!wanted \|\| asked\.current === key\) return;/);
+  // Asked at an address of its own for each count of matches played, so a copy from before a match ended is never the answer after it.
+  assert.match(ui, /fetch\(summaryUrl\(code, played\)\)/);
+  assert.equal(summaryUrl("abc", 3), "/api/tournament/abc/summary?p=3");
+  assert.match(ui, /\{!started \? \(/);
   // One shared copy for a minute, never indexed, and no database function of its own.
   const route = read("app/api/tournament/[code]/summary/route.ts");
   assert.match(route, /s-maxage=\$\{SUMMARY_FRESH_S\}/);

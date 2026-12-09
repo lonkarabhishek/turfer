@@ -28,37 +28,34 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-const START = [
-  { ...W.start, Icon: Gavel },
-  { ...W.how, Icon: Info },
-];
-
 export default function AuctionsPage() {
   return (
-    <section className="mx-auto max-w-3xl px-4 py-8 sm:px-6 md:py-14">
-      <header className="mb-8">
-        <h1 className="font-display text-3xl leading-[1.05] tracking-tight text-primary-900 sm:text-4xl md:text-5xl">{W.heading}</h1>
-        <p className="mt-3 text-[17px] leading-relaxed text-primary-600">{W.intro}</p>
+    <section className="mx-auto max-w-5xl px-4 py-6 sm:px-6 md:py-10">
+      <header className="relative mb-6 overflow-hidden rounded-3xl bg-primary-900 px-5 py-7 text-white shadow-elevated sm:px-8 sm:py-10">
+        {/* A gavel, large and faint, behind the words: decoration only. */}
+        <Gavel className="pointer-events-none absolute -right-6 -top-6 h-44 w-44 rotate-12 text-white/5 sm:h-60 sm:w-60" aria-hidden />
+        <div className="relative max-w-2xl">
+          <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[12px] font-bold uppercase tracking-wide text-amber-300">
+            <Gavel className="h-3.5 w-3.5" aria-hidden />
+            {W.kicker}
+          </p>
+          <h1 className="mt-3 font-display text-3xl leading-[1.05] tracking-tight sm:text-4xl md:text-5xl">{W.heading}</h1>
+          <p className="mt-3 text-[16px] leading-relaxed text-white/80 sm:text-[17px]">{W.intro}</p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Link href={W.start.href} className="press-tight inline-flex min-h-[48px] items-center gap-2 rounded-full bg-amber-400 px-5 text-[15px] font-bold text-primary-900 hover:bg-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+              <Gavel className="h-4 w-4" aria-hidden />
+              {W.start.label}
+            </Link>
+            <Link href={W.how.href} className="press-tight inline-flex min-h-[48px] items-center gap-2 rounded-full border border-white/25 px-5 text-[15px] font-bold text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+              <Info className="h-4 w-4" aria-hidden />
+              {W.how.label}
+            </Link>
+          </div>
+          <p className="mt-3 text-[13px] leading-relaxed text-white/65">{W.startLine}</p>
+        </div>
       </header>
 
       <AuctionsBrowse />
-
-      <section className="section-divider" aria-labelledby="auctions-start">
-        <h2 id="auctions-start" className="font-display text-[22px] font-bold text-primary-900">
-          {W.startTitle}
-        </h2>
-        <p className="mb-4 mt-1 text-[15px] leading-relaxed text-primary-600">{W.startLine}</p>
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {START.map(({ label, href, Icon }) => (
-            <li key={href}>
-              <Link href={href} className="flex min-h-[52px] items-center gap-2 rounded-2xl border border-primary-200 bg-white px-4 py-3 text-[15px] font-semibold text-primary-900 hover:border-primary-300 focus-neon">
-                <Icon className="h-5 w-5 shrink-0 text-accent-600" aria-hidden />
-                <span className="min-w-0">{label}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
     </section>
   );
 }

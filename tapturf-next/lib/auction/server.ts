@@ -5,6 +5,7 @@ import { liveWriteClient, liveWriteKey } from "../live/server";
 import { MAX_TRACKED, windowCounter } from "../limits";
 import { logoVersion } from "../logo/server";
 import { getTournament } from "../tournament/server";
+import { HOST_UNKNOWN, hostCopyFresh, toHostRead, type HostRead } from "../tournament/host";
 import { AUCTION_BROWSE_TAG, readAuctionListed, type AuctionListed } from "./browse";
 import { mintAuctionCode } from "./codes";
 import { opData } from "./payload";
@@ -482,6 +483,8 @@ export async function setAuctionListed(code: string, secret: string, listed: boo
     if (r !== "ok") return { error: r };
     try {
       revalidateTag(AUCTION_BROWSE_TAG, { expire: 0 });
+      // Who organises it is named only while it is public: the auction's own page follows the choice.
+      revalidateTag(`auction:${code}`, { expire: 0 });
     } catch (e) {
       console.warn(`revalidateTag(${AUCTION_BROWSE_TAG}) failed`, e);
     }
@@ -684,6 +687,46 @@ export async function auctionTags(code: string, now = Date.now()): Promise<Playe
     return {};
   }
   return out;
+}
+
+/** Before 20270103_auctions_page.sql the function is not there: left alone a minute per instance. */
+let hostOffUntil = 0;
+
+/** Who organises the auction, straight from the database (public.auction_host). Never throws: a failed read is "could not be asked". */
+async function readAuctionHost(code: string): Promise<HostRead> {
+  const key = auctionKey();
+  if (!key || Date.now() < hostOffUntil) return HOST_UNKNOWN;
+  try {
+    const { data, error } = await createReadOnlyClient().rpc("auction_host", { p_key: key, p_code: code });
+    if (error) {
+      if (missingFn(error.code)) hostOffUntil = Date.now() + 60_000;
+      else console.warn("auction: host read failed", code, error.code, error.message);
+      return HOST_UNKNOWN;
+    }
+    return toHostRead(data);
+  } catch (e) {
+    console.warn("auction: host read failed", code, e);
+    return HOST_UNKNOWN;
+  }
+}
+
+/**
+ * Who organises an auction, when that can be said (lib/auction/host.ts: a
+ * public auction whose organiser has a public profile right now). Kept
+ * half a minute in the data cache under the auction's own tag, exactly as
+ * a tournament's organiser is (getTournamentHost): a copy older than a
+ * minute and a half is never shown, the database is asked there and then.
+ * known false: it could not be asked, and nobody is named.
+ */
+export async function auctionHost(code: string): Promise<HostRead> {
+  const read = async () => ({ ...(await readAuctionHost(code)), at: Date.now() });
+  try {
+    const copy = await unstable_cache(read, ["auction-host", code], { revalidate: 30, tags: [`auction:${code}`] })();
+    if (hostCopyFresh(copy.at, Date.now())) return { known: copy.known === true, host: copy.host ?? null };
+  } catch (e) {
+    console.warn("auction: host copy failed", code, e);
+  }
+  return readAuctionHost(code);
 }
 
 /** Before 20261222_auction_owner_tags.sql the function is not there: left alone a minute per instance. */
