@@ -8,6 +8,11 @@ import { TOURNAMENT_CODE_RE, TOURNAMENT_SECRET_RE } from "./types";
  * account once. And the hand-off "Score live" leaves for the Live Cricket
  * Scorer (SCORE_HANDOFF_KEY): which fixture, its teams and overs, and,
  * once the scorer has made its match, that match and the live code linked.
+ * And every scored match that is a tournament's (SCORE_LINKS_KEY): the
+ * hand-off is one slot, so the next "Score live" used to forget the match
+ * before it; the list remembers each, so each is linked whenever its live
+ * link comes on (the site owner, 10 Dec 2026: "linking should be super
+ * simple for the scorer").
  * Pure but for the storage wrappers at the end (which never throw);
  * relative imports only, tested in store.test.ts (npm run test:tournament).
  */
@@ -132,6 +137,80 @@ export function takeHandoff(h: ScoreHandoff | null, code: string | null, fixture
   return now >= h.at && now - h.at < HANDOFF_FOR_MS ? h : null;
 }
 
+/* ------------------------------------------------------------------ */
+/* Every scored match that is a tournament's                           */
+/* ------------------------------------------------------------------ */
+
+export const SCORE_LINKS_KEY = "tapturf_tournament_score_links_v1";
+/** Kept at most; the oldest go first. */
+export const SCORE_LINKS_MAX = 30;
+
+/** One match on this phone that was started for a tournament's fixture: which, and the live code the fixture is linked to once it is. */
+export type ScoreBinding = { matchId: string; code: string; fixture: number; title: string; home: number | null; away: number | null; at: number; linked?: string };
+
+/** The list as stored, newest first; anything malformed is left out, never thrown. */
+export function readBindings(raw: string | null): ScoreBinding[] {
+  if (!raw) return [];
+  try {
+    const o = JSON.parse(raw) as { list?: unknown };
+    const team = (x: unknown) => (typeof x === "number" && Number.isInteger(x) && x >= 1 && x <= 16 ? x : null);
+    const out: ScoreBinding[] = [];
+    for (const v of Array.isArray(o?.list) ? o.list : []) {
+      const x = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+      if (typeof x.matchId !== "string" || !x.matchId || x.matchId.length > 40 || out.some((y) => y.matchId === x.matchId)) continue;
+      if (typeof x.code !== "string" || !TOURNAMENT_CODE_RE.test(x.code)) continue;
+      if (typeof x.fixture !== "number" || !Number.isInteger(x.fixture) || x.fixture < 1 || x.fixture > 300) continue;
+      if (typeof x.at !== "number" || !Number.isFinite(x.at)) continue;
+      out.push({
+        matchId: x.matchId,
+        code: x.code,
+        fixture: x.fixture,
+        title: typeof x.title === "string" ? x.title.slice(0, 60) : "",
+        home: team(x.home),
+        away: team(x.away),
+        at: x.at,
+        ...(typeof x.linked === "string" && /^[a-z0-9]{12}$/.test(x.linked) ? { linked: x.linked } : {}),
+      });
+    }
+    return out.sort((a, b) => b.at - a.at).slice(0, SCORE_LINKS_MAX);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The list with this match noted. A fixture has one match at a time: an
+ * earlier match noted for the same fixture is forgotten (the scorer
+ * started it again), so the old one can never link itself over the new.
+ */
+export function withBinding(list: ScoreBinding[], b: ScoreBinding): ScoreBinding[] {
+  return [b, ...list.filter((x) => x.matchId !== b.matchId && !(x.code === b.code && x.fixture === b.fixture))].sort((x, y) => y.at - x.at).slice(0, SCORE_LINKS_MAX);
+}
+
+/** The binding of a hand-off the scorer has given a match (the one slot from before the list). */
+export function bindingOfHandoff(h: ScoreHandoff | null): ScoreBinding | null {
+  if (!h || !h.matchId) return null;
+  return { matchId: h.matchId, code: h.code, fixture: h.fixture, title: h.title, home: h.home, away: h.away, at: h.at, ...(h.linked ? { linked: h.linked } : {}) };
+}
+
+/** Whether the binding's fixture is linked to this live code: a link turned off and a new one started is linked again. */
+export const bindingLinked = (b: ScoreBinding, live: string | null): boolean => !!b.linked && (live === null || live === b.linked);
+
+/**
+ * The next match to link: the newest whose live link has a code the
+ * fixture is not linked to yet, on a phone that still holds its
+ * tournament's secret. null: nothing to do.
+ */
+export function dueBinding(list: ScoreBinding[], codeOf: (matchId: string) => string | null, secretOf: (code: string) => string | null): { binding: ScoreBinding; live: string; secret: string } | null {
+  for (const b of list) {
+    const live = codeOf(b.matchId);
+    if (!live || bindingLinked(b, live)) continue;
+    const secret = secretOf(b.code);
+    if (secret) return { binding: b, live, secret };
+  }
+  return null;
+}
+
 /** The scorer's ?tournament=<code>&fixture=<id>, and the query string without them. */
 export function readScoreAsk(search: string): { code: string | null; fixture: number | null; rest: string } {
   const q = new URLSearchParams(search);
@@ -175,6 +254,14 @@ export const forgetEntry = (code: string) => {
 export const secretFor = (code: string): string | null => loadStore().list[code]?.secret ?? null;
 export const loadHandoff = (): ScoreHandoff | null => readHandoff(get(SCORE_HANDOFF_KEY));
 export const saveHandoff = (h: ScoreHandoff) => set(SCORE_HANDOFF_KEY, JSON.stringify(h));
+/** Every tournament match this phone started; a match noted in the one slot from before the list is among them. */
+export function loadBindings(): ScoreBinding[] {
+  if (typeof window === "undefined") return [];
+  const list = readBindings(get(SCORE_LINKS_KEY));
+  const old = bindingOfHandoff(loadHandoff());
+  return old && !list.some((b) => b.matchId === old.matchId || (b.code === old.code && b.fixture === old.fixture)) ? withBinding(list, old) : list;
+}
+export const saveBindings = (list: ScoreBinding[]) => set(SCORE_LINKS_KEY, JSON.stringify({ v: 1, list }));
 
 /** 32 random bytes as hex: a new organiser secret. */
 export function newSecret(): string {

@@ -19,6 +19,7 @@
   "files": [
     "lib/tournament/fixtures.test.ts",
     "lib/tournament/standings.test.ts",
+    "lib/tournament/scoring.test.ts",
     "lib/tournament/live.test.ts",
     "lib/tournament/payload.test.ts",
     "lib/tournament/local.test.ts",

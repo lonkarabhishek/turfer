@@ -6,7 +6,7 @@ import { CERT_COPY, certWhen, certificatesReady } from "@/lib/tournament/certifi
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Award, CalendarDays, Coins, Crown, Gavel, ImagePlus, MapPin, ListPlus, Pencil, Plus, Radio, ScrollText, Settings2, Share2, ShieldCheck, Trash2, Trophy, Users } from "lucide-react";
+import { ArrowRight, Award, CalendarDays, Coins, Crown, Gavel, ImagePlus, MapPin, ListPlus, MoreHorizontal, Pencil, Plus, Radio, ScrollText, Settings2, Share2, ShieldCheck, Trash2, Trophy, Users } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
 import { CONTACT_EMAIL } from "@/lib/contact";
@@ -29,6 +29,8 @@ import { TOURNAMENT_LIVE_POLL_MS, TOURNAMENT_POLL_MS, TOURNAMENT_POLL_TIMEOUT_MS
 import { changeTournament, claimTournament, errorText, readTournament } from "./api";
 import { TournamentAwards, useAwardLeaders } from "./TournamentAwards";
 import { TournamentSummary, useTournamentSummary } from "./TournamentSummary";
+import { MatchActionsSheet, ScorerDesk } from "./MatchActions";
+import { SCORING_COPY, deskOf } from "@/lib/tournament/scoring";
 import { AutoFixturesSheet, AwardsSheet, FixtureSheet, HostLine, ManageRow, ResultSheet, SettingsSheet, TeamSheet } from "./OrganiserSheets";
 import { TOSS_PATH, tossHref } from "@/lib/tools/tossMatch";
 import { AUTO_COPY, autoFits } from "@/lib/tournament/autoFixtures";
@@ -49,7 +51,7 @@ import { useTournamentViews } from "./useTournamentViews";
 
 const TOOL = "live_tournament";
 type Tab = "table" | "matches" | "playoffs" | "manage" | "activity";
-type Open = { kind: "share" } | { kind: "certificate" } | { kind: "fixtures" } | { kind: "result"; r: Resolved } | { kind: "fixture"; r: Resolved | null } | { kind: "auto" } | { kind: "helpers" } | { kind: "settings" } | { kind: "logo" } | { kind: "awards" } | { kind: "team"; team: Team } | null;
+type Open = { kind: "share" } | { kind: "certificate" } | { kind: "fixtures" } | { kind: "result"; r: Resolved } | { kind: "match"; id: number } | { kind: "fixture"; r: Resolved | null } | { kind: "auto" } | { kind: "helpers" } | { kind: "settings" } | { kind: "logo" } | { kind: "awards" } | { kind: "team"; team: Team } | null;
 
 // A colour per team, so a team is found at a glance in the table and the fixtures.
 const MARKS = ["bg-accent-500 text-white", "bg-primary-900 text-white", "bg-amber-400 text-amber-950", "bg-sky-500 text-white", "bg-rose-500 text-white", "bg-violet-500 text-white", "bg-teal-600 text-white", "bg-orange-500 text-white"];
@@ -425,6 +427,10 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
   const hasPlayoffs = res.fixtures.some((r) => r.fixture.stage !== "league");
   const groups = groupFixtures(res.fixtures, t.teams, t.settings.format === "bilateral", t.settings.playoffs);
   const order = res.fixtures.map((r) => r.fixture.id);
+  // The matches as the list shows them, top to bottom: what the scorer's desk and a match's "More" go by (lib/tournament/scoring.ts).
+  const shownList = groups.flatMap((g) => g.items);
+  const desk = deskOf(shownList);
+  const moreFor = (r: Resolved) => setOpen({ kind: "match", id: r.fixture.id });
   const when = whenLabel(t.settings);
   const champion = res.champion && "id" in res.champion ? teamOf(res.champion.id) : null;
   const tabs: { key: Tab; label: string }[] = [
@@ -592,6 +598,9 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
         </section>
       )}
 
+      {/* The scorer's desk: the match to score next, for a phone that may score (never in the server's HTML). */}
+      {can.score && <ScorerDesk desk={desk} titleOf={titleOf} onScore={(r) => scoreLive(r, titleOf(r))} onToss={(r) => tossFirst(r, titleOf(r))} onMore={moreFor} className="mt-4" />}
+
       {/* ─── Tabs (a phone) ─── */}
       <div role="tablist" aria-label="Tournament" className="lg:hidden sticky top-[60px] z-20 -mx-4 px-4 py-2 mt-3 bg-white/90 backdrop-blur-sm">
         <div className="flex gap-1 p-1 rounded-2xl bg-primary-100">
@@ -631,7 +640,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
               <h2 id="t-playoffs" className="hidden lg:block text-[20px] font-bold text-primary-900 mb-3">
                 Playoffs
               </h2>
-              <Bracket res={res} playoffs={t.settings.playoffs} potmOf={potmOf} teamOf={teamOf} titleOf={titleOf} cardTitle={cardTitle} leagueDone={res.leagueDone} organiser={organiser} scorer={can.score} onResult={(r) => setOpen({ kind: "result", r })} onScore={scoreLive} onToss={tossFirst} onEdit={(r) => setOpen({ kind: "fixture", r })} />
+              <Bracket res={res} playoffs={t.settings.playoffs} potmOf={potmOf} teamOf={teamOf} titleOf={titleOf} cardTitle={cardTitle} leagueDone={res.leagueDone} organiser={organiser} scorer={can.score} onResult={(r) => setOpen({ kind: "result", r })} onScore={scoreLive} onToss={tossFirst} onEdit={(r) => setOpen({ kind: "fixture", r })} onMore={moreFor} />
             </section>
           )}
 
@@ -725,7 +734,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 <h3 className="text-[13px] font-bold uppercase tracking-wide text-primary-500 mb-2">{g.title}</h3>
                 <div className="space-y-2">
                   {g.items.map((r) => (
-                    <FixtureCard key={r.fixture.id} r={r} title={cardTitle(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} scorer={can.score} onResult={() => setOpen({ kind: "result", r })} onEdit={() => setOpen({ kind: "fixture", r })} onScore={() => scoreLive(r, titleOf(r))} onToss={() => tossFirst(r, titleOf(r))} />
+                    <FixtureCard key={r.fixture.id} r={r} title={cardTitle(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} scorer={can.score} onResult={() => setOpen({ kind: "result", r })} onEdit={() => setOpen({ kind: "fixture", r })} onScore={() => scoreLive(r, titleOf(r))} onToss={() => tossFirst(r, titleOf(r))} onMore={() => moreFor(r)} />
                   ))}
                 </div>
               </div>
@@ -780,6 +789,29 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
           onClose={() => setOpen(null)}
         />
       )}
+      {open?.kind === "match" &&
+        (() => {
+          // Looked up again on every render, so the sheet follows the match as it is moved or linked.
+          const r = res.fixtures.find((x) => x.fixture.id === open.id);
+          if (!r) return null;
+          return (
+            <MatchActionsSheet
+              r={r}
+              title={cardTitle(r)}
+              code={code}
+              shown={shownList}
+              order={order}
+              canOrder={organiser}
+              titleOf={titleOf}
+              send={send}
+              onScore={(x) => scoreLive(x, titleOf(x))}
+              onToss={(x) => tossFirst(x, titleOf(x))}
+              onResult={(x) => setOpen({ kind: "result", r: x })}
+              onEdit={(x) => setOpen({ kind: "fixture", r: x })}
+              onClose={() => setOpen(null)}
+            />
+          );
+        })()}
       {open?.kind === "result" && <ResultSheet t={t} r={open.r} title={titleOf(open.r)} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "fixture" && <FixtureSheet t={t} r={open.r} order={order} title={open.r ? titleOf(open.r) : "match"} send={send} onClose={() => setOpen(null)} />}
       {open?.kind === "auto" && <AutoFixturesSheet t={t} send={send} onClose={() => setOpen(null)} />}
@@ -916,7 +948,7 @@ function TeamOwners({ t, className = "" }: { t: Tournament; className?: string }
   );
 }
 
-function FixtureCard({ r, title, potm = null, teamOf, organiser, scorer, onResult, onEdit, onScore, onToss }: { r: Resolved; title: string; potm?: string | null; teamOf: (id: number | null) => Team | null; organiser: boolean; scorer: boolean; onResult: () => void; onEdit: () => void; onScore: () => void; onToss: () => void }) {
+function FixtureCard({ r, title, potm = null, teamOf, organiser, scorer, onResult, onEdit, onScore, onToss, onMore }: { r: Resolved; title: string; potm?: string | null; teamOf: (id: number | null) => Team | null; organiser: boolean; scorer: boolean; onResult: () => void; onEdit: () => void; onScore: () => void; onToss: () => void; /** Everything else a scorer does with the match (components/tournament/MatchActions.tsx). */ onMore: () => void }) {
   const f = r.fixture;
   const when = [f.day ? dayLabel(f.day) : null, f.time ? timeLabel(f.time) : null].filter(Boolean).join(", ");
   const live = r.state === "live" && r.live && !r.live.closed;
@@ -993,8 +1025,14 @@ function FixtureCard({ r, title, potm = null, teamOf, organiser, scorer, onResul
               {f.result ? "Edit result" : r.state === "done" ? "Correct result" : "Enter result"}
             </button>
           )}
+          {/* Start again, use a scorecard already started, take one off, exchange places: one sheet. */}
+          {scorer && playable && (
+            <button type="button" onClick={onMore} aria-label={SCORING_COPY.moreFor(title)} data-match-more="" className="ml-auto inline-flex items-center justify-center w-9 h-9 rounded-full text-primary-600 hover:bg-primary-100">
+              <MoreHorizontal className="w-5 h-5" aria-hidden />
+            </button>
+          )}
           {organiser && (
-            <button type="button" onClick={onEdit} aria-label={`Edit ${title}`} className="ml-auto inline-flex items-center justify-center w-9 h-9 rounded-full text-primary-500 hover:bg-primary-100">
+            <button type="button" onClick={onEdit} aria-label={`Edit ${title}`} className={`${scorer && playable ? "" : "ml-auto "}inline-flex items-center justify-center w-9 h-9 rounded-full text-primary-500 hover:bg-primary-100`}>
               <Pencil className="w-4 h-4" />
             </button>
           )}
@@ -1029,6 +1067,7 @@ function Bracket({
   onScore,
   onToss,
   onEdit,
+  onMore,
 }: {
   res: Resolution;
   playoffs: Playoffs;
@@ -1045,6 +1084,7 @@ function Bracket({
   onScore: (r: Resolved, title: string) => void;
   onToss: (r: Resolved, title: string) => void;
   onEdit: (r: Resolved) => void;
+  onMore: (r: Resolved) => void;
 }) {
   const ipl = playoffs === "ipl";
   const semiStage = res.fixtures.filter((r) => r.fixture.stage === "semi");
@@ -1052,7 +1092,7 @@ function Bracket({
   const semis = ipl ? semiStage.filter((r) => r.fixture.slot) : semiStage;
   const finals = [...(ipl ? semiStage.filter((r) => !r.fixture.slot) : []), ...res.fixtures.filter((r) => r.fixture.stage === "final")];
   const champion = res.champion && "id" in res.champion ? teamOf(res.champion.id) : null;
-  const card = (r: Resolved) => <FixtureCard key={r.fixture.id} r={r} title={cardTitle(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} scorer={scorer} onResult={() => onResult(r)} onEdit={() => onEdit(r)} onScore={() => onScore(r, titleOf(r))} onToss={() => onToss(r, titleOf(r))} />;
+  const card = (r: Resolved) => <FixtureCard key={r.fixture.id} r={r} title={cardTitle(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} scorer={scorer} onResult={() => onResult(r)} onEdit={() => onEdit(r)} onScore={() => onScore(r, titleOf(r))} onToss={() => onToss(r, titleOf(r))} onMore={() => onMore(r)} />;
   return (
     <div className="space-y-3">
       {!leagueDone && <p className="text-[13px] text-primary-500">The places fill in from the table once every league match has a result.</p>}
