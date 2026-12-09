@@ -3,6 +3,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { AlertTriangle, Info, Play } from "lucide-react";
 import type { Controls } from "./controls";
+import { IDLE_PAUSED_LINE, idlePaused } from "@/lib/auction/quiet";
 
 /**
  * A desk button. "off" switches it off for screen readers and taps
@@ -48,7 +49,7 @@ export function NoticeLine({ c, hint }: { c: Controls; hint: string }) {
   const { auction, amountWhy, note } = c;
   const paused = auction.paused;
   const tone: "quiet" | "info" | "paused" | "error" = note ? "error" : paused ? "paused" : amountWhy ? "info" : "quiet";
-  const text = note ?? (paused ? (c.restored ? "Back on the block, paused. Resume when ready." : "Paused. Bids wait until you resume.") : (amountWhy ?? hint));
+  const text = note ?? (paused ? (c.restored ? "Back on the block, paused. Resume when ready." : idlePaused(auction) ? IDLE_PAUSED_LINE : "Paused. Bids wait until you resume.") : (amountWhy ?? hint));
   const look =
     tone === "error"
       ? { background: "rgba(244,63,94,0.18)", borderColor: "rgba(251,113,133,0.6)", color: "#fecdd3" }

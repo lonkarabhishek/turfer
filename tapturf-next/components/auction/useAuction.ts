@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { RealtimeChannel, RealtimeClient } from "@supabase/supabase-js";
 import { AUCTION_EVENT, NEXT_GAP_MS, auctionTopic, type Auction, type Last } from "@/lib/auction/types";
 import { clockLeft } from "@/lib/auction/rules";
+import { AWAY_AFTER_MS, PACE_CHECK_MS, paceOf, pollEvery, type Pace } from "@/lib/auction/quiet";
 import { readAuction, serverTime, settle } from "./api";
 
 /**
@@ -14,7 +15,10 @@ import { readAuction, serverTime, settle } from "./api";
  *   the auction at that rev (a note is only a nudge to read, so nothing a
  *   stranger sends on the channel can change what the page shows);
  *   a poll, every 3 s while the channel is not joined and every 12 s as a
- *   backstop while it is, stopped while the tab is hidden;
+ *   backstop while it is, stopped while the tab is hidden, and slower when
+ *   nothing on the auction is against a clock or it has not changed for a
+ *   while (lib/auction/quiet.ts: a note, this page's own action or the tab
+ *   coming back still read it at once);
  *   the answer to this page's own action (apply()).
  * Clocks count down against the server's time (the difference is measured
  * when the page opens), and when a lot's clock reaches zero in an auction
@@ -22,8 +26,6 @@ import { readAuction, serverTime, settle } from "./api";
  * does that once, whoever asks.
  */
 
-const POLL_JOINED_MS = 12_000;
-const POLL_ALONE_MS = 3_000;
 const MAX_REV = 1_000_000;
 const noSubscribe = () => () => {};
 
@@ -72,6 +74,10 @@ export function useAuction(initial: Auction, serverNowAtRender: number): LiveAuc
     offsetRef.current = serverNowAtRender - Date.now();
   }
   const failsRef = useRef(0);
+  // How hard this page follows the auction (lib/auction/quiet.ts). "live" until the first look, as the server rendered it.
+  const [pace, setPace] = useState<Pace>("live");
+  // Off screen for a while: the live channel is left until the tab is back.
+  const [away, setAway] = useState(false);
 
   const serverNow = useCallback(() => Date.now() + offsetRef.current, []);
 
@@ -155,8 +161,39 @@ export function useAuction(initial: Auction, serverNowAtRender: number): LiveAuc
     };
   }, []);
 
-  // The live channel: a note is a nudge to read.
+  // The pace: looked at again with every change and as time passes.
   useEffect(() => {
+    const look = () => setPace(paceOf(auction, serverNow()));
+    const first = setTimeout(look, 0);
+    const every = setInterval(look, PACE_CHECK_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, [auction, serverNow]);
+
+  // Away: off screen for two minutes. Back on screen it is here again at once.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onVisibility = () => {
+      clearTimeout(timer);
+      if (document.visibilityState === "hidden") timer = setTimeout(() => setAway(true), AWAY_AFTER_MS);
+      else setAway(false);
+    };
+    const first = setTimeout(onVisibility, 0);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearTimeout(first);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  // The live channel: a note is a nudge to read. A running auction keeps it even off screen (its sounds and its
+  // next lot still reach a tab in the background, as before); any other auction's is left once the tab is away.
+  const parked = away && pace !== "live";
+  useEffect(() => {
+    if (parked) return;
     let channel: RealtimeChannel | null = null;
     let client: RealtimeClient | null = null;
     let off = false;
@@ -187,12 +224,12 @@ export function useAuction(initial: Auction, serverNowAtRender: number): LiveAuc
       setJoined(false);
       if (client && channel) void client.removeChannel(channel);
     };
-  }, [code, read]);
+  }, [code, read, parked]);
 
-  // The poll: quick when alone, a backstop when joined, never while hidden.
+  // The poll: quick when alone, a backstop when joined, slower on a quiet auction, never while hidden.
   useEffect(() => {
     if (auction.status === "removed") return;
-    const every = joined ? POLL_JOINED_MS : POLL_ALONE_MS;
+    const every = pollEvery(pace, joined);
     const tick = () => {
       if (document.visibilityState !== "hidden") void read();
     };
@@ -207,7 +244,7 @@ export function useAuction(initial: Auction, serverNowAtRender: number): LiveAuc
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onVisible);
     };
-  }, [joined, read, auction.status]);
+  }, [joined, read, auction.status, pace]);
 
   // The clock's due: when this page's countdown reaches zero, ask the server to settle.
   const { status, paused, lot, nextAt, settings } = auction;
