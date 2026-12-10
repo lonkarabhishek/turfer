@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import * as homeModule from "./home";
 import {
   FRESH_MS,
+  NEXT_FIRST,
+  NEXT_GAMES_MAX,
   NEXT_MAX,
+  NEXT_NONE,
+  REQUESTS_HREF,
   auctionAction,
   auctionDay,
   auctionHolds,
@@ -13,12 +17,14 @@ import {
   homeCounts,
   moneyText,
   nextItems,
+  nextMore,
   orderAuctions,
   playerAs,
   playerLine,
   roleChips,
   statusWord,
   toMeHome,
+  tournamentOver,
   waitingLine,
   type MeHome,
   type MyAuction,
@@ -147,7 +153,7 @@ test("turfs contacted: the button tapped last and when, never that anyone spoke"
   assert.equal(contactedLine(HOME.contacted[1], NOW), "Call · 5 min ago");
 });
 
-test("next for you: live first, then what has a time, then what is open, then a fresh result", () => {
+test("next for you: live first, then who waits on them, then what has a time, then what is open", () => {
   const game: NextGame = { href: "/game/x", title: "Football · Kings Turf", line: "Today · 7:00 PM · Gangapur Road", kickoff: NOW + 4 * 60 * MIN };
   const items = nextItems(HOME, game, NOW);
   assert.deepEqual(
@@ -156,11 +162,11 @@ test("next for you: live first, then what has a time, then what is open, then a 
       [0, "live", "Live now · You're scoring", "Titans vs Royals"],
       [0, "auction", "Live now · Auction", "Night League"],
       [0, "live", "Live now · You're in this match", "Asha vs Ishaan"],
-      [1, "game", "Next game · in 4 h", "Football · Kings Turf"],
-      [1, "auction", "Your auction · Sun 13 Dec, 6:30 pm", "Sunday Cup"],
-      [2, "tournament", "Your tournament", "Sunday Smash League"],
+      [2, "game", "Next game · in 4 h", "Football · Kings Turf"],
+      [2, "auction", "Your auction · Sun 13 Dec, 6:30 pm", "Sunday Cup"],
+      [3, "tournament", "Your tournament", "Sunday Smash League"],
     ],
-    "six at most: the two fresh results give way",
+    "nothing that is over: the finished scorecard and both finished auctions are not in it",
   );
   assert.equal(items.length, NEXT_MAX);
   assert.deepEqual(items.map((i) => i.live), [true, true, true, false, false, false]);
@@ -168,16 +174,9 @@ test("next for you: live first, then what has a time, then what is open, then a 
   assert.deepEqual(items.map((i) => i.line), ["Cricket · Updated 1 min ago", "Sold to Royals for ₹3,000", "Badminton · Updated 3 min ago", "Today · 7:00 PM · Gangapur Road", "2 registrations waiting for your yes", "1 of 6 matches played"]);
   assert.equal(new Set(items.map((i) => i.key)).size, items.length, "each has its own key");
 
-  // Results show when there is room: a fresh one only.
+  // Only finished things: nothing is next, however fresh.
   const quiet: MeHome = { ...HOME, live: [], tournaments: [], auctions: HOME.auctions.filter((a) => a.status === "done"), tagged: HOME.tagged.filter((t) => t.status === "done") };
-  assert.deepEqual(
-    nextItems(quiet, null, NOW).map((i) => [i.rank, i.kind, i.eyebrow, i.title, i.line]),
-    [
-      [3, "result", "Scorecard · You played", "Sunday Smash", "Cricket · Finished 20 h ago"],
-      [3, "result", "Auction result", "Old Cup", "Unsold"],
-    ],
-    "the newest result first; an auction that ended 10 days ago is not news",
-  );
+  assert.deepEqual(nextItems(quiet, null, NOW), [], "a scorecard finished 20 hours ago and an auction that ended yesterday are results, not what is next");
   assert.ok(FRESH_MS === 3 * 86_400_000);
 
   // A game that has started is on now; a tournament with a match on is live; an auction with no day is open.
@@ -185,16 +184,52 @@ test("next for you: live first, then what has a time, then what is open, then a 
   assert.deepEqual(on.map((i) => [i.rank, i.eyebrow, i.line]), [
     [0, "On now · Your game", "Today · 7:00 PM · Gangapur Road"],
     [0, "Live now · Your tournament", "2 matches on now · 1 of 6 matches played"],
-    [2, "Your auction · Not started", "3 teams · 17 players"],
+    [3, "Your auction · Not started", "3 teams · 17 players"],
   ]);
   assert.deepEqual(nextItems(null, null, NOW), [], "nothing known, nothing said");
-  assert.deepEqual(nextItems(null, game, NOW).map((i) => i.kind), ["game"], "before the read is in the next game still shows");
+  assert.deepEqual(nextItems(null, game, NOW).map((i) => [i.kind, i.key]), [["game", "game"]], "before the read is in the next game still shows");
   // A player in an auction still to start, with and without a day.
   const asPlayer = { ...A("uo0bwr629fis"), organiser: false, waiting: 0, player: { ...A("aaaaaaaaaaa2").player!, status: "upcoming" as const, team: null, price: null } };
   assert.deepEqual(nextItems({ ...HOME, live: [], tagged: [], tournaments: [], auctions: [asPlayer, { ...asPlayer, code: "ccccccccccc1", at: null }] }, null, NOW).map((i) => [i.eyebrow, i.line, i.href]), [
     ["Auction · Sun 13 Dec, 6:30 pm", "You're on the players list", "/auction/uo0bwr629fis"],
     ["Auction · Not started", "You're on the players list", "/auction/ccccccccccc1"],
   ]);
+});
+
+test("a tournament that is over is not next (the site owner, 10 Dec 2026: \"our tournament is ended but i still see it\")", () => {
+  const T = HOME.tournaments[0];
+  const only = (t: typeof T) => nextItems({ ...HOME, live: [], tagged: [], auctions: [], tournaments: [t] }, null, NOW);
+  assert.deepEqual(only({ ...T, fixtures: 9, played: 9, liveNow: 0 }), [], "every match played and none on: over, so not in the list");
+  assert.deepEqual(only({ ...T, fixtures: 9, played: 8, liveNow: 0 }).map((i) => [i.eyebrow, i.line]), [["Your tournament", "8 of 9 matches played"]], "one match left: still on");
+  assert.deepEqual(only({ ...T, fixtures: 9, played: 8, liveNow: 1 }).map((i) => [i.rank, i.eyebrow]), [[0, "Live now · Your tournament"]]);
+  assert.deepEqual(only({ ...T, fixtures: 0, played: 0, liveNow: 0 }).map((i) => [i.eyebrow, i.line]), [["Your tournament", null]], "one with no matches yet is being set up, not over");
+  assert.deepEqual([tournamentOver({ fixtures: 9, played: 9, liveNow: 0 }), tournamentOver({ fixtures: 9, played: 9, liveNow: 1 }), tournamentOver({ fixtures: 0, played: 0, liveNow: 0 }), tournamentOver({ fixtures: 3, played: 2, liveNow: 0 })], [true, false, false, false]);
+  assert.deepEqual(homeCounts({ ...HOME, tournaments: [{ ...T, fixtures: 9, played: 9 }] }).tournaments, 0, "nor counted as one of theirs that is on");
+});
+
+test("their own games and join requests in the one list", () => {
+  const g = (n: number, mins: number): NextGame => ({ href: `/game/g${n}`, title: `Game ${n}`, line: `Line ${n}`, kickoff: NOW + mins * MIN });
+  const bare: MeHome = { ...HOME, live: [], tagged: [], auctions: [], tournaments: [] };
+  // Given in any order; said soonest first; one that has started is on now and the soonest still to start is "Next game".
+  const items = nextItems(bare, [g(3, 3 * 24 * 60), g(1, -10), g(2, 90), g(4, 5 * 24 * 60), g(5, 9 * 24 * 60)], NOW, { incoming: 2, sent: 1 });
+  assert.deepEqual(items.map((i) => [i.rank, i.kind, i.eyebrow, i.title, i.line, i.href]), [
+    [0, "game", "On now · Your game", "Game 1", "Line 1", "/game/g1"],
+    [1, "request", "Waiting on you", "2 players asked to join", "Say yes or no in Requests", REQUESTS_HREF],
+    [2, "game", "Next game · in 1 h", "Game 2", "Line 2", "/game/g2"],
+    [2, "game", "Your game · in 3 days", "Game 3", "Line 3", "/game/g3"],
+    [2, "game", "Your game · in 5 days", "Game 4", "Line 4", "/game/g4"],
+    [3, "request", "Your join request", "Asked to join 1 game", "Waiting for the host's yes", REQUESTS_HREF],
+  ]);
+  assert.equal(items.filter((i) => i.kind === "game").length, NEXT_GAMES_MAX, "four of their games at most: the fifth is on the Me tab");
+  assert.equal(new Set(items.map((i) => i.key)).size, items.length);
+  assert.deepEqual(nextItems(bare, [], NOW, { incoming: 1, sent: 3 }).map((i) => i.title), ["1 player asked to join", "Asked to join 3 games"]);
+  assert.deepEqual(nextItems(bare, null, NOW, { incoming: 0, sent: 0 }), []);
+  assert.deepEqual(nextItems(bare, null, NOW, { incoming: -2, sent: Number.NaN }), [], "a count that is no count is none");
+  assert.deepEqual(nextItems(null, null, NOW, { incoming: 1, sent: 0 }).map((i) => i.kind), ["request"], "requests show before the other read is in");
+  assert.equal(REQUESTS_HREF, "/dashboard?tab=requests");
+  assert.ok(NEXT_FIRST < NEXT_MAX);
+  assert.deepEqual([nextMore(1), nextMore(3)], ["Show 1 more", "Show 3 more"]);
+  assert.deepEqual(NEXT_NONE, { title: "Nothing coming up", line: "Find a game" });
 });
 
 test("countdown and the home's counts", () => {
@@ -208,6 +243,8 @@ test("no word here says book, customers or a made-up hurry", () => {
   for (const v of Object.values(homeModule)) if (typeof v === "string") said.push(v);
   for (const a of HOME.auctions) said.push(...roleChips(a), statusWord(a), playerLine(a) ?? "", playerAs(a) ?? "", auctionHolds(a), waitingLine(a) ?? "", auctionAction(a));
   for (const i of nextItems(HOME, { href: "/g", title: "Game", line: "Line", kickoff: NOW + MIN }, NOW)) said.push(i.eyebrow, i.title, i.line ?? "");
+  for (const i of nextItems(null, null, NOW, { incoming: 3, sent: 2 })) said.push(i.eyebrow, i.title, i.line ?? "");
+  said.push(nextMore(2), NEXT_NONE.title, NEXT_NONE.line);
   for (const t of HOME.contacted) said.push(contactedLine(t, NOW));
   for (const s of said) {
     assert.doesNotMatch(s, /book/i, s);
@@ -246,6 +283,5 @@ test("a team's tagged owner: the row, the words and what is next", () => {
   assert.deepEqual(next.map((n) => [n.key, n.eyebrow, n.line, n.href]), [
     ["auction:bbbbbbbbbbb1", "Live now · Auction", "You own Strikers · ₹1,000 left · 5 players", "/auction/bbbbbbbbbbb1"],
     ["auction:bbbbbbbbbbb2", "Auction · Sun 13 Dec, 6:30 pm", "You own Strikers · Purse 10,000 points", "/auction/bbbbbbbbbbb2"],
-    ["auction:bbbbbbbbbbb4", "Auction result", "You own Royals · 0 points left · 2 players", "/auction/bbbbbbbbbbb4"],
-  ], "an owner goes to the auction's page, never the desk");
+  ], "an owner goes to the auction's page, never the desk; the finished one is not next");
 });

@@ -20,12 +20,15 @@ import { progressWords } from "../tournament/about";
  * about it. Pure: the clock is passed in.
  *
  * The order of "next for you" (nextItems): what is live now first (a match
- * being scored, an auction on, a tournament with a match on), then what
- * has a time still to come, soonest first (the next game, an auction's
- * day), then what is open with no time (an auction being set up, a
- * tournament running), then a fresh result (a match or an auction that
- * ended in the last 3 days). Nothing is said that the data does not say:
- * no hurry, no made-up number, and never the word "book".
+ * being scored, an auction on, a tournament with a match on, a game that
+ * has started), then players waiting for this person's yes, then what has
+ * a time still to come, soonest first (their games, an auction's day),
+ * then what is open with no time (an auction being set up, a tournament
+ * with matches left, a join request they sent). Nothing that is over is
+ * "next" (the site owner, 10 Dec 2026: "rn our tournament is ended but i
+ * still see it"): a finished tournament, auction or scorecard is on the
+ * Me tab, never in this list. Nothing is said that the data does not
+ * say: no hurry, no made-up number, and never the word "book".
  */
 
 export type AuctionStatus = "setup" | "live" | "done";
@@ -277,7 +280,7 @@ const things = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 
 export const moneyText = (n: number, unit: MyAuction["unit"]) => (unit === "rupees" ? `₹${num(n)}` : `${num(n)} ${n === 1 ? "point" : "points"}`);
 const ROLE_WORD: Record<NonNullable<MyAuctionPlayer["role"]>, string> = { bat: "Batter", bowl: "Bowler", all: "All-rounder", wk: "Wicketkeeper" };
 
-/** A fresh result is one from the last 3 days. */
+/** A fresh result is one from the last 3 days (what public.me_home sends of finished scorecards; nothing over is in "Next for you"). */
 export const FRESH_MS = 3 * 86_400_000;
 
 // Turfs you contacted
@@ -354,7 +357,7 @@ export function orderAuctions(auctions: readonly MyAuction[], now: number): MyAu
 
 // Next for you
 
-export type NextKind = "live" | "auction" | "tournament" | "game" | "result";
+export type NextKind = "live" | "auction" | "tournament" | "game" | "request";
 export type NextItem = {
   key: string;
   kind: NextKind;
@@ -365,17 +368,31 @@ export type NextItem = {
   title: string;
   line: string | null;
   href: string;
-  /** 0 live, 1 has a time to come, 2 open with no time, 3 a fresh result. */
+  /** 0 live, 1 waiting for their yes, 2 has a time to come, 3 open with no time. */
   rank: 0 | 1 | 2 | 3;
   /** What it is sorted by inside its rank (ms): the time to come, soonest first; otherwise when it last changed, newest first. */
   at: number;
 };
 
-/** The next game, as the home already knows it (lib/queries/stats.ts nextGame), in the words this list needs. */
+/** One of their games still to play (or on now), in the words this list needs. */
 export type NextGame = { href: string; title: string; line: string; kickoff: number };
+/** Join requests: waiting on them as a host (incoming), and ones they sent that a host has not answered (sent). */
+export type NextRequests = { incoming: number; sent: number };
 
 export const NEXT_TITLE = "Next for you";
 export const NEXT_MAX = 6;
+/** Rows drawn before "Show all". */
+export const NEXT_FIRST = 3;
+/** Their own games in the list, soonest first. */
+export const NEXT_GAMES_MAX = 4;
+export const REQUESTS_HREF = "/dashboard?tab=requests";
+/** "Show 3 more": the rest of the list. */
+export const nextMore = (n: number) => `Show ${num(n)} more`;
+/** Said when nothing is on for them. */
+export const NEXT_NONE = { title: "Nothing coming up", line: "Find a game" };
+
+/** Every match of it has a result and none is being scored: it is over, whatever its status says. */
+export const tournamentOver = (t: Pick<MyTournament, "fixtures" | "played" | "liveNow">) => t.fixtures > 0 && t.played >= t.fixtures && t.liveNow === 0;
 
 const liveTitle = (l: LiveItem) => l.title || sidesTitle(l.teamA, l.teamB, sportWord(l));
 const liveSub = (l: LiveItem, now: number) => [l.title ? sidesTitle(l.teamA, l.teamB, "") : "", sportWord(l), `Updated ${agoWords(l.updatedAt, now)}`].filter(Boolean).join(" · ");
@@ -386,30 +403,32 @@ function auctionItem(a: MyAuction, now: number): NextItem | null {
   if (a.status === "live") {
     return { ...base, kind: "auction", live: true, eyebrow: `Live now · ${mine}`, line: (a.organiser ? waitingLine(a) : null) ?? ownerLine(a) ?? playerLine(a) ?? auctionHolds(a), rank: 0, at: a.updatedAt ?? 0 };
   }
-  if (a.status === "done") {
-    if (a.updatedAt === null || now - a.updatedAt > FRESH_MS) return null;
-    return { ...base, kind: "result", live: false, eyebrow: "Auction result", line: ownerLine(a) ?? playerLine(a) ?? auctionHolds(a), rank: 3, at: a.updatedAt };
-  }
+  // Over: not "next".
+  if (a.status === "done") return null;
   const day = auctionDay(a, now);
   const line = waitingLine(a) ?? (a.organiser ? auctionHolds(a) : (ownerLine(a) ?? playerLine(a) ?? auctionHolds(a)));
-  if (day && a.at) return { ...base, kind: "auction", live: false, eyebrow: `${mine} · ${day}`, line, rank: 1, at: atMs(a.at) };
-  return { ...base, kind: "auction", live: false, eyebrow: a.organiser ? "Your auction · Not started" : "Auction · Not started", line, rank: 2, at: a.updatedAt ?? 0 };
+  if (day && a.at) return { ...base, kind: "auction", live: false, eyebrow: `${mine} · ${day}`, line, rank: 2, at: atMs(a.at) };
+  return { ...base, kind: "auction", live: false, eyebrow: a.organiser ? "Your auction · Not started" : "Auction · Not started", line, rank: 3, at: a.updatedAt ?? 0 };
 }
 
-/** What is next for this person, in order, NEXT_MAX at most. */
-export function nextItems(home: MeHome | null, game: NextGame | null, now: number): NextItem[] {
+/**
+ * What is next for this person, in order, NEXT_MAX at most. games: their own games still to play, one or
+ * a list (the first NEXT_GAMES_MAX by kickoff are said). requests: join requests waiting, each said once.
+ */
+export function nextItems(home: MeHome | null, games: NextGame | readonly NextGame[] | null, now: number, requests?: NextRequests | null): NextItem[] {
   const out: NextItem[] = [];
   if (home) {
     for (const l of home.live) out.push({ key: `live:${l.code}`, kind: "live", live: true, eyebrow: "Live now · You're scoring", title: liveTitle(l), line: liveSub(l, now), href: `/live/${l.code}`, rank: 0, at: l.updatedAt });
     for (const l of home.tagged) {
+      // A finished scorecard is not "next": it is on the Me tab's Matches.
       if (l.status === "live") out.push({ key: `live:${l.code}`, kind: "live", live: true, eyebrow: "Live now · You're in this match", title: liveTitle(l), line: liveSub(l, now), href: `/live/${l.code}`, rank: 0, at: l.updatedAt });
-      else if (now - l.updatedAt <= FRESH_MS) out.push({ key: `live:${l.code}`, kind: "result", live: false, eyebrow: "Scorecard · You played", title: liveTitle(l), line: [sportWord(l), `Finished ${agoWords(l.updatedAt, now)}`].join(" · "), href: `/live/${l.code}`, rank: 3, at: l.updatedAt });
     }
     for (const a of home.auctions) {
       const item = auctionItem(a, now);
       if (item) out.push(item);
     }
     for (const t of home.tournaments) {
+      if (tournamentOver(t)) continue;
       const on = t.liveNow > 0;
       out.push({
         key: `tournament:${t.code}`,
@@ -419,17 +438,38 @@ export function nextItems(home: MeHome | null, game: NextGame | null, now: numbe
         title: t.name,
         line: [on ? `${things(t.liveNow, "match", "matches")} on now` : null, t.fixtures > 0 ? progressWords(t.played, t.fixtures) : null].filter(Boolean).join(" · ") || null,
         href: `/tournament/${t.code}`,
-        rank: on ? 0 : 2,
+        rank: on ? 0 : 3,
         at: t.updatedAt,
       });
     }
   }
-  if (game) {
+  const list = (Array.isArray(games) ? [...games] : games ? [games as NextGame] : []).sort((x, y) => x.kickoff - y.kickoff).slice(0, NEXT_GAMES_MAX);
+  // "Next game" is the soonest one still to start; the others say when.
+  const first = list.find((g) => g.kickoff > now);
+  list.forEach((game, i) => {
     const started = game.kickoff <= now;
-    out.push({ key: "game", kind: "game", live: started, eyebrow: started ? "On now · Your game" : `Next game · ${countdown(game.kickoff, now)}`, title: game.title, line: game.line, href: game.href, rank: started ? 0 : 1, at: game.kickoff });
+    out.push({
+      key: list.length === 1 ? "game" : `game:${i}:${game.href}`,
+      kind: "game",
+      live: started,
+      eyebrow: started ? "On now · Your game" : `${game === first ? "Next game" : "Your game"} · ${countdown(game.kickoff, now)}`,
+      title: game.title,
+      line: game.line,
+      href: game.href,
+      rank: started ? 0 : 2,
+      at: game.kickoff,
+    });
+  });
+  const incoming = count(requests?.incoming);
+  const sent = count(requests?.sent);
+  if (incoming > 0) {
+    out.push({ key: "requests:in", kind: "request", live: false, eyebrow: "Waiting on you", title: `${things(incoming, "player")} asked to join`, line: "Say yes or no in Requests", href: REQUESTS_HREF, rank: 1, at: now });
+  }
+  if (sent > 0) {
+    out.push({ key: "requests:out", kind: "request", live: false, eyebrow: "Your join request", title: sent === 1 ? "Asked to join 1 game" : `Asked to join ${num(sent)} games`, line: "Waiting for the host's yes", href: REQUESTS_HREF, rank: 3, at: now });
   }
   // Soonest first where there is a time to come; newest first everywhere else.
-  out.sort((x, y) => x.rank - y.rank || (x.rank === 1 ? x.at - y.at : y.at - x.at) || x.key.localeCompare(y.key));
+  out.sort((x, y) => x.rank - y.rank || (x.rank === 2 ? x.at - y.at : y.at - x.at) || x.key.localeCompare(y.key));
   return out.slice(0, NEXT_MAX);
 }
 
@@ -449,6 +489,6 @@ export function homeCounts(home: MeHome | null): { auctions: number; live: numbe
   return {
     auctions: home.auctions.filter((a) => a.status !== "done").length,
     live: home.live.length + home.tagged.filter((t) => t.status === "live").length,
-    tournaments: home.tournaments.length,
+    tournaments: home.tournaments.filter((t) => !tournamentOver(t)).length,
   };
 }

@@ -3,18 +3,16 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowUpRight, Target, Calendar, Clock, MapPin,
-  Plus, Search, Zap, Gamepad2, LogOut, Compass, Inbox, Wrench,
-} from "lucide-react";
+import { ChevronRight, Target, Plus, Search, Zap, Gamepad2, LogOut, Compass, Wrench } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { quietToken } from "@/lib/account/client";
-import { getUserStats, type UserStats } from "@/lib/queries/stats";
 import {
   getAvailableGames,
+  getGameLines,
+  getMyRequests,
+  getPendingRequestsFor,
   getUserGames,
   getUserJoinedGames,
-  getMyRequests,
 } from "@/lib/queries/games";
 import { guessCityFromAddress } from "@/lib/city";
 import type { CityLineProps } from "@/lib/cityLine";
@@ -24,8 +22,9 @@ import { UserAvatar } from "@/components/account/UserAvatar";
 import { AssignedUsernameCard } from "@/components/account/AssignedUsernameCard";
 import { askUsernameEdit } from "@/components/account/useAssignedUsername";
 import { StreakNudge } from "@/components/profile/StreakNudge";
-import { MyStatsCard } from "@/components/profile/MyStats";
+import { StatsGlance } from "@/components/profile/StatsGlance";
 import { usePlayed } from "@/components/profile/usePlayed";
+import { useMyStats } from "@/components/profile/useMyStats";
 import { PlayersBar } from "@/components/game/PlayersBar";
 import { joinedOnTapTurf, speedOf } from "@/lib/games/progress";
 import {
@@ -36,24 +35,28 @@ import {
   gameCity,
   getGameStatus,
 } from "@/lib/utils/game";
-import type { Game, GameRequest } from "@/types/game";
+import type { Game } from "@/types/game";
 import { gamePath } from "@/lib/utils/gamePath";
 import { useMeHome } from "@/components/me/useMeHome";
-import { nextItems, type NextGame } from "@/lib/me/home";
-import { HomeHero } from "@/components/home/me/HomeHero";
+import { NEXT_NONE, nextItems, type NextGame, type NextRequests } from "@/lib/me/home";
 import { NextForYou } from "@/components/home/me/NextForYou";
 import { ContactedTurfs } from "@/components/home/me/ContactedTurfs";
 
 /**
- * The signed-in home (made over on 6 Dec 2026, the site owner: "This looks
- * boring ... show whatever is happening for the person next ... which Turf
- * the person has contacted as well"). Top to bottom: a dark greeting card
- * with their numbers; "Next for you", everything that is on for them in
- * one ordered list (a live match, an auction, a tournament, the next game:
- * lib/me/home.ts nextItems); the weekly streak; quick actions; the turfs
- * they contacted; their games and the requests waiting on them; open games
- * nearby. Nothing needs a "go to dashboard" click. A brand-new account
- * with no history gets a warm "Start exploring" instead of a wall of zeros.
+ * The signed-in home. Made over on 6 Dec 2026 (the site owner: "show
+ * whatever is happening for the person next ... which Turf the person has
+ * contacted as well"), and made plain on 10 Dec 2026 ("make the Me Section
+ * and Home section for users little cleaner ... Make it ultra simple to
+ * see stats ... rn our tournament is ended but i still see it"). Top to
+ * bottom, each thing once: a short greeting; "Next for you", one list of
+ * everything live or still to come for them (their games, a match being
+ * scored, an auction, a tournament with matches left, join requests:
+ * lib/me/home.ts nextItems; never anything that is over), three rows and
+ * "Show more"; their numbers at a glance (components/profile/StatsGlance.tsx,
+ * the same card the Me tab leads with); the weekly streak's nudge; four
+ * quick actions; the turfs they contacted; open games nearby. Their own
+ * games are in the one list, not in a section of their own. A brand-new
+ * account with no history gets "Start exploring" instead of a wall of zeros.
  */
 export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLineProps }) {
   const { user, logout, signedInWith } = useAuth();
@@ -62,14 +65,15 @@ export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLine
   // a city change re-renders the page with new props.
   const city = scope.kind === "city" ? { id: scope.id, label: scope.label } : null;
   const scopeId = city?.id ?? null;
-  const [stats, setStats] = useState<UserStats | null>(null);
   const [upcoming, setUpcoming] = useState<Game[]>([]);
+  const [everPlayed, setEverPlayed] = useState(false);
   const [tonight, setTonight] = useState<Game[]>([]);
-  const [requests, setRequests] = useState<GameRequest[]>([]);
+  // Join requests waiting: on them as a host, and ones they sent. They arrive after the page (a read of their own).
+  const [requests, setRequests] = useState<NextRequests>({ incoming: 0, sent: 0 });
   const [loading, setLoading] = useState(true);
-  // Played games only (the passport's counts), so each number says what the passport and the public
-  // profile say, and matches what it opens. A dash until they are in.
+  // Played games only (the passport's counts) and their cricket: what the stats card shows, shared with the Me tab.
   const played = usePlayed();
+  const { career } = useMyStats();
   // Their auctions, the turfs they contacted, live matches and tournaments (GET /api/me/home), shared with the Me tab.
   const me = useMeHome();
   // Read once per mount (this page is drawn in the browser only, once the sign-in is known).
@@ -78,13 +82,13 @@ export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLine
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
+    // Read quietly: the home never signs anyone out.
+    const token = quietToken(signedInWith);
     (async () => {
-      const [s, hosted, joined, reqs, allOpen] = await Promise.all([
-        getUserStats(user.id),
+      const [hosted, joined, reqs, allOpen] = await Promise.all([
         getUserGames(user.id),
         getUserJoinedGames(user.id),
-        // Read quietly: the home never signs anyone out.
-        getMyRequests(quietToken(signedInWith)),
+        getMyRequests(token),
         getAvailableGames({}),
       ]);
       if (cancelled) return;
@@ -95,7 +99,8 @@ export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLine
         filterNonExpiredGames(mine).filter((g) => {
           if (seen.has(g.id)) return false;
           seen.add(g.id);
-          return true;
+          // A game called off is not coming up.
+          return g.status !== "cancelled";
         })
       );
 
@@ -110,32 +115,44 @@ export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLine
       };
       const notMine = active.filter((g) => !seen.has(g.id) && inCity(g)).slice(0, 3);
 
-      const pending = (reqs.data ?? []).filter((r) => r.status === "pending");
-
-      setStats(s);
       setUpcoming(upcomingMine);
+      setEverPlayed(mine.length > 0);
       setTonight(notMine);
-      setRequests(pending);
       setLoading(false);
+
+      // Who waits: players on the games they host that are not over, and their own requests no host has
+      // answered, for games that are still to come (a request for a game that is over or gone waits on nobody).
+      const hosting = (hosted.data ?? []).filter((g) => getGameStatus(g) !== "expired" && g.status !== "cancelled").map((g) => g.id);
+      const asked = [...new Set((reqs.data ?? []).filter((r) => r.status === "pending").map((r) => r.game_id))];
+      try {
+        const [inc, lines] = await Promise.all([getPendingRequestsFor(token, hosting), asked.length > 0 ? getGameLines(asked) : Promise.resolve({ data: [], error: null })]);
+        if (cancelled) return;
+        const open = new Set((lines.data ?? []).filter((g) => getGameStatus(g) !== "expired").map((g) => g.id));
+        setRequests({ incoming: inc.data.length, sent: (reqs.data ?? []).filter((r) => r.status === "pending" && open.has(r.game_id)).length });
+      } catch {
+        // Not read: nothing is said about requests.
+      }
     })();
     return () => { cancelled = true; };
   }, [user?.id, scopeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The next game in the words "Next for you" needs.
-  const nextGame = useMemo<NextGame | null>(() => {
-    const g = stats?.nextGame;
-    if (!g) return null;
-    const kickoff = new Date(`${g.date}T${g.start_time}`);
-    const place = (g.turfs?.address || g.venue_address || "").split(",")[0].trim();
-    return {
-      href: gamePath(g),
-      title: `${g.sport} · ${g.turfs?.name || g.venue_name || g.title}`,
-      line: [formatKickoff(kickoff), formatTime(kickoff), place].filter(Boolean).join(" · "),
-      kickoff: kickoff.getTime(),
-    };
-  }, [stats]);
+  // Their games still to play, in the words "Next for you" needs.
+  const nextGames = useMemo<NextGame[]>(
+    () =>
+      upcoming.map((g) => {
+        const kickoff = new Date(`${g.date}T${g.start_time}`);
+        const place = (g.turfs?.address || g.venue_address || "").split(",")[0].trim();
+        return {
+          href: gamePath(g),
+          title: `${g.sport} · ${g.turfs?.name || g.venue_name || g.title}`,
+          line: [formatKickoff(kickoff), formatTime(kickoff), place].filter(Boolean).join(" · "),
+          kickoff: kickoff.getTime(),
+        };
+      }),
+    [upcoming],
+  );
   const home = me?.home ?? null;
-  const next = useMemo(() => nextItems(home, nextGame, now), [home, nextGame, now]);
+  const next = useMemo(() => nextItems(home, nextGames, now, requests), [home, nextGames, now, requests]);
 
   if (!user) return null;
 
@@ -149,9 +166,10 @@ export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLine
   const contacted = home?.contacted ?? [];
   const hasActivity =
     ready && (
-      (stats?.totalGames ?? 0) > 0 ||
-      upcoming.length > 0 ||
-      requests.length > 0 ||
+      everPlayed ||
+      (played?.games ?? 0) > 0 ||
+      (played?.medals.length ?? 0) > 0 ||
+      career !== null ||
       next.length > 0 ||
       contacted.length > 0
     );
@@ -164,14 +182,18 @@ export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLine
       {/* Same gutter and left edge as every shared section below. */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 sm:pt-8">
         <div className="max-w-3xl">
-        {/* ─── Greeting and their numbers ───────────────────── */}
-        <HomeHero
-          firstName={firstName}
-          dayLine={`${dayLabel} · ${dateLabel}${city ? ` · ${city.label}` : ""}`}
-          name={user.name}
-          photo={user.profile_image_url}
-          played={played ? { games: played.games, people: played.people, sports: played.sports } : null}
-        />
+        {/* ─── Greeting ─────────────────────────────────────── */}
+        <header className="mb-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[12px] font-medium text-primary-500">{`${dayLabel} · ${dateLabel}${city ? ` · ${city.label}` : ""}`}</p>
+            <h1 className="mt-0.5 font-display text-[30px] font-bold leading-tight tracking-tight text-primary-900 sm:text-4xl">
+              Hey <span className="text-accent-700 [overflow-wrap:anywhere]">{firstName}</span>
+            </h1>
+          </div>
+          <Link href="/dashboard" aria-label="Open Me" className="shrink-0 rounded-full ring-2 ring-accent-500/30 transition-shadow hover:ring-accent-500/60 focus-neon">
+            <UserAvatar src={user.profile_image_url} name={user.name} size={48} />
+          </Link>
+        </header>
         <div className="mb-5">
           <CityLine {...line} />
         </div>
@@ -192,24 +214,23 @@ export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLine
         {/* ─── Loading skeleton ─────────────────────────────── */}
         {!ready ? (
           <>
-            <div className="h-36 rounded-3xl bg-primary-100 animate-pulse mb-4" />
-            <div className="grid grid-cols-4 gap-2 mb-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-20 rounded-2xl bg-primary-100 animate-pulse" />
-              ))}
-            </div>
+            <div className="h-40 rounded-2xl bg-primary-100 animate-pulse mb-4" />
+            <div className="h-24 rounded-2xl bg-primary-100 animate-pulse mb-4" />
           </>
         ) : hasActivity ? (
           <>
-            {/* ─── Next for you: what is live, what is coming, what just ended ─── */}
+            {/* ─── Next for you: what is live and what is coming, never what is over ─── */}
             {next.length > 0 ? (
-              <NextForYou items={next} more={home && (home.auctions.length > 0 || home.tournaments.length > 0 || home.live.length > 0) ? { href: "/dashboard?tab=matches", label: "All in Me" } : null} />
+              <NextForYou items={next} more={{ href: "/dashboard", label: "All in Me" }} />
             ) : (
               <NothingNext />
             )}
 
-            {/* ─── The weekly streak, from played games ─────── */}
-            <StreakNudge className="mb-6" />
+            {/* ─── Their numbers at a glance: the Me tab's own card ─── */}
+            <StatsGlance className="mb-4" play={{ href: "/dashboard?tab=passport" }} cricket={{ href: "/dashboard?tab=matches#stats" }} />
+
+            {/* ─── The weekly streak, only when it needs a game this week (the number itself is on the card above) ─── */}
+            <StreakNudge className="mb-4" atRisk />
 
             {/* ─── Quick actions ────────────────────────────── */}
             <div className="grid grid-cols-4 gap-2 sm:gap-3 mb-8">
@@ -222,58 +243,19 @@ export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLine
             {/* ─── Turfs they tapped Call or WhatsApp on ─────── */}
             <ContactedTurfs turfs={contacted} now={now} />
 
-            {/* ─── Their cricket stats, once a match scored live tagged them (lib/stats): nothing otherwise ─── */}
-            <MyStatsCard href="/dashboard?tab=matches#stats" className="mb-7" />
-
-            {/* ─── Your upcoming games ──────────────────────── */}
-            {upcoming.length > 0 && (
-              <Section title="Your games" caption={`${upcoming.length} scheduled`}>
-                <div className="space-y-3">
-                  {upcoming.slice(0, 4).map((g) => <ClassyGameCard key={g.id} game={g} owned />)}
-                </div>
-              </Section>
-            )}
-
-            {/* ─── Pending requests ─────────────────────────── */}
-            {requests.length > 0 && (
-              <Section title="Waiting on you" caption={`${requests.length} pending`} icon={<Inbox className="w-4 h-4" />}>
-                <div className="space-y-2">
-                  {requests.slice(0, 3).map((r) => (
-                    <Link
-                      key={r.id}
-                      href={gamePath({ id: r.game_id })}
-                      className="block group focus-neon rounded-2xl"
-                    >
-                      <div className="flex items-center justify-between rounded-2xl border border-hot-500/30 bg-white px-4 py-3 hover:border-hot-500 transition-colors">
-                        <div className="min-w-0">
-                          <p className="text-[14px] font-semibold text-primary-800 leading-tight">
-                            Someone wants to join
-                          </p>
-                          <p className="text-[12px] text-primary-500 mt-0.5 truncate">
-                            {r.note ? `"${r.note}"` : "Tap to review"}
-                          </p>
-                        </div>
-                        <ArrowUpRight className="w-4 h-4 text-hot-500 shrink-0" />
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </Section>
-            )}
-
-            {/* ─── Discover: games happening tonight ───────── */}
-            <Section title={city ? `Open games in ${city.label}` : "Open games across India"} caption={tonight.length > 0 ? "Join in one tap" : ""} icon={<Compass className="w-4 h-4" />}>
+            {/* ─── Discover: open games nearby ───────── */}
+            <Section title={city ? `Open games in ${city.label}` : "Open games across India"} more={tonight.length > 0 ? { href: "/games", label: "All games" } : null}>
               {tonight.length === 0 ? (
                 <EmptyLine>
                   Nothing open right now.{" "}
-                  <Link href="/game/create" className="font-bold text-accent-600 hover:text-accent-700">
-                    Host one? →
+                  <Link href="/game/create" className="font-bold text-accent-700 hover:text-accent-800">
+                    Host one
                   </Link>
                 </EmptyLine>
               ) : (
-                <div className="space-y-3">
-                  {tonight.map((g) => <ClassyGameCard key={g.id} game={g} />)}
-                </div>
+                <ul className="divide-y divide-primary-100 overflow-hidden rounded-2xl border border-primary-200 bg-white">
+                  {tonight.map((g) => <OpenGameRow key={g.id} game={g} />)}
+                </ul>
               )}
             </Section>
           </>
@@ -284,7 +266,7 @@ export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLine
 
         {/* ─── Profile / logout chip ────────────────────────── */}
         <div className="mt-8 mb-10 flex items-center justify-between border-t border-primary-200 pt-5">
-          <Link href="/dashboard?tab=profile" className="flex items-center gap-2.5 min-w-0 rounded-xl focus-neon hover:opacity-90">
+          <Link href="/dashboard?tab=profile" className="flex min-h-11 items-center gap-2.5 min-w-0 rounded-xl focus-neon hover:opacity-90">
             <UserAvatar src={user.profile_image_url} name={user.name} size={36} />
             <div className="min-w-0">
               <p className="text-[14px] font-semibold text-primary-800 leading-none">{user.name}</p>
@@ -308,13 +290,12 @@ export function LoggedInHome({ scope, line }: { scope: HomeScope; line: CityLine
 /** Nothing is on for them: one quiet way in to the games list. */
 function NothingNext() {
   return (
-    <Link href="/games" className="block group focus-neon rounded-2xl mb-6">
-      <div className="rounded-2xl border-2 border-dashed border-primary-200 hover:border-accent-500 bg-primary-50 p-5 transition-colors">
-        <p className="text-[12px] font-medium text-primary-500 mb-1">Nothing on your schedule</p>
-        <p className="text-[15px] text-primary-800">
-          <span className="font-semibold group-hover:text-accent-600 transition-colors">Find a game →</span>
-        </p>
-      </div>
+    <Link href="/games" className="group mb-6 flex min-h-[64px] items-center justify-between gap-3 rounded-2xl border border-dashed border-primary-300 bg-white px-4 py-3 transition-colors hover:border-accent-500 focus-neon">
+      <span className="min-w-0">
+        <span className="block text-[13px] font-medium text-primary-500">{NEXT_NONE.title}</span>
+        <span className="block text-[15px] font-semibold text-primary-900 group-hover:text-accent-700">{NEXT_NONE.line}</span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-primary-400" aria-hidden />
     </Link>
   );
 }
@@ -323,20 +304,15 @@ function NothingNext() {
 // Section wrapper
 // ────────────────────────────────────────────────────────────
 
-function Section({ title, caption, icon, children }: { title: string; caption?: string; icon?: React.ReactNode; children: React.ReactNode }) {
+function Section({ title, more, children }: { title: string; more?: { href: string; label: string } | null; children: React.ReactNode }) {
   return (
     <section className="mb-7">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          {icon && <span className="text-accent-600">{icon}</span>}
-          <p className="font-display text-lg text-primary-800 leading-none">
-            {title}
-          </p>
-        </div>
-        {caption && (
-          <p className="text-[11px] font-mono text-primary-500">
-            {caption}
-          </p>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 className="font-display text-lg font-bold leading-none text-primary-900">{title}</h2>
+        {more && (
+          <Link href={more.href} className="inline-flex min-h-11 items-center text-[13px] font-semibold text-accent-700 hover:underline">
+            {more.label}
+          </Link>
         )}
       </div>
       {children}
@@ -346,121 +322,59 @@ function Section({ title, caption, icon, children }: { title: string; caption?: 
 
 function EmptyLine({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border-2 border-dashed border-primary-200 bg-primary-50 p-4">
+    <div className="rounded-2xl border border-dashed border-primary-300 bg-white p-4">
       <p className="text-[13px] text-primary-600 text-center">{children}</p>
     </div>
   );
 }
 
 // ────────────────────────────────────────────────────────────
-// Classy game card (used for your games + discovery)
+// One open game, as a row of the list
 // ────────────────────────────────────────────────────────────
 
-function ClassyGameCard({ game, owned = false }: { game: Game; owned?: boolean }) {
+function OpenGameRow({ game }: { game: Game }) {
   const spotsLeft = game.max_players - game.current_players;
   const isFull = spotsLeft <= 0;
-  const isTight = spotsLeft > 0 && spotsLeft <= 2;
   const status = getGameStatus(game);
-  // Read once per mount (this card is drawn in the browser only, after the games are fetched).
-  const [kickoffNow] = useState(() => Date.now());
+  // Read once per mount (this row is drawn in the browser only, after the games are fetched).
+  const [rowNow] = useState(() => Date.now());
 
   return (
-    <Link href={gamePath(game)} className="block group focus-neon rounded-2xl">
-      <article
-        className={`relative overflow-hidden rounded-2xl border bg-white transition-all ${
-          isFull
-            ? "border-primary-200 opacity-70"
-            : "border-primary-200 hover:border-accent-500 hover:shadow-card-hover"
-        }`}
-      >
-        {/* Left accent bar — hot for live, green otherwise */}
-        <div
-          className={`absolute left-0 top-0 bottom-0 w-1 ${
-            isFull ? "bg-primary-200" : status === "live" ? "bg-hot-500" : "bg-accent-500"
-          }`}
-          aria-hidden
-        />
-        <div className="p-4 pl-5 sm:p-5 sm:pl-6">
-          {/* Top row: sport + status pill */}
-          <div className="flex items-center justify-between mb-2 gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1 bg-accent-500 text-white text-[10px] font-bold px-2.5 py-1 rounded-full">
-                <Zap className="w-3 h-3" strokeWidth={2.75} />
-                {game.sport}
-              </span>
-              {owned && (
-                <span className="text-[10px] font-semibold text-primary-600 bg-primary-100 border border-primary-200 px-2 py-0.5 rounded-full">
-                  Yours
-                </span>
-              )}
-            </div>
-            <span
-              className={`text-[10px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${
-                status === "live"
-                  ? "bg-hot-500 text-white shadow-hot"
-                  : isFull
-                  ? "bg-primary-100 text-primary-400"
-                  : isTight
-                  ? "bg-hot-500/10 text-hot-600 border border-hot-500/40"
-                  : "bg-accent-50 text-accent-700 border border-accent-500/40"
-              }`}
-            >
-              {status === "live" ? "Live now" : isFull ? "Full" : `${spotsLeft} left`}
-            </span>
-          </div>
-
-          {/* Turf name — big display type for that classy feel */}
-          <h3 className="font-display text-xl sm:text-2xl text-primary-800 leading-tight truncate group-hover:text-accent-600 transition-colors">
+    <li>
+      <Link href={gamePath(game)} className="group block px-4 py-3 transition-colors hover:bg-primary-50 focus-neon">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 truncate text-[15px] font-semibold leading-snug text-primary-900 group-hover:text-accent-700">
             {game.turfs?.name || game.venue_name || game.title}
-          </h3>
-
-          {(game.turfs?.address || game.venue_address) && (
-            <p className="text-[12px] text-primary-500 mt-1 flex items-center gap-1 truncate">
-              <MapPin className="w-3 h-3 flex-shrink-0 text-primary-400" />
-              <span className="truncate">{(game.turfs?.address || game.venue_address || "").split(",").slice(0, 2).join(",")}</span>
-            </p>
-          )}
-
-          {/* Meta row */}
-          <div className="mt-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 text-[12px] text-primary-700 min-w-0">
-              <span className="inline-flex items-center gap-1 font-mono tabular">
-                <Calendar className="w-3.5 h-3.5 text-primary-400" />
-                {formatDate(game.date)}
-              </span>
-              <span className="inline-flex items-center gap-1 font-mono tabular">
-                <Clock className="w-3.5 h-3.5 text-primary-400" />
-                {formatTimeSlot(game.start_time, game.end_time)}
-              </span>
-            </div>
-            <span className="font-display text-lg tabular tracking-tight text-primary-800 shrink-0">
-              {game.price_per_player > 0 ? `₹${game.price_per_player}` : "Free"}
-            </span>
-          </div>
-
-          {/* Players: the count, and the shared bar ("Filling fast" only when it is: lib/games/progress.ts). */}
-          <div className="mt-3 flex items-center gap-2">
-            <span className="text-[10px] font-mono tabular text-primary-500 w-10 shrink-0">
-              {game.current_players}/{game.max_players}
-            </span>
-            <PlayersBar
-              current={game.current_players}
-              max={game.max_players}
-              size="tile"
-              className="flex-1 min-w-0 !h-5"
-              speed={speedOf({
-                current: game.current_players,
-                max: game.max_players,
-                closed: status !== "upcoming" || game.status === "cancelled" || game.status === "completed",
-                now: kickoffNow,
-                createdAt: game.created_at,
-                joined: joinedOnTapTurf(game),
-              })}
-            />
-          </div>
-        </div>
-      </article>
-    </Link>
+          </span>
+          <span className={`shrink-0 text-[12px] font-bold ${status === "live" ? "text-hot-600" : isFull ? "text-primary-500" : "text-accent-700"}`}>
+            {status === "live" ? "On now" : isFull ? "Full" : `${spotsLeft} left`}
+          </span>
+        </span>
+        <span className="mt-0.5 block truncate text-[13px] leading-snug text-primary-600">
+          {[game.sport, formatDate(game.date), formatTimeSlot(game.start_time, game.end_time), game.price_per_player > 0 ? `₹${game.price_per_player}` : "Free"].join(" · ")}
+        </span>
+        {/* Players: the count, and the shared bar ("Filling fast" only when it is: lib/games/progress.ts). */}
+        <span className="mt-2 flex items-center gap-2">
+          <span className="w-10 shrink-0 text-[11px] tabular-nums text-primary-500">
+            {game.current_players}/{game.max_players}
+          </span>
+          <PlayersBar
+            current={game.current_players}
+            max={game.max_players}
+            size="tile"
+            className="flex-1 min-w-0 !h-5"
+            speed={speedOf({
+              current: game.current_players,
+              max: game.max_players,
+              closed: status !== "upcoming" || game.status === "cancelled" || game.status === "completed",
+              now: rowNow,
+              createdAt: game.created_at,
+              joined: joinedOnTapTurf(game),
+            })}
+          />
+        </span>
+      </Link>
+    </li>
   );
 }
 
@@ -472,9 +386,9 @@ function QuickAction({ href, icon, label, primary = false }: { href: string; ico
   return (
     <Link
       href={href}
-      className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl py-4 px-2 min-h-[86px] transition-all active:scale-[0.97] focus-neon ${
+      className={`flex flex-col items-center justify-center gap-1 rounded-2xl py-3 px-2 min-h-[68px] transition-colors focus-neon ${
         primary
-          ? "bg-accent-500 hover:bg-accent-600 text-white shadow-neon"
+          ? "bg-accent-600 hover:bg-accent-700 text-white"
           : "bg-white border border-primary-200 text-primary-800 hover:border-accent-500"
       }`}
     >

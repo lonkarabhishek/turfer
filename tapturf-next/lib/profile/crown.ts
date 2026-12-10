@@ -3,11 +3,12 @@ import { MEDALS, type MedalDef } from "./medals";
 /**
  * The medals on the Me card (the site owner, 23 Nov 2026: "Put top 4-6
  * medals in the whitespace above next to the user name and profile pics"):
- * the player's best earned medals, six at most, set in an arc over their
- * photo on the card's green band, the best nearest the top and the rest
- * out to either side, so one medal sits centred and any number is even on
- * both sides. Which medals and where each goes; the drawing is
- * components/dashboard/MedalCrown.tsx. Pure, relative imports only
+ * the player's best earned medals, six at most. Since 10 Dec 2026 ("Me
+ * section should super simple and sleek") they are one row under the name,
+ * best first, drawn by components/dashboard/DashboardClient.tsx: this file
+ * says which medals (crownMedals) and what the row says (crownLabel). The
+ * arc they first sat in over the photo (crownAngles, crownPoint) is kept
+ * and tested, and drawn nowhere now. Pure, relative imports only
  * (npm run test:profile).
  */
 

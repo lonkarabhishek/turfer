@@ -1,19 +1,22 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { CalendarClock, ChevronRight, Gavel, Medal, Radio, Trophy } from "lucide-react";
-import { NEXT_TITLE, type NextItem, type NextKind } from "@/lib/me/home";
+import { CalendarClock, ChevronDown, ChevronRight, Gavel, Inbox, Radio, Trophy } from "lucide-react";
+import { NEXT_FIRST, NEXT_TITLE, nextMore, type NextItem, type NextKind } from "@/lib/me/home";
 
 /**
  * "Next for you" on the signed-in home: what is on for this person, in the
- * order lib/me/home.ts nextItems puts it (live first, then what has a time
- * to come, then what is open, then a fresh result). The first one is drawn
- * large; the rest are rows of one card. A live one carries a dot that
- * pulses (still under prefers-reduced-motion) and says "Live now" in
- * words, so colour is never the only sign. Markup only.
+ * order lib/me/home.ts nextItems puts it (live first, then who waits on
+ * them, then what has a time to come, then what is open; never anything
+ * that is over). Something live right now is drawn large at the top; the
+ * rest are rows of one card, the first NEXT_FIRST of them with "Show N
+ * more" for the others. A live one carries a dot that pulses (still under
+ * prefers-reduced-motion) and says "Live now" in words, so colour is
+ * never the only sign.
  */
 
-const ICON: Record<NextKind, React.ComponentType<{ className?: string; strokeWidth?: number }>> = { live: Radio, auction: Gavel, tournament: Trophy, game: CalendarClock, result: Medal };
+const ICON: Record<NextKind, React.ComponentType<{ className?: string; strokeWidth?: number }>> = { live: Radio, auction: Gavel, tournament: Trophy, game: CalendarClock, request: Inbox };
 
 function LiveDot() {
   return (
@@ -54,7 +57,7 @@ function Row({ item }: { item: NextItem }) {
   return (
     <li>
       <Link href={item.href} className="group flex min-h-[64px] items-center gap-3 px-4 py-3 transition-colors hover:bg-primary-50 focus-neon" data-next={item.kind}>
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${item.live ? "bg-hot-500/10 text-hot-600" : item.kind === "result" ? "bg-primary-100 text-primary-700" : "bg-accent-50 text-accent-700"}`} aria-hidden>
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${item.live ? "bg-hot-500/10 text-hot-600" : "bg-accent-50 text-accent-700"}`} aria-hidden>
           <Icon className="h-5 w-5" strokeWidth={2} />
         </span>
         <span className="min-w-0 flex-1">
@@ -72,11 +75,17 @@ function Row({ item }: { item: NextItem }) {
 }
 
 export function NextForYou({ items, more }: { items: NextItem[]; more?: { href: string; label: string } | null }) {
+  const [all, setAll] = useState(false);
   if (items.length === 0) return null;
-  const [lead, ...rest] = items;
+  // Only something on right now is drawn large.
+  const lead = items[0].live ? items[0] : null;
+  const rest = lead ? items.slice(1) : items;
+  const room = Math.max(0, NEXT_FIRST - (lead ? 1 : 0));
+  const shown = all ? rest : rest.slice(0, room);
+  const hidden = rest.length - shown.length;
   return (
     <section className="mb-6" aria-label={NEXT_TITLE} data-next-for-you>
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-2 flex items-center justify-between">
         <h2 className="font-display text-lg font-bold leading-none text-primary-900">{NEXT_TITLE}</h2>
         {more && (
           <Link href={more.href} className="inline-flex min-h-11 items-center text-[13px] font-semibold text-accent-700 hover:underline">
@@ -84,13 +93,19 @@ export function NextForYou({ items, more }: { items: NextItem[]; more?: { href: 
           </Link>
         )}
       </div>
-      <Lead item={lead} />
-      {rest.length > 0 && (
-        <ul className="mt-3 divide-y divide-primary-100 overflow-hidden rounded-2xl border border-primary-200 bg-white">
-          {rest.map((item) => (
+      {lead && <Lead item={lead} />}
+      {shown.length > 0 && (
+        <ul className={`${lead ? "mt-3 " : ""}divide-y divide-primary-100 overflow-hidden rounded-2xl border border-primary-200 bg-white`}>
+          {shown.map((item) => (
             <Row key={item.key} item={item} />
           ))}
         </ul>
+      )}
+      {hidden > 0 && (
+        <button type="button" data-next-more onClick={() => setAll(true)} className="mt-1 inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg px-1 text-[13px] font-semibold text-accent-700 hover:text-accent-800 focus-neon">
+          {nextMore(hidden)}
+          <ChevronDown className="h-4 w-4" aria-hidden />
+        </button>
       )}
     </section>
   );

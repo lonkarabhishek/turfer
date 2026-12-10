@@ -21,20 +21,17 @@ import { ProfileSection } from "./ProfileSection";
 import { NotificationsPrompt } from "./NotificationsPrompt";
 import { PushSwitch } from "@/components/push/PushSwitch";
 import { useMeData } from "./useMeData";
-import { PassportEntry } from "@/components/profile/PassportEntry";
 import { MyImport } from "@/components/profile/MyImport";
 import { MyStats, MyStatsHow } from "@/components/profile/MyStats";
-import { StatsEntry } from "@/components/profile/StatsEntry";
-import { turfersMeaning, turfersWord } from "@/lib/profile/turfers";
+import { StatsGlance } from "@/components/profile/StatsGlance";
+import { MedalArt } from "@/components/profile/MedalArt";
 import { PassportTab } from "@/components/profile/PassportTab";
 import { StreakLine } from "@/components/profile/StreakNudge";
 import { StreakButton, useDismiss } from "@/components/profile/StreakChip";
 import { usePlayed } from "@/components/profile/usePlayed";
-import { crownMedals } from "@/lib/profile/crown";
+import { crownLabel, crownMedals } from "@/lib/profile/crown";
 import { streakShown } from "@/lib/profile/streak";
-import type { PassportResponse } from "@/lib/profile/types";
 import { ME_TABS, WIDE_ONLY, badgeText, countWord, meTab, meTabHref, type MeTabKey } from "@/lib/dashboard/tabs";
-import { MedalCrown } from "./MedalCrown";
 import { MyMatches } from "./MyMatches";
 import { useMatches } from "./useMatches";
 import { useMeHome } from "@/components/me/useMeHome";
@@ -48,15 +45,19 @@ const TABS = ME_TABS.map((t) => ({ ...t, icon: ICONS[t.key] }));
 type TabKey = MeTabKey;
 
 /**
- * The Me tab (/dashboard): who you are on TapTurf (your picture with
- * your best medals in an arc over it, name, username with your weekly
- * streak beside it, tick and city, with numbers from your own games and a
- * way into your passport), then your games, the requests you sent, your
- * matches from the free tools, alerts, profile settings and the passport,
- * each with its count. ?tab= picks the section, as before. Two columns on
- * a wide screen: the card stays put while the section scrolls. While the
- * passport is open the card's numbers are the passport's (played, Turfers,
- * medals), so no two numbers on the screen count different things.
+ * The Me tab (/dashboard), made plain on 10 Dec 2026 (the site owner: "Me
+ * section should super simple and sleek ... Make it ultra simple to see
+ * stats"). One card says who you are and how you are doing: your picture
+ * beside your name, username (with your weekly streak) and city; your best
+ * medals in one row; then your numbers at a glance
+ * (components/profile/StatsGlance.tsx, the card the signed-in home shows
+ * too): what you did on TapTurf, opening the Passport, and your cricket,
+ * opening the full stats. Under it your games, the requests you sent,
+ * your matches from the free tools, alerts, profile settings and the
+ * passport, each with its count. ?tab= picks the section, as before. Two
+ * columns on a wide screen: the card stays put while the section scrolls.
+ * Hosted, Joined and how many are coming up are said once, on the Games
+ * section's own pills and badge, not on the card as well.
  */
 export function DashboardClient() {
   const { user, loading, login, logout, signedInWith } = useAuth();
@@ -128,17 +129,13 @@ function Me({
   const streakBox = useRef<HTMLDivElement>(null);
   const closeStreak = useCallback(() => setStreakOpen(false), []);
   useDismiss(streakBox, streakOpen, closeStreak);
-  // All of their games first (hosted and joined together, each once); their own pick, or the card's Hosted or Joined, wins.
+  // All of their games first (hosted and joined together, each once); their own pick wins.
   const [view, setView] = useState<GamesView>("all");
   const [photoOpen, setPhotoOpen] = useState(false);
   const [photoNote, setPhotoNote] = useState("");
   const city = useCityChoice();
   // The username TapTurf gave them, until they keep it or pick another: shown to them only, never a link.
   const given = useAssignedUsername();
-  const [passport, setPassport] = useState<PassportResponse | null>(null);
-  const onPassport = tab === "passport";
-  // Before a first game the passport's own card says so: no row of zeros up here as well.
-  const passportEmpty = !!passport && passport.passport.numbers.games === 0 && !passport.passport.medals.some((m) => m.earned);
   // part: a section of the passport to land on ("medals", "played-with", "streak"). Open already: scroll there now;
   // else the passport scrolls to the address's hash once it is drawn (PassportTab).
   const openPassport = (part?: string) => {
@@ -168,10 +165,6 @@ function Me({
     return () => clearTimeout(t);
   }, [photoNote]);
 
-  const showGames = (v?: GamesView) => {
-    if (v) setView(v);
-    pick("games");
-  };
   const logout = async () => {
     await onLogout();
     window.location.href = "/";
@@ -249,89 +242,77 @@ function Me({
       <div className="lg:grid lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-8 lg:items-start">
         {/* ─── You ─────────────────────────────────────────────── */}
         <aside className="lg:sticky lg:top-24 space-y-3">
-          <section aria-labelledby="me-name" className="relative overflow-hidden rounded-3xl bg-white shadow-elevated">
-            {/* With medals the band is a little taller and they sit on it in an arc over the photo (the pitch's centre
-                circle and line give way to them); with none it is the band it always was. */}
-            <div className={`${crown.length ? "h-24" : "h-20"} bg-gradient-to-br from-accent-500 via-accent-600 to-accent-800`} aria-hidden>
-              <svg viewBox="0 0 320 80" preserveAspectRatio="none" className="w-full h-full opacity-20">
-                <path d="M0 60 Q80 20 160 50 T320 30" fill="none" stroke="#fff" strokeWidth="2" />
-                {crown.length === 0 && (
-                  <>
-                    <circle cx="160" cy="40" r="26" fill="none" stroke="#fff" strokeWidth="2" />
-                    <path d="M160 0v80" stroke="#fff" strokeWidth="2" />
-                  </>
-                )}
-              </svg>
-            </div>
-            <div className="px-5 pb-5 -mt-12 text-center">
-              <div className="relative inline-block">
-                <MedalCrown medals={crown} onOpen={() => openPassport("medals")} />
+          <section aria-labelledby="me-name" data-me-card className="overflow-hidden rounded-3xl border border-primary-200 bg-white shadow-soft">
+            <div className="p-4 sm:p-5">
+              {/* Who: the photo beside the name, the username with the streak, and the city. */}
+              <div className="flex items-center gap-4">
                 <button
                   type="button"
                   onClick={() => setPhotoOpen(true)}
                   aria-label={user.profile_image_url ? "Change your profile photo" : "Add a profile photo"}
-                  className="relative z-10 block rounded-full focus-neon"
+                  className="relative shrink-0 rounded-full focus-neon"
                 >
-                  <UserAvatar src={user.profile_image_url} name={user.name} size={96} eager className="ring-4 ring-white shadow-card" />
-                  <span className="absolute bottom-0.5 right-0.5 grid place-items-center w-8 h-8 rounded-full bg-primary-900 text-white ring-[3px] ring-white" aria-hidden>
-                    <Camera className="w-4 h-4" />
+                  <UserAvatar src={user.profile_image_url} name={user.name} size={72} eager className="ring-1 ring-primary-200" />
+                  <span className="absolute -bottom-0.5 -right-0.5 grid h-7 w-7 place-items-center rounded-full bg-primary-900 text-white ring-2 ring-white" aria-hidden>
+                    <Camera className="h-3.5 w-3.5" />
                   </span>
                 </button>
-              </div>
-              <h1 id="me-name" className="mt-2 font-display text-[26px] leading-tight text-primary-900 break-words">
-                <NameWithTick name={user.name || "You"} ticked={user.verified === true} />
-              </h1>
-              {/* Each link a 44 px tap. The username and the streak beside it stay on one line: a long username is cut, the streak never leaves. */}
-              <div ref={streakBox}>
-              <div className="mt-0.5 flex flex-wrap items-center justify-center gap-x-3 text-[14px] text-primary-500">
-                <span className="inline-flex max-w-full min-w-0 items-center gap-x-1">
-                  {user.username ? (
-                    user.taggable !== false ? (
-                      <Link href={`/u/${user.username}`} className="inline-flex min-w-0 items-center min-h-[44px] font-medium text-primary-600 hover:text-primary-900 underline-offset-2 hover:underline">
-                        <span className="truncate">@{user.username}</span>
-                      </Link>
-                    ) : (
-                      <span className="min-w-0 truncate font-medium text-primary-600">@{user.username}</span>
-                    )
-                  ) : given.assigned && given.live ? (
-                    // Public already (the device has not fetched the profile that says so yet): shown as the username it is.
-                    <Link href={`/u/${given.assigned}`} className="inline-flex min-w-0 items-center min-h-[44px] font-medium text-primary-600 hover:text-primary-900 underline-offset-2 hover:underline">
-                      <span className="truncate">@{given.assigned}</span>
-                    </Link>
-                  ) : given.assigned ? (
-                    <span className="inline-flex min-w-0 items-center min-h-[44px] font-medium text-primary-600" title={ASSIGNED_WORDS.meLabel(given.assigned)}>
-                      <span className="truncate">@{given.assigned}</span>
-                      <span className="sr-only">: {ASSIGNED_WORDS.meLabel(given.assigned)}</span>
+                <div ref={streakBox} className="min-w-0 flex-1">
+                  <h1 id="me-name" className="font-display text-[22px] leading-tight text-primary-900 break-words">
+                    <NameWithTick name={user.name || "You"} ticked={user.verified === true} />
+                  </h1>
+                  {/* Each link a 44 px tap. The username and the streak beside it stay on one line: a long username is cut, the streak never leaves. */}
+                  <div className="-mb-2 flex flex-wrap items-center gap-x-3 text-[14px] text-primary-500">
+                    <span className="inline-flex max-w-full min-w-0 items-center gap-x-1">
+                      {user.username ? (
+                        user.taggable !== false ? (
+                          <Link href={`/u/${user.username}`} className="inline-flex min-w-0 items-center min-h-[44px] font-medium text-primary-600 hover:text-primary-900 underline-offset-2 hover:underline">
+                            <span className="truncate">@{user.username}</span>
+                          </Link>
+                        ) : (
+                          <span className="min-w-0 truncate font-medium text-primary-600">@{user.username}</span>
+                        )
+                      ) : given.assigned && given.live ? (
+                        // Public already (the device has not fetched the profile that says so yet): shown as the username it is.
+                        <Link href={`/u/${given.assigned}`} className="inline-flex min-w-0 items-center min-h-[44px] font-medium text-primary-600 hover:text-primary-900 underline-offset-2 hover:underline">
+                          <span className="truncate">@{given.assigned}</span>
+                        </Link>
+                      ) : given.assigned ? (
+                        <span className="inline-flex min-w-0 items-center min-h-[44px] font-medium text-primary-600" title={ASSIGNED_WORDS.meLabel(given.assigned)}>
+                          <span className="truncate">@{given.assigned}</span>
+                          <span className="sr-only">: {ASSIGNED_WORDS.meLabel(given.assigned)}</span>
+                        </span>
+                      ) : given.known ? (
+                        <Link href="/dashboard?tab=profile#username" className="inline-flex items-center gap-1 min-h-[44px] font-semibold text-accent-700">
+                          <AtSign className="w-3.5 h-3.5" aria-hidden />
+                          Pick a username
+                        </Link>
+                      ) : (
+                        // Until the server says whether a username is waiting for them: the line keeps its height, with nothing to tap.
+                        <span className="inline-block min-h-[44px]" aria-hidden />
+                      )}
+                      {/* The weekly streak alive now, from 2 weeks (lib/profile/streak.ts): a tap shows its words below. */}
+                      {streakWeeks > 0 && (
+                        <>
+                          <span aria-hidden className="text-primary-300">·</span>
+                          <StreakButton weeks={streakWeeks} open={streakOpen} onToggle={() => setStreakOpen((o) => !o)} controls="me-streak" />
+                        </>
+                      )}
                     </span>
-                  ) : given.known ? (
-                    <Link href="/dashboard?tab=profile#username" className="inline-flex items-center gap-1 min-h-[44px] font-semibold text-accent-700">
-                      <AtSign className="w-3.5 h-3.5" aria-hidden />
-                      Pick a username
-                    </Link>
-                  ) : (
-                    // Until the server says whether a username is waiting for them: the line keeps its height, with nothing to tap.
-                    <span className="inline-block min-h-[44px]" aria-hidden />
-                  )}
-                  {/* The weekly streak alive now, from 2 weeks (lib/profile/streak.ts): a tap shows its words below. */}
-                  {streakWeeks > 0 && (
-                    <>
-                      <span aria-hidden className="text-primary-300">·</span>
-                      <StreakButton weeks={streakWeeks} open={streakOpen} onToggle={() => setStreakOpen((o) => !o)} controls="me-streak" />
-                    </>
-                  )}
-                </span>
-                {/* No dot before the city: on a narrow card it wraps to its own line, and its pin sets it apart. */}
-                <button
-                  type="button"
-                  onClick={() => openCityPicker("list")}
-                  className="inline-flex items-center gap-1 min-h-[44px] font-medium text-primary-600 hover:text-primary-900"
-                  aria-label={city?.kind === "city" ? `City: ${labelFor(city.city)}. Change` : "Pick your city"}
-                >
-                  <MapPin className="w-3.5 h-3.5 text-accent-600" aria-hidden />
-                  {city?.kind === "city" ? labelFor(city.city) : "Pick your city"}
-                </button>
+                    <button
+                      type="button"
+                      onClick={() => openCityPicker("list")}
+                      className="inline-flex items-center gap-1 min-h-[44px] font-medium text-primary-600 hover:text-primary-900"
+                      aria-label={city?.kind === "city" ? `City: ${labelFor(city.city)}. Change` : "Pick your city"}
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-accent-600" aria-hidden />
+                      {city?.kind === "city" ? labelFor(city.city) : "Pick your city"}
+                    </button>
+                  </div>
+                </div>
               </div>
-              {/* The streak's own words, as the card that used to sit under the numbers said them; it opens the passport's streak. */}
+
+              {/* The streak's own words; it opens the passport's streak. */}
               <div id="me-streak" hidden={!streakOpen}>
                 {streakOpen && played && (
                   <button
@@ -340,14 +321,36 @@ function Me({
                       setStreakOpen(false);
                       openPassport("streak");
                     }}
-                    className="mt-1 mb-1 flex w-full items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 hover:border-amber-400 transition-colors focus-neon"
+                    className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 hover:border-amber-400 transition-colors focus-neon"
                   >
                     <StreakLine streak={played.streak} games={played.games} compact />
                     <ChevronRight className="w-5 h-5 shrink-0 text-amber-700" aria-hidden />
                   </button>
                 )}
               </div>
-              </div>
+
+              {/* Their best medals, six at most, best first (lib/profile/crown.ts), in one row: one button to all of them. */}
+              {crown.length > 0 && (
+                <button
+                  type="button"
+                  data-me-medals={crown.length}
+                  onClick={() => openPassport("medals")}
+                  aria-label={crownLabel(crown)}
+                  title={crownLabel(crown)}
+                  className="mt-3 flex min-h-[44px] w-full cursor-pointer items-center gap-2 rounded-2xl bg-primary-50 px-3 py-1.5 text-left transition-colors hover:bg-primary-100 focus-neon"
+                >
+                  {/* Six discs fit a 320 px screen; how many there are in all is the number in the row below. */}
+                  <span className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden" aria-hidden>
+                    {crown.map((m) => (
+                      <span key={m.id} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white shadow-[0_0_0_1px_rgba(15,23,42,0.06)]">
+                        <MedalArt art={m.art} size={26} />
+                      </span>
+                    ))}
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-primary-400" aria-hidden />
+                </button>
+              )}
+
               {photoNote && (
                 <p className="mt-2 text-[13px] font-semibold text-accent-700" role="status">
                   {photoNote}
@@ -365,57 +368,11 @@ function Me({
                   }}
                 />
               )}
-
-              {/* Real numbers from their own games; a dash until they are in. Hosted and Joined open their
-                  list; Upcoming counts both lists (each game once), so it is a number, not a link; Turfers
-                  (the people they played with, the number their public profile shows) opens their Played
-                  with list. With the passport open: its own played, Turfers and medals instead, under its
-                  name (on a phone no tile below says which section is open). */}
-              {onPassport && !passportEmpty && <p className="mt-4 -mb-2 text-[12px] font-semibold text-accent-700">Your passport</p>}
-              <ul
-                data-me-stats
-                className={`mt-4 ${onPassport && passportEmpty ? "hidden" : "grid"} ${onPassport ? "grid-cols-3" : "grid-cols-4"} divide-x divide-primary-100 rounded-2xl bg-primary-50/70 py-3`}
-                aria-label={onPassport ? "Your passport" : "Your games"}
-              >
-                {(onPassport
-                  ? ([
-                      ["Played", passport?.passport.numbers.games ?? null, null, null],
-                      // The people they played with (lib/profile/turfers.ts), the same number their public profile leads with; it opens their own list below.
-                      [turfersWord(passport?.played.people ?? 0), passport?.played.people ?? null, () => document.getElementById("played-with")?.scrollIntoView({ block: "start" }), turfersMeaning()],
-                      ["Medals", passport ? passport.passport.medals.filter((m) => m.earned).length : null, null, null],
-                    ] as const)
-                  : ([
-                      ["Hosted", data.loading ? null : data.created.length, () => showGames("created"), null],
-                      ["Joined", data.loading ? null : data.joined.length, () => showGames("joined"), null],
-                      ["Upcoming", data.loading ? null : data.upcoming, null, null],
-                      [turfersWord(played?.people ?? 0), played ? played.people : null, () => openPassport("played-with"), turfersMeaning()],
-                    ] as const)
-                ).map(([label, n, go, meaning]) => {
-                  const inner = (
-                    <>
-                      <span className="block font-display text-[24px] leading-none text-primary-900 tabular-nums">{n ?? "–"}</span>
-                      <span className={`mt-1 block font-medium text-primary-500 ${onPassport ? "text-[12px]" : "text-[11px] min-[360px]:text-[12px]"}`}>{label}</span>
-                      {meaning && <span className="sr-only">: {meaning.replace(/^[^:]+: /, "")}</span>}
-                    </>
-                  );
-                  return (
-                    <li key={label} className={onPassport ? "px-1" : "px-0.5 min-[360px]:px-1"} title={meaning ?? undefined}>
-                      {go ? (
-                        <button type="button" onClick={go} className="w-full rounded-xl py-0.5 hover:bg-white/80 focus-neon">
-                          {inner}
-                        </button>
-                      ) : (
-                        <div className="py-0.5">{inner}</div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              {/* The passport's way in (not while it is open). The weekly streak is the emoji beside the username now. */}
-              {!onPassport && <PassportEntry onOpen={() => openPassport()} />}
-              {/* Their cricket stats' way in, only once a scored match tagged them (components/profile/StatsEntry.tsx). */}
-              <StatsEntry onOpen={openStats} />
             </div>
+
+            {/* Their numbers at a glance: what they did on TapTurf (it opens the Passport) and their cricket (it opens
+                the full stats on Matches). The row whose section is open below is marked. */}
+            <StatsGlance bare play={{ onOpen: () => openPassport() }} cricket={{ onOpen: openStats }} current={tab === "passport" ? "play" : null} />
           </section>
 
           {turfsLink("hidden lg:flex")}
@@ -427,7 +384,7 @@ function Me({
           {/* Alerts has the switch itself at its top. */}
           {tab !== "notifications" && <NotificationsPrompt />}
 
-          {/* Six sections: a row of five tiles on a phone (each count in view; the card above opens the
+          {/* Six sections: a row of five tiles on a phone (each count in view; the card's first row opens the
               passport), pills on a wide screen, wrapping to a second line where six don't fit. */}
           <div
             className="grid grid-cols-5 gap-0.5 min-[360px]:gap-1 p-1 mb-5 rounded-2xl bg-primary-100/70 sm:flex sm:flex-wrap sm:gap-1.5 lg:gap-2 sm:p-0 sm:bg-transparent"
@@ -524,7 +481,7 @@ function Me({
               </>
             )}
             {tab === "profile" && <ProfileSection user={user} onEditPhoto={() => setPhotoOpen(true)} />}
-            {tab === "passport" && <PassportTab onLoaded={setPassport} onOpenStats={openStats} />}
+            {tab === "passport" && <PassportTab onOpenStats={openStats} />}
           </div>
 
           {/* On a phone they come last: nothing above the sections moves when Your turfs arrives, and

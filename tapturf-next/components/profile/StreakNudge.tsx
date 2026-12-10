@@ -35,11 +35,16 @@ export function StreakLine({ streak, games, compact = false }: { streak: Streak;
   );
 }
 
-/** From the signed-in person's played games, as a link to their passport. Nothing until it is in. */
-export function StreakNudge({ href = "/dashboard?tab=passport", className = "" }: { href?: string; className?: string }) {
+/**
+ * From the signed-in person's played games, as a link to their passport. Nothing until it is in.
+ * atRisk: only when there is something to do this week (a streak to keep or to start from last week's game);
+ * a streak that is safe for the week is a number on the stats card, not a second card.
+ */
+export function StreakNudge({ href = "/dashboard?tab=passport", className = "", atRisk = false }: { href?: string; className?: string; atRisk?: boolean }) {
   const played = usePlayed();
   const [now] = useState(Date.now);
-  if (!played || !streakNudge(played.streak, played.games, now)) return null;
+  const nudge = played ? streakNudge(played.streak, played.games, now) : null;
+  if (!played || !nudge || (atRisk && nudge.tone !== "hot")) return null;
   return (
     <Link
       href={href}
