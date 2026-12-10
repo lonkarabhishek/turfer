@@ -146,7 +146,8 @@ export function AuctionsBrowse() {
             </button>
           )}
         </label>
-        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={W.filterLabel}>
+        {/* One row on a phone, scrolled sideways inside the card, so the first auctions are on the first screen. */}
+        <div className="-mx-3 mt-2 flex gap-2 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden" role="group" aria-label={W.filterLabel}>
           {BROWSE_FILTERS.map((f) => {
             const on = filter === f;
             return (
@@ -159,7 +160,7 @@ export function AuctionsBrowse() {
                   setLimit(AUCTIONS_SHOWN_STEP);
                 }}
                 data-auctions-filter={f}
-                className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-[14px] font-semibold transition-colors focus-neon ${on ? "border-primary-900 bg-primary-900 text-white" : "border-primary-200 bg-white text-primary-800 hover:border-primary-400"}`}
+                className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-[14px] font-semibold transition-colors focus-neon ${on ? "border-primary-900 bg-primary-900 text-white" : "border-primary-200 bg-white text-primary-800 hover:border-primary-400"}`}
               >
                 {f === "live" && counts.live > 0 && <span className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-red-400" : "bg-red-600"} motion-safe:animate-pulse`} aria-hidden />}
                 {W.filters[f]}
@@ -168,7 +169,7 @@ export function AuctionsBrowse() {
             );
           })}
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-primary-100 pt-3" role="group" aria-label={W.sortLabel}>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1" role="group" aria-label={W.sortLabel}>
           <span className="text-[13px] font-semibold text-primary-500" aria-hidden>
             {W.sortLabel}
           </span>

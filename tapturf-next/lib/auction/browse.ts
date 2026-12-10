@@ -172,6 +172,10 @@ export const AUCTIONS_PAGE = {
   startTitle: "Run your own auction",
   startLine: "It's free. Your auction shows here unless you make it private.",
   start: { label: "Start an auction", href: "/auction/new" },
+  /** The same link beside the page's title on a phone, where the whole label does not fit. */
+  startShort: "Start",
+  /** Over the block under the list that says what the page is and how to run one. */
+  aboutTitle: "Run your own auction",
   how: { label: "How it works", href: "/auction" },
   liveLabel: "Live",
   pausedLabel: "Paused",

@@ -45,15 +45,18 @@ const START = [
 
 export default function LivePage() {
   return (
-    <section className="mx-auto max-w-3xl px-4 py-8 sm:px-6 md:py-14">
-      <header className="mb-8">
-        <h1 className="font-display text-3xl leading-[1.05] tracking-tight text-primary-900 sm:text-4xl md:text-5xl">{W.heading}</h1>
-        <p className="mt-3 text-[17px] leading-relaxed text-primary-600">{W.intro}</p>
+    <section className="mx-auto max-w-3xl px-4 py-4 sm:px-6 md:py-10">
+      {/* The scores first (the site owner, 10 Dec 2026: "show the most viewable content first then the rest below on every
+          screen"): the title is one line, and what the page is comes after the list, with how to score your own. */}
+      <header className="mb-4">
+        <h1 className="font-display text-[26px] leading-tight tracking-tight text-primary-900 sm:text-4xl">{W.heading}</h1>
       </header>
 
       <LiveBrowse />
 
-      <p className="mt-8 text-[15px] leading-relaxed text-primary-600">
+      <p className="mt-8 text-[15px] leading-relaxed text-primary-600">{W.intro}</p>
+
+      <p className="mt-3 text-[15px] leading-relaxed text-primary-600">
         Looking for a player auction?{" "}
         <Link href="/auctions" prefetch={false} className="font-semibold text-accent-700 hover:underline">
           See auctions on TapTurf
