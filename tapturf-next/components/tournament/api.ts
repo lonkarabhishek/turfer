@@ -1,4 +1,5 @@
 import { hasSignIn, signInKnown, signInToken } from "@/lib/account/client";
+import { readStatsCount, type StatsCount } from "@/lib/stats/tournament";
 import type { HelperError, HelperRole, HelpersList } from "@/lib/tournament/helpers";
 import type { CreateBody, CreateResponse, MineItem, Op, PatchResponse, TournamentError, TournamentGetResponse } from "@/lib/tournament/types";
 
@@ -105,4 +106,13 @@ export function errorText(e: TournamentError | "other" | string | undefined, fie
     default:
       return "Couldn't reach TapTurf. Check your connection and try again.";
   }
+}
+
+/** The organiser has the tournament's finished matches counted on the stats of the players its auction links to a profile (lib/stats/tournament.ts). */
+export async function countStats(code: string, secret: string): Promise<StatsCount | { error: string }> {
+  const r = await call<StatsCount>(`/api/tournament/${code}/stats`, { method: "POST", body: JSON.stringify({ secret }) });
+  const count = r.status === 200 ? readStatsCount(r.body) : null;
+  if (count) return count;
+  const e = (r.body as { error?: unknown }).error;
+  return { error: typeof e === "string" ? e : "unavailable" };
 }

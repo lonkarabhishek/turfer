@@ -38,6 +38,11 @@ test("the score hand-off: taken once, for its fixture, while fresh", () => {
   const squads = readHandoff(JSON.stringify({ ...h, playersA: ["Rohan Patil", "Imran", "", "a,b", 7, "x".repeat(41)], playersB: Array.from({ length: 40 }, (_, i) => `P${i}`) }))!;
   assert.deepEqual(squads.playersA, ["Rohan Patil", "Imran"]);
   assert.equal(squads.playersB?.length, 30);
+  // Of those, the ones the auction links to a profile: a name and a real username each, anything else left out.
+  const linked = readHandoff(JSON.stringify({ ...h, profilesA: [{ name: "Rohan Patil", u: "rohan_p" }, { name: "Imran", u: "NOT ONE" }, { name: "", u: "ghost_one" }], profilesB: "junk" }))!;
+  assert.deepEqual(linked.profilesA, [{ name: "Rohan Patil", u: "rohan_p" }]);
+  assert.equal("profilesB" in linked, false);
+  assert.equal("profilesA" in readHandoff(JSON.stringify(h))!, false, "a hand-off with none carries none");
   assert.equal(readHandoff(JSON.stringify({ ...h, playersA: "Rohan" }))!.playersA, undefined);
   assert.equal(back.playersA, undefined, "a hand-off without squads has none");
 });

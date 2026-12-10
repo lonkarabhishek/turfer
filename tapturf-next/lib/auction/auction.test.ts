@@ -8,7 +8,7 @@ import { toAuction, toHistory, toManage, toMine } from "./read";
 import { OWNER_ROW, PLAYS_COPY, PLAYS_WORD, namesWithOwner, ownerWords, playingOwner, readOwnerTags, readTags, toOwnerTags, toPlays, toTags } from "./tags";
 import { toOwners } from "./read";
 import { PRESELECTED, soldWords, bidCheck, bidChoices, clockLeft, keepRoom, money, nextBid, preselectedOf, settingsWhy, setsOf, shortAmount, squadOf, stepAt, stepsFor, teamMoney, topBuys, totals } from "./rules";
-import { auctionSquads, squadNames, teamsForTournament } from "./squads";
+import { auctionSquads, squadNames, squadProfiles, teamsForTournament } from "./squads";
 import { keepDesk, keepOwner, readStore, STORE_MAX, tokenFromHash } from "./store";
 import { defaultSettings, type Auction, type Player, type Settings, type Team } from "./types";
 import { mintTournamentCode, verifyTournamentCode } from "../tournament/codes";
@@ -316,6 +316,18 @@ test("an auction's squads for a tournament's teams", () => {
   assert.deepEqual(squadNames(a, "Royal Strikers"), ["Kedar"], "spaces tidied");
   assert.deepEqual(squadNames(a, "Kings"), [], "no such team: nobody");
   assert.deepEqual(teamsForTournament(a), [{ name: "Nashik Titans", short: "NT" }, { name: "Royal  Strikers", short: "" }, { name: "Empty XI", short: "" }]);
+  // The squad's members linked to a public profile, by the name the squad lists them under: what "Score live" tags.
+  const tags = { 1: { u: "rohan_p", medal: null, medals: 0 }, 3: { u: "kedar_j", medal: null, medals: 0 }, 99: { u: "ghost_one", medal: null, medals: 0 } };
+  assert.deepEqual(squadProfiles(a, " nashik titans ", tags), [{ name: "Rohan", u: "rohan_p" }], "only the tagged, only of that team");
+  assert.deepEqual(squadProfiles(a, "Royal Strikers", tags), [{ name: "Kedar", u: "kedar_j" }]);
+  assert.deepEqual(squadProfiles(a, "Kings", tags), [], "no such team: nobody");
+  assert.deepEqual(squadProfiles(a, "Nashik Titans", {}), [], "no tags: nobody");
+  // An owner who also plays and is tagged leads the list; one who does not play, or is not tagged, is not on it.
+  const owned = { ...a, teams: a.teams.map((t) => (t.id === 1 ? { ...t, owner: "Asha" } : t)) };
+  const ownerTags = { 1: { u: "asha_rao", medal: null, medals: 0 } };
+  assert.deepEqual(squadProfiles(owned, "Nashik Titans", tags, ownerTags, [1]), [{ name: "Asha", u: "asha_rao" }, { name: "Rohan", u: "rohan_p" }]);
+  assert.deepEqual(squadProfiles(owned, "Nashik Titans", tags, ownerTags, []), [{ name: "Rohan", u: "rohan_p" }]);
+  assert.deepEqual(squadProfiles(owned, "Nashik Titans", tags, {}, [1]), [{ name: "Rohan", u: "rohan_p" }]);
 });
 
 test("what a team can still take as a kept player", () => {

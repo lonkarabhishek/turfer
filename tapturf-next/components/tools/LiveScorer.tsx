@@ -26,6 +26,7 @@ import { liveToken } from "./scorer/liveToken";
 import Link from "next/link";
 import { Trophy } from "lucide-react";
 import { bindScoreLink, takeTournamentAsk, useScoreLink } from "@/components/tournament/useScoreLink";
+import { withSquadTags } from "@/lib/cricket/squadTags";
 import type { ScoreHandoff } from "@/lib/tournament/store";
 import { HANDOFF_KEY, TOSS_COPY, handoffNote, readHandoff, tossFirstFor, type TossHandoff } from "@/lib/tools/tossMatch";
 import { funnelStep } from "@/lib/tools/tossFunnel";
@@ -277,9 +278,12 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
     persist(m);
   };
 
-  const start = (m: Match, opts: SetupLive) => {
+  const start = (made: Match, opts: SetupLive) => {
     const prev = match;
-    // A tournament fixture's match: the fixture is linked once its live link has a code (useScoreLink).
+    // A tournament fixture's match: its players whom the auction links to a TapTurf profile start tagged (the names
+    // as the scorer left them: one changed on the setup sheet is no longer that player), and the fixture is linked
+    // once its live link has a code (useScoreLink).
+    const m = fixtureAsk ? withSquadTags(made, { a: fixtureAsk.profilesA, b: fixtureAsk.profilesB }, Date.now()) : made;
     if (fixtureAsk) {
       bindScoreLink(fixtureAsk, m.id);
       setFixtureAsk(null);
@@ -456,6 +460,7 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
               <span>
                 Scoring <strong>{fixtureAsk.title}</strong>. With the live link on, the tournament page shows the score as you go and the result when it ends.
                 {(fixtureAsk.playersA || fixtureAsk.playersB) && " Both squads from the player auction are filled in under Player names: change who is playing there."}
+                {(fixtureAsk.profilesA || fixtureAsk.profilesB) && " Players the auction links to a TapTurf profile start tagged, so this match counts on their stats."}
                 {fixtureFirst && ` ${TOSS_COPY.fromToss(fixtureFirst === "a" ? fixtureAsk.teamA : fixtureAsk.teamB)}`}
               </span>
             </p>

@@ -6,7 +6,7 @@ import { ChevronRight, Gavel } from "lucide-react";
 import { readAuction, readAuctionTags } from "@/components/auction/api";
 import { money } from "@/lib/auction/rules";
 import { auctionSquads } from "@/lib/auction/squads";
-import { OWNER_ROW, playingOwner } from "@/lib/auction/tags";
+import { OWNER_ROW, playingOwner, type OwnerTags, type PlayerTags } from "@/lib/auction/tags";
 import { ROLE_LABEL, type Auction } from "@/lib/auction/types";
 
 /**
@@ -46,26 +46,33 @@ export function useTournamentAuction(tournament: string): Auction | null {
   return auction;
 }
 
-/** The ids of the auction's teams whose owner also plays (lib/auction/tags.ts): read once the auction is known; none without one. */
-export function useAuctionOwnerPlays(auction: Auction | null): number[] {
+/** What the auction's tags read gives a tournament: the teams whose owner also plays, and the players and owners linked to a public profile. */
+export type AuctionTagsRead = { plays: number[]; players: PlayerTags; owners: OwnerTags };
+const NO_TAGS: AuctionTagsRead = { plays: [], players: {}, owners: {} };
+
+/**
+ * The auction's tags (lib/auction/tags.ts), read once the auction is known: the ids of the teams whose owner also
+ * plays, and which players and owners are linked to a public TapTurf profile (what "Score live" tags the match's
+ * players with). Nothing without an auction, or before the read.
+ */
+export function useAuctionTags(auction: Auction | null): AuctionTagsRead {
   const code = auction?.code ?? null;
-  const [plays, setPlays] = useState<{ code: string; ids: number[] } | null>(null);
+  const [got, setGot] = useState<{ code: string; tags: AuctionTagsRead } | null>(null);
   useEffect(() => {
     if (!code) return;
     let off = false;
     void readAuctionTags(code).then((t) => {
-      if (!off && t) setPlays({ code, ids: t.plays });
+      if (!off && t) setGot({ code, tags: { plays: t.plays, players: t.players, owners: t.owners } });
     });
     return () => {
       off = true;
     };
   }, [code]);
-  return plays && plays.code === code ? plays.ids : NO_PLAYS;
+  return got && got.code === code ? got.tags : NO_TAGS;
 }
-const NO_PLAYS: number[] = [];
 
-/** ownerPlays: the ids of the auction's teams whose owner also plays (useAuctionOwnerPlays): that owner leads the team's squad. */
-export function TournamentSquads({ auction, ownerPlays = NO_PLAYS, className = "" }: { auction: Auction | null; ownerPlays?: readonly number[]; className?: string }) {
+/** ownerPlays: the ids of the auction's teams whose owner also plays (useAuctionTags): that owner leads the team's squad. */
+export function TournamentSquads({ auction, ownerPlays = NO_TAGS.plays, className = "" }: { auction: Auction | null; ownerPlays?: readonly number[]; className?: string }) {
   if (!auction) return null;
   const squads = auctionSquads(auction);
   const unit = auction.settings.unit;

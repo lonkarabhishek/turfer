@@ -663,3 +663,12 @@ test("the privacy page says auctions can be listed, from when, and what the list
   assert.match(notice, /and a\.created_at < \(select s\.at from private\.auction_listed_since s\)\n\s+and not exists \(select 1 from private\.auction_listed l where l\.code = a\.code\)/);
   assert.equal(PRIVACY_UPDATED, "2026-12-10");
 });
+
+test("the privacy page says a tournament's match tags the players its auction links to a profile, and that its organiser can have finished matches counted", () => {
+  const page = privacyPage.replace(/\s+/g, " ");
+  assert.match(page, /In a tournament&rsquo;s match you are tagged the same way, without the scorer doing it, when that tournament&rsquo;s player auction links your name to your public TapTurf profile; and the tournament&rsquo;s organiser can have its finished matches counted for the players its auction links so\./);
+  // Still only a public profile, still the player's own to take out: the one function every match's lines go through.
+  const server = fs.readFileSync(path.join(process.cwd(), "lib/stats/tournament.server.ts"), "utf8");
+  assert.match(server, /\.rpc\("player_stats_put"/);
+  assert.match(page, /&ldquo;Not me&rdquo; on any of them takes it out of your stats/);
+});

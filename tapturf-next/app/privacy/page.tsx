@@ -253,7 +253,10 @@ const SECTIONS: LegalSection[] = [
           your account once the match is finished: runs, balls, fours and sixes, whether you were out, the
           overs you bowled with the runs and wickets, catches, stumpings and run outs, whether your side won,
           and whether the scorecard named you player of the match, with the two sides&rsquo; names as the
-          scorer typed them and the day. Our server works these out from the scorecard the scorer sent, so
+          scorer typed them and the day. In a tournament&rsquo;s match you are tagged the same way, without the
+          scorer doing it, when that tournament&rsquo;s player auction links your name to your public TapTurf
+          profile; and the tournament&rsquo;s organiser can have its finished matches counted for the players
+          its auction links so. Our server works these out from the scorecard the scorer sent, so
           they are as right as the scoring was. You are told in the app when a match is added (a few times a
           day at most). Your public profile shows the totals: matches, runs, average, strike rate, highest
           score, wickets, economy, catches and the like. Totals only, never which match, which side or which

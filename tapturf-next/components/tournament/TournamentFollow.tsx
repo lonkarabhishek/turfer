@@ -6,7 +6,7 @@ import { CERT_COPY, certWhen, certificatesReady } from "@/lib/tournament/certifi
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Award, CalendarDays, Coins, Crown, Gavel, ImagePlus, MapPin, ListPlus, MoreHorizontal, Pencil, Plus, Radio, ScrollText, Settings2, Share2, ShieldCheck, Trash2, Trophy, Users } from "lucide-react";
+import { ArrowRight, Award, BarChart3, CalendarDays, Coins, Crown, Gavel, ImagePlus, MapPin, ListPlus, MoreHorizontal, Pencil, Plus, Radio, ScrollText, Settings2, Share2, ShieldCheck, Trash2, Trophy, Users } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
 import { CONTACT_EMAIL } from "@/lib/contact";
@@ -26,11 +26,12 @@ import { formatLabel, qualifyWord, resolve, type Resolution, type Resolved } fro
 import { forgetEntry, loadStore, newSecret, saveEntry, saveHandoff } from "@/lib/tournament/store";
 import { HELPER_COPY, mayDo, powers, toRole, type Role } from "@/lib/tournament/helpers";
 import { TOURNAMENT_LIVE_POLL_MS, TOURNAMENT_POLL_MS, TOURNAMENT_POLL_TIMEOUT_MS, tournamentUrl, type Op, type Playoffs, type Team, type Tournament, type TournamentGetResponse } from "@/lib/tournament/types";
-import { changeTournament, claimTournament, errorText, readTournament } from "./api";
+import { countStats, changeTournament, claimTournament, errorText, readTournament } from "./api";
 import { TournamentAwards, useAwardLeaders } from "./TournamentAwards";
 import { TournamentSummary, useTournamentSummary } from "./TournamentSummary";
 import { MatchActionsSheet, ScorerDesk } from "./MatchActions";
 import { SCORING_COPY, deskOf } from "@/lib/tournament/scoring";
+import { STATS_COUNT_COPY, countedLine } from "@/lib/stats/tournament";
 import { AutoFixturesSheet, AwardsSheet, FixtureSheet, HostLine, ManageRow, ResultSheet, SettingsSheet, TeamSheet } from "./OrganiserSheets";
 import { TOSS_PATH, tossHref } from "@/lib/tools/tossMatch";
 import { AUTO_COPY, autoFits } from "@/lib/tournament/autoFixtures";
@@ -44,9 +45,9 @@ import { TournamentActivity } from "./TournamentActivity";
 import { TournamentAbout } from "./TournamentAbout";
 import { TournamentAsk } from "./TournamentAsk";
 import { TournamentFaq } from "./TournamentFaq";
-import { TournamentSquads, useAuctionOwnerPlays, useTournamentAuction } from "./TournamentSquads";
+import { TournamentSquads, useAuctionTags, useTournamentAuction } from "./TournamentSquads";
 import { OWNER_COPY, namesWithOwner, ownerLine, ownerOf } from "@/lib/tournament/owners";
-import { squadNames } from "@/lib/auction/squads";
+import { squadNames, squadProfiles } from "@/lib/auction/squads";
 import { useTournamentViews } from "./useTournamentViews";
 
 const TOOL = "live_tournament";
@@ -111,6 +112,9 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
   const [known, setKnown] = useState(false);
   const [open, setOpen] = useState<Open>(null);
   const [note, setNote] = useState<string | null>(null);
+  // Counting the finished matches on players' stats (lib/stats/tournament.ts): under way, and what came of it.
+  const [counting, setCounting] = useState(false);
+  const [statsNote, setStatsNote] = useState<string | null>(null);
   const [trouble, setTrouble] = useState(false);
   const [fresh, setFresh] = useState(false);
   const latest = useRef(initial);
@@ -358,7 +362,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
   // The player auction held for this tournament, if any (the same account's): its squads show under the table, and start the scorer's name lists.
   const auction = useTournamentAuction(code);
   // The auction's teams whose owner also plays (one small read, kept a minute; none without an auction).
-  const auctionPlays = useAuctionOwnerPlays(auction);
+  const auctionTags = useAuctionTags(auction);
+  const auctionPlays = auctionTags.plays;
 
   /** The match as the scorer is handed it (Score live, or after a toss made for it): kept on this phone for half an hour. */
   const handToScorer = (r: Resolved, title: string): boolean => {
@@ -367,6 +372,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
     // one this tournament names for the team) at the head of the list.
     const playersA = namesWithOwner(auction ? squadNames(auction, r.homeName, auctionPlays) : [], ownerOf(t.settings, r.home));
     const playersB = namesWithOwner(auction ? squadNames(auction, r.awayName, auctionPlays) : [], ownerOf(t.settings, r.away));
+    const profilesA = auction ? squadProfiles(auction, r.homeName, auctionTags.players, auctionTags.owners, auctionPlays) : [];
+    const profilesB = auction ? squadProfiles(auction, r.awayName, auctionTags.players, auctionTags.owners, auctionPlays) : [];
     saveHandoff({
       code,
       fixture: r.fixture.id,
@@ -381,6 +388,10 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       at: Date.now(),
       ...(playersA.length ? { playersA } : {}),
       ...(playersB.length ? { playersB } : {}),
+      // Of those, the ones the auction links to a public TapTurf profile: the scorer tags them as the match starts, so
+      // it counts on their stats without anyone tagging by hand (the site owner, 10 Dec 2026: nine matches had counted for nobody).
+      ...(profilesA.length ? { profilesA } : {}),
+      ...(profilesB.length ? { profilesB } : {}),
     });
     return true;
   };
@@ -388,6 +399,15 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
     if (!handToScorer(r, title)) return;
     trackTool("tool_cta_clicked", TOOL, { href: "/tools/cricket-live-scorer", action: "score_live" });
     router.push(`/tools/cricket-live-scorer?tournament=${code}&fixture=${r.fixture.id}`);
+  };
+  /** The organiser has the finished matches counted on the stats of the players the auction links to a profile. */
+  const countMatches = () => {
+    if (counting || !secret || !window.confirm(STATS_COUNT_COPY.ask)) return;
+    setCounting(true);
+    void countStats(code, secret).then((r) => {
+      setCounting(false);
+      setStatsNote("error" in r ? (r.error === "none" ? STATS_COUNT_COPY.none : r.error === "forbidden" ? STATS_COUNT_COPY.forbidden : STATS_COUNT_COPY.failed) : countedLine(r));
+    });
   };
   // The toss first (the site owner, 7 Dec 2026: "at a start of a new match, give a toss option and link it"): the toss
   // opens with this match's two teams, and its "Start scoring" opens this match in the scorer with who bats first.
@@ -659,6 +679,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                 <ManageRow icon={<Award className="w-5 h-5" />} title="Awards" sub={t.settings.awards ? "Which ones, their names, and the winners" : "MVP, best batter, your own awards and more"} onClick={() => setOpen({ kind: "awards" })} />
                 {/* Managers and scorers: the organiser's own to choose (lib/tournament/helpers.ts). */}
                 {can.host && <ManageRow icon={<Users className="w-5 h-5" />} title={HELPER_COPY.row} sub={HELPER_COPY.rowSubUnknown} onClick={() => setOpen({ kind: "helpers" })} />}
+                {/* The matches already played, counted on the stats of the players the auction links to a profile: the organiser's tap, and only where there is an auction to go by. */}
+                {can.host && auction && res.played > 0 && <ManageRow icon={<BarChart3 className="w-5 h-5" />} title={STATS_COUNT_COPY.row} sub={counting ? STATS_COUNT_COPY.busy : (statsNote ?? STATS_COUNT_COPY.rowSub)} onClick={countMatches} />}
                 {/* A player auction for this tournament (/auction): the one already held, or a new one that knows this tournament. */}
                 <ManageRow
                   icon={<Gavel className="w-5 h-5" />}

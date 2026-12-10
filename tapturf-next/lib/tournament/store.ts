@@ -1,3 +1,4 @@
+import { readNameTags, type NameTag } from "../cricket/nameTags";
 import { TOURNAMENT_CODE_RE, TOURNAMENT_SECRET_RE } from "./types";
 
 /**
@@ -80,6 +81,9 @@ export type ScoreHandoff = {
   /** The two sides' players, when the tournament has squads from its player auction (lib/auction/squads.ts): the scorer's name lists start with them. */
   playersA?: string[];
   playersB?: string[];
+  /** Of those players, the ones the auction links to a public TapTurf profile (lib/auction/squads.ts squadProfiles): the scorer tags them as the match starts, so it counts on their stats. */
+  profilesA?: NameTag[];
+  profilesB?: NameTag[];
   /** Set by the scorer: the match it made for this fixture, and the live code once the fixture is linked to it. */
   matchId?: string;
   linked?: string;
@@ -118,6 +122,8 @@ export function readHandoff(raw: string | null): ScoreHandoff | null {
       at: o.at,
       ...(readNames(o.playersA) ? { playersA: readNames(o.playersA) as string[] } : {}),
       ...(readNames(o.playersB) ? { playersB: readNames(o.playersB) as string[] } : {}),
+      ...(readNameTags(o.profilesA).length ? { profilesA: readNameTags(o.profilesA) } : {}),
+      ...(readNameTags(o.profilesB).length ? { profilesB: readNameTags(o.profilesB) } : {}),
       ...(typeof o.matchId === "string" && o.matchId.length <= 40 ? { matchId: o.matchId } : {}),
       ...(typeof o.linked === "string" && /^[a-z0-9]{12}$/.test(o.linked) ? { linked: o.linked } : {}),
     };
