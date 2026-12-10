@@ -429,9 +429,9 @@ export function TournamentScorer({ cta }: { cta: { label: string; href: string }
 }
 
 /**
- * The fixtures made for the tournament, in playing order: the league by
- * round (one list when a round is a single match), any extra matches,
- * then the playoffs. A match that can be played has "Enter result"; a
+ * The fixtures made for the tournament, in playing order: the league as
+ * one list (no rounds: the site owner, 10 Dec 2026, "Remove the round
+ * system"), any extra matches, then the playoffs. A match that can be played has "Enter result"; a
  * played one shows its result with edit and clear; a playoff still
  * waiting names its places ("1st v 2nd").
  */
@@ -440,14 +440,9 @@ function Fixtures({ view, titleOf, onOpen, onClear, onExtra, busy }: { view: Pla
   const league = res.fixtures.filter((r) => r.fixture.stage === "league" && r.fixture.id <= lastPlanned);
   const extras = res.fixtures.filter((r) => r.fixture.stage === "league" && r.fixture.id > lastPlanned);
   const playoffs = res.fixtures.filter((r) => r.fixture.stage !== "league");
-  const rounds = [...new Set(league.map((r) => r.fixture.round))].sort((a, b) => a - b);
-  // A series, and a league whose rounds are one match each (three teams), read better as one list.
-  const byRound = settings.format !== "bilateral" && league.length > rounds.length;
-  const groups: { key: string; title: string; note: string | null; items: Resolved[] }[] = byRound
-    ? rounds.map((n) => ({ key: `r${n}`, title: `Round ${n}`, note: null, items: league.filter((r) => r.fixture.round === n) }))
-    : league.length
-      ? [{ key: "league", title: settings.format === "bilateral" ? "Matches" : "League matches", note: null, items: league }]
-      : [];
+  const groups: { key: string; title: string; note: string | null; items: Resolved[] }[] = league.length
+    ? [{ key: "league", title: settings.format === "bilateral" ? "Matches" : "League matches", note: null, items: league }]
+    : [];
   if (extras.length) groups.push({ key: "extra", title: "Extra matches", note: null, items: extras });
   if (playoffs.length) {
     const waiting = !res.leagueDone;

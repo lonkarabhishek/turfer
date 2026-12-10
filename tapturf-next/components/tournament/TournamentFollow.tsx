@@ -87,7 +87,7 @@ function scoreOf(r: Resolved, side: "a" | "b"): { score: string; overs: string }
 
 /**
  * A live tournament's page, /tournament/<code>: the table, the fixtures and
- * results by round or day, the playoffs, and the matches being scored live
+ * results in the order of play (by day when days are set), the playoffs, and the matches being scored live
  * with their score, kept up to date by polling GET /api/tournament/<code>
  * while the page is on screen (every TOURNAMENT_LIVE_POLL_MS with a match
  * live, else TOURNAMENT_POLL_MS; never while hidden). Followers need no
@@ -445,7 +445,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
   const potmOf = (r: Resolved): string | null => (t.settings.awards?.has.includes("match") && r.state === "done" ? (r.fixture.result?.potm ?? leaders.match[String(r.fixture.id)] ?? null) : null);
   const liveNow = res.fixtures.filter((r) => r.state === "live" && r.live && !r.live.closed);
   const hasPlayoffs = res.fixtures.some((r) => r.fixture.stage !== "league");
-  const groups = groupFixtures(res.fixtures, t.teams, t.settings.format === "bilateral", t.settings.playoffs);
+  const groups = groupFixtures(res.fixtures, t.settings.playoffs);
   const order = res.fixtures.map((r) => r.fixture.id);
   // The matches as the list shows them, top to bottom: what the scorer's desk and a match's "More" go by (lib/tournament/scoring.ts).
   const shownList = groups.flatMap((g) => g.items);
@@ -671,7 +671,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
               </h2>
               <div className="rounded-2xl border border-primary-200 bg-white divide-y divide-primary-100 overflow-hidden">
                 <ManageRow icon={<Share2 className="w-5 h-5" />} title="Share the link" sub={url.replace(/^https?:\/\/(www\.)?/, "")} onClick={() => setOpen({ kind: "share" })} />
-                <ManageRow icon={<Plus className="w-5 h-5" />} title="Add a match" sub="Any two teams, any round" onClick={() => setOpen({ kind: "fixture", r: null })} />
+                <ManageRow icon={<Plus className="w-5 h-5" />} title="Add a match" sub="Any two teams" onClick={() => setOpen({ kind: "fixture", r: null })} />
                 {/* The league's fixtures made from matches per team, for a tournament already running (lib/tournament/autoFixtures.ts). */}
                 {autoFits(t) && <ManageRow icon={<ListPlus className="w-5 h-5" />} title={AUTO_COPY.row} sub={AUTO_COPY.rowSub} onClick={() => setOpen({ kind: "auto" })} />}
                 <ManageRow icon={<Settings2 className="w-5 h-5" />} title="Settings" sub="Name, overs, points, venue and dates" onClick={() => setOpen({ kind: "settings" })} />
@@ -753,7 +753,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
             {groups.map((g) => (
               // On a wide screen the playoffs have their own column beside the table: not listed twice.
               <div key={g.key} className={g.key.startsWith("p:") ? "lg:hidden" : undefined}>
-                <h3 className="text-[13px] font-bold uppercase tracking-wide text-primary-500 mb-2">{g.title}</h3>
+                {/* One list of league matches under the Matches tab needs no heading of its own. */}
+                {(groups.length > 1 || g.key !== "r:all") && <h3 className="text-[13px] font-bold uppercase tracking-wide text-primary-500 mb-2">{g.title}</h3>}
                 <div className="space-y-2">
                   {g.items.map((r) => (
                     <FixtureCard key={r.fixture.id} r={r} title={cardTitle(r)} potm={potmOf(r)} teamOf={teamOf} organiser={organiser} scorer={can.score} onResult={() => setOpen({ kind: "result", r })} onEdit={() => setOpen({ kind: "fixture", r })} onScore={() => scoreLive(r, titleOf(r))} onToss={() => tossFirst(r, titleOf(r))} onMore={() => moreFor(r)} />
@@ -976,7 +977,7 @@ function FixtureCard({ r, title, potm = null, teamOf, organiser, scorer, onResul
   const live = r.state === "live" && r.live && !r.live.closed;
   const stalled = r.state === "live" && r.live?.closed;
   const playable = r.home !== null && r.away !== null;
-  // Scoring and results are the scorer's too; the pencil (a match's teams, round, day and time) is the organiser's and a manager's.
+  // Scoring and results are the scorer's too; the pencil (a match's teams, day and time) is the organiser's and a manager's.
   const canScore = scorer && playable && !f.result && (r.state === "scheduled" || stalled || r.live?.status === "off");
   // The fixture's live scorecard is there to open: being scored, stopped part of the way, or finished with the result it gave.
   const hasCard = !!f.live && (live || stalled || (r.state === "done" && r.source === "live"));

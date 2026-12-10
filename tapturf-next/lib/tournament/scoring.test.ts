@@ -24,7 +24,7 @@ function tour(): Pick<Tournament, "settings" | "teams" | "fixtures"> {
 const liveNow = (over: Partial<LiveNow> = {}): LiveNow => ({ status: "live", closed: false, headline: "Titans 20/1 (2.0 ov)", a: { score: "20/1", overs: "2.0" }, b: null, batting: "a", updatedAt: null, result: null, ...over });
 const CODE = (n: number) => `c${String(n).padStart(11, "0")}`;
 /** The matches as the list shows them: the groups' own order. */
-const shown = (t: ReturnType<typeof tour>, live: Record<string, LiveNow> = {}) => groupFixtures(resolve(t, live).fixtures, t.teams, false, t.settings.playoffs).flatMap((g) => g.items);
+const shown = (t: ReturnType<typeof tour>, live: Record<string, LiveNow> = {}) => groupFixtures(resolve(t, live).fixtures, t.settings.playoffs).flatMap((g) => g.items);
 /** What the database does with a change (the three kinds an exchange is made of). */
 function apply(t: ReturnType<typeof tour>, ops: Op[]) {
   for (const op of ops) {

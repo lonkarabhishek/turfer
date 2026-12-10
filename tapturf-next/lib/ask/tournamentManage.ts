@@ -108,9 +108,9 @@ export function manageReply(about: { overs: number | null }, q: string): string 
     case "teams":
       return `${LEAD} Under Manage, tap a team to rename it or set its short code. Teams cannot be added or taken out once the tournament is made, and players are named when a match is scored.`;
     case "format":
-      return `${LEAD} The format and the teams stay as they were made, but single matches do not: "Add a match" under Manage adds one between any two teams, and the pencil on a match changes its teams, its round or its day. For a different format, start a new tournament. I can add a whole round myself: say "each pair plays 3 times".`;
+      return `${LEAD} The format and the teams stay as they were made, but single matches do not: "Add a match" under Manage adds one between any two teams, and the pencil on a match changes its teams or its day. For a different format, start a new tournament. I can add the matches myself: say "each pair plays 3 times".`;
     case "match":
-      return `${LEAD} "Add a match" is under Manage and at the top of Matches. The pencil on a match changes its teams, its round, its day and time, or takes it out.`;
+      return `${LEAD} "Add a match" is under Manage and at the top of Matches. The pencil on a match changes its teams, its day and time, or takes it out.`;
     case "settings":
       return `${LEAD} Open Manage, then Settings: the name, overs, points, venue, dates and Public or Private are all there.`;
     default:
@@ -193,7 +193,7 @@ export function doneReply(a: ManageAction, before: number | null): string {
     case "when":
       return `Done. ${a.match === "Final" ? "The final" : a.match} is now set for ${whenWords(a.day, a.time)}.`;
     case "add":
-      return `Done. ${a.home} v ${a.away} is added to the matches${a.day || a.time ? `, set for ${whenWords(a.day, a.time)}` : ""}. The pencil on it changes its round or its place in the order.`;
+      return `Done. ${a.home} v ${a.away} is added to the matches${a.day || a.time ? `, set for ${whenWords(a.day, a.time)}` : ""}. The pencil on it sets its day and time.`;
     case "rounds":
       // The page says this one itself, with what it added (roundsReply).
       return "Done.";

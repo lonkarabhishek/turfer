@@ -117,9 +117,10 @@ export function movePartner(shown: readonly Resolved[], id: number, how: MoveHow
 
 /**
  * The changes that make two league matches exchange places: each takes
- * the other's round, day and time (where they differ: the list is
- * grouped by them, so the order alone moves nothing across a round or a
- * day), then the two swap in the organiser's order. Their teams, results
+ * the other's day and time (where they differ: the list is grouped by
+ * day when days are set, so the order alone moves nothing across a day;
+ * the round each was made in goes with them, though nothing shows a
+ * round any more), then the two swap in the tournament's order. Their teams, results
  * and scorecards go with them. order: every match's id in the
  * organiser's order. Empty when it is no exchange.
  */

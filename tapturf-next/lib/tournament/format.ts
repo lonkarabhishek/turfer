@@ -1,11 +1,11 @@
-import { byesIn, playoffPart, PLAYOFF_NAMES } from "./fixtures";
+import { playoffPart, PLAYOFF_NAMES } from "./fixtures";
 import type { Resolved } from "./standings";
-import type { Fixture, Playoffs, Team } from "./types";
+import type { Fixture, Playoffs } from "./types";
 
 /**
  * Words for the tournament page: days and times as India writes them, a
  * fixture's name, the fixtures grouped by day (when the organiser set
- * days) or by round, and the share text. Pure, relative imports only,
+ * days) or as one list, and the share text. Pure, relative imports only,
  * tested in format.test.ts (npm run test:tournament).
  */
 
@@ -56,6 +56,12 @@ export function whenLabel(s: { format: string; starts: string | null; ends: stri
  * A fixture's name: "Match 3" (its place among the league matches),
  * "Semi-final 1", "Final"; with the IPL's playoffs "Qualifier 1",
  * "Eliminator", "Qualifier 2". playoffs: the tournament's own setting.
+ * A league match's place is its place in the tournament's order, and the
+ * database keeps that order the order of play: a match that starts being
+ * played moves up behind the last one that started
+ * (supabase/migrations/20270107_tournament_played_order.sql). So Match 1
+ * is the first match played, Match 2 the second, and the ones still to
+ * play follow in the organiser's order.
  */
 export function fixtureTitle(f: Pick<Fixture, "id" | "stage" | "slot">, all: Pick<Fixture, "id" | "stage" | "seq">[], playoffs: Playoffs = "none"): string {
   const part = playoffPart(f, playoffs);
@@ -64,20 +70,22 @@ export function fixtureTitle(f: Pick<Fixture, "id" | "stage" | "slot">, all: Pic
   return `Match ${league.findIndex((x) => x.id === f.id) + 1}`;
 }
 
-export type Group = { key: string; title: string; items: Resolved[]; byes: number[] };
+export type Group = { key: string; title: string; items: Resolved[] };
 
 /**
  * The fixtures in groups for the Matches list: by day when any has one
- * (days in order, those without one last), else by round (a series is
- * one list), the playoffs after the league. Each group keeps the
- * organiser's order. byes: teams with no league match in that round.
+ * (days in order, those without one last), else the league matches as
+ * one list, the playoffs after the league. Each group keeps the
+ * tournament's order. There are no rounds (the site owner, 10 Dec 2026,
+ * of a list that had Match 6 under "Round 1" and Match 1 under "Round
+ * 2": "Remove the round system and based on the time when the match was
+ * played it should be 1,2,3 etc accordingly"): a fixture still has the
+ * round it was made in, and nothing a person reads says it.
  */
-export function groupFixtures(list: Resolved[], teams: Team[], series: boolean, playoffs: Playoffs = "none"): Group[] {
-  const ids = teams.map((t) => t.id);
-  const fixtures = list.map((r) => r.fixture);
+export function groupFixtures(list: Resolved[], playoffs: Playoffs = "none"): Group[] {
   const groups = new Map<string, Group>();
-  const add = (key: string, title: string, r: Resolved, byes: number[] = []) => {
-    const g = groups.get(key) ?? { key, title, items: [], byes };
+  const add = (key: string, title: string, r: Resolved) => {
+    const g = groups.get(key) ?? { key, title, items: [] };
     g.items.push(r);
     groups.set(key, g);
   };
@@ -87,8 +95,7 @@ export function groupFixtures(list: Resolved[], teams: Team[], series: boolean, 
     if (dated) add(f.day ? `d:${f.day}` : "d:~", f.day ? dayLabel(f.day) : "Date to be set", r);
     else if (f.stage === "semi") add("p:semi", playoffs === "ipl" ? "Playoffs" : "Semi-finals", r);
     else if (f.stage === "final") add("p:final", "Final", r);
-    else if (series) add("r:all", "Matches", r);
-    else add(`r:${String(f.round).padStart(3, "0")}`, `Round ${f.round}`, r, byesIn(fixtures, f.round, ids));
+    else add("r:all", "Matches", r);
   }
   const rank = (k: string) => (k.startsWith("p:semi") ? "y" : k.startsWith("p:final") ? "z" : k);
   return [...groups.values()].sort((a, b) => (rank(a.key) < rank(b.key) ? -1 : rank(a.key) > rank(b.key) ? 1 : 0));

@@ -194,7 +194,7 @@ test("each change is the page's own change, the same the pencil and Settings sen
   assert.equal(doneReply({ do: "when", fixture: 7, match: "Final", day: "2026-12-13", time: "17:00" }, 6), "Done. The final is now set for Sun 13 Dec, 5 pm.");
   assert.equal(doneReply({ do: "team", team: "Kings", name: "Kings XI", short: null }, 6), "Done. Kings is now called Kings XI.");
   assert.equal(doneReply({ do: "listed", listed: false }, 6), "Done. The tournament is private now: only people with its link can see it.");
-  assert.equal(doneReply({ do: "add", home: "Titans", away: "Royals", day: null, time: null }, 6), "Done. Titans v Royals is added to the matches. The pencil on it changes its round or its place in the order.");
+  assert.equal(doneReply({ do: "add", home: "Titans", away: "Royals", day: null, time: null }, 6), "Done. Titans v Royals is added to the matches. The pencil on it sets its day and time.");
   assert.equal(doneReply({ do: "awards", has: [] }, 6), "Done. The tournament gives no awards now.");
 });
 
@@ -247,7 +247,7 @@ test("the site owner's own three asks (7 Dec 2026): 'Can you ...' is a request t
   assert.deepEqual(manageAction(ABOUT, "make every match 8 overs"), { do: "overs", overs: 8, fixture: null, match: null });
   assert.deepEqual(manageAction(ABOUT, "can you make all matches 5 overs"), { do: "overs", overs: 5, fixture: null, match: null });
   for (const q of ["change overs to 8", "final 7 overs", "make every match 8 overs"]) assert.equal(tournamentAskKind(q), "manage", q);
-  assert.match(manageReply({ overs: 6 }, said[1]), /I can add a whole round myself: say "each pair plays 3 times"\.$/);
+  assert.match(manageReply({ overs: 6 }, said[1]), /I can add the matches myself: say "each pair plays 3 times"\.$/);
   for (const q of said) assert.doesNotMatch(manageReply({ overs: 6 }, q), /\bbook|!/i);
 });
 

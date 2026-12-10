@@ -134,7 +134,7 @@ export function ResultSheet({ t, r, title, send, onClose }: { t: Tournament; r: 
 }
 
 /**
- * Change a fixture (its teams, round, day and time), move it up or down
+ * Change a fixture (its teams, day and time), move it up or down
  * the list, unlink its live scorecard, or take it out (it stays out of the
  * table and the list; the database only marks it). With no fixture, a new
  * league match at the end.
@@ -145,7 +145,8 @@ export function FixtureSheet({ t, r, order, title, send, onClose }: { t: Tournam
   const lastRound = t.fixtures.filter((x) => x.stage === "league").reduce((m, x) => Math.max(m, x.round), 1);
   const [home, setHome] = useState<string>(f?.home != null ? String(f.home) : playoff ? "" : String(t.teams[0]?.id ?? ""));
   const [away, setAway] = useState<string>(f?.away != null ? String(f.away) : playoff ? "" : String(t.teams[1]?.id ?? ""));
-  const [round, setRound] = useState(String(f?.round ?? lastRound));
+  // Nobody is shown or asked a round any more (the site owner, 10 Dec 2026: "Remove the round system"); a fixture keeps the one it has, and a new one takes the last.
+  const round = f?.round ?? lastRound;
   const [day, setDay] = useState(f?.day ?? "");
   const [time, setTime] = useState(f?.time ?? "");
   // This match's own overs; empty is the tournament's (lib/tournament/overs.ts).
@@ -158,8 +159,7 @@ export function FixtureSheet({ t, r, order, title, send, onClose }: { t: Tournam
     const a = id(away);
     if (!playoff && (h === null || a === null)) return setError("Pick both teams.");
     if (h !== null && h === a) return setError("Pick two different teams.");
-    const n = Number(round);
-    if (!Number.isInteger(n) || n < 1 || n > 99) return setError("The round is a number from 1 to 99.");
+    const n = round;
     if (f && f.result && (h !== f.home || a !== f.away)) {
       if (!window.confirm("This match has a result. Change its teams anyway? The result stays with the new teams.")) return;
     }
@@ -212,10 +212,7 @@ export function FixtureSheet({ t, r, order, title, send, onClose }: { t: Tournam
             </select>
           </Field>
         </div>
-        <div className="grid grid-cols-[5.5rem_1fr_1fr] gap-2">
-          <Field label="Round" htmlFor="fs-round">
-            <NumberInput id="fs-round" value={round} onChange={setRound} max={99} />
-          </Field>
+        <div className="grid grid-cols-2 gap-2">
           <Field label="Day" htmlFor="fs-day">
             <input id="fs-day" type="date" value={day} onChange={(e) => setDay(e.target.value)} className={`${SELECT} px-2`} />
           </Field>

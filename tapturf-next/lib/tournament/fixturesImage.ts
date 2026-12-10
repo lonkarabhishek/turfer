@@ -133,8 +133,8 @@ const sentence = (m: FixtureLine) => `${m.name}: ${m.home} ${VERSUS} ${m.away}${
  *
  * The order is the Matches list's own (groupFixtures): by day when the
  * organiser set days (each match says its day, so no heading repeats it),
- * else round by round under "Round 1", "Round 2", then the playoffs under
- * the page's own headings. A series with no days is one list.
+ * else the league matches as one list, then the playoffs under the
+ * page's own headings.
  */
 export function fixturesImage(t: FixturesInput, fixtures: Resolved[]): FixturesImage | null {
   const title = oneLine(t.name, 80);
@@ -151,9 +151,9 @@ export function fixturesImage(t: FixturesInput, fixtures: Resolved[]): FixturesI
       result: r.state === "done" && r.text ? oneLine(r.text, 90) || null : null,
     };
   };
-  const sections: Section[] = groupFixtures(fixtures, t.teams, s.format === "bilateral", s.playoffs).map((g) => ({
-    // A round's or the playoffs' heading, as the page has it. A day's is left to each match's own line, and a series' "Matches" says nothing the picture's top does not.
-    title: g.key.startsWith("p:") || (g.key.startsWith("r:") && g.key !== "r:all") ? g.title : null,
+  const sections: Section[] = groupFixtures(fixtures, s.playoffs).map((g) => ({
+    // The playoffs' heading, as the page has it. A day's is left to each match's own line, and "Matches" says nothing the picture's top does not.
+    title: g.key.startsWith("p:") ? g.title : null,
     lines: g.items.map(lineOf),
   }));
   const lists = pagesOf(sections);

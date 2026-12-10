@@ -35,24 +35,32 @@ test("fixture names", () => {
   assert.equal(fixtureTitle(t.fixtures[4], t.fixtures), "Match 1");
 });
 
-test("by round, with byes, the playoffs last", () => {
+test("no rounds: the league is one list in the tournament's order, the playoffs last", () => {
+  // The site owner, 10 Dec 2026: "Remove the round system and based on the time when the match was played it should be 1,2,3 etc accordingly".
   const t = tour();
-  const g = groupFixtures(resolve(t).fixtures, teams, false);
-  assert.deepEqual(g.map((x) => x.title), ["Round 1", "Round 2", "Round 3", "Round 4", "Round 5", "Semi-finals", "Final"]);
-  assert.ok(g.slice(0, 5).every((x) => x.items.length === 2 && x.byes.length === 1), "five teams: one bye a round");
-  assert.deepEqual(g[5].byes, []);
+  const g = groupFixtures(resolve(t).fixtures);
+  assert.deepEqual(g.map((x) => [x.key, x.title, x.items.length]), [["r:all", "Matches", 10], ["p:semi", "Semi-finals", 2], ["p:final", "Final", 1]]);
+  assert.deepEqual(g[0].items.map((r) => fixtureTitle(r.fixture, t.fixtures)), Array.from({ length: 10 }, (_, i) => `Match ${i + 1}`), "numbered 1, 2, 3 down the list");
+  assert.ok(!g.some((x) => /round/i.test(x.title)), "nothing a person reads says a round");
+  assert.ok(new Set(t.fixtures.filter((f) => f.stage === "league").map((f) => f.round)).size > 1, "though the fixtures were made in rounds");
+  // The numbers follow the tournament's order, which the database keeps as the order of play: the match moved to the top is Match 1.
+  const moved = { ...t, fixtures: t.fixtures.map((f) => (f.id === 7 ? { ...f, seq: -1 } : f)) };
+  const shown = groupFixtures(resolve(moved).fixtures)[0].items;
+  assert.equal(shown[0].fixture.id, 7);
+  assert.deepEqual(shown.slice(0, 3).map((r) => fixtureTitle(r.fixture, moved.fixtures)), ["Match 1", "Match 2", "Match 3"]);
+  assert.equal(fixtureTitle(t.fixtures[0], moved.fixtures), "Match 2", "and the one that was first is now second");
 });
 
 test("by day once any has a day; a series is one list", () => {
   const t = tour();
   t.fixtures[3].day = "2026-11-09";
   t.fixtures[0].day = "2026-11-08";
-  const g = groupFixtures(resolve(t).fixtures, teams, false);
+  const g = groupFixtures(resolve(t).fixtures);
   assert.deepEqual(g.map((x) => x.title), ["Sun 8 Nov", "Mon 9 Nov", "Date to be set"]);
   assert.equal(g[2].items.length, 11);
   const bs: Settings = { ...s, format: "bilateral", matches: 3, playoffs: "none" };
   const bt = { settings: bs, teams: teams.slice(0, 2), fixtures: makeFixtures(bs, [1, 2]).map((f): Fixture => ({ ...f, live: null, liveResult: null })) };
-  assert.deepEqual(groupFixtures(resolve(bt).fixtures, bt.teams, true).map((x) => [x.title, x.items.length]), [["Matches", 3]]);
+  assert.deepEqual(groupFixtures(resolve(bt).fixtures).map((x) => [x.title, x.items.length]), [["Matches", 3]]);
 });
 
 test("the share text ends with the link", () => {
@@ -68,9 +76,9 @@ test("the IPL's playoffs: the fixtures' names, and one group for the three befor
   assert.equal(fixtureTitle(t.fixtures[2], t.fixtures, "ipl"), "Match 3");
   // Without the tournament's setting they read as semi-finals, as a caller from before would have them.
   assert.equal(fixtureTitle(t.fixtures[10], t.fixtures), "Semi-final 1");
-  const g = groupFixtures(resolve(t).fixtures, teams, false, "ipl");
+  const g = groupFixtures(resolve(t).fixtures, "ipl");
   assert.deepEqual(g.slice(-2).map((x) => [x.title, x.items.length]), [["Playoffs", 3], ["Final", 1]]);
-  assert.equal(groupFixtures(resolve(tour()).fixtures, teams, false, "semis").slice(-2)[0].title, "Semi-finals");
+  assert.equal(groupFixtures(resolve(tour()).fixtures, "semis").slice(-2)[0].title, "Semi-finals");
 });
 
 test("a tri-series has a date: one day is said as that day, never as a start", () => {

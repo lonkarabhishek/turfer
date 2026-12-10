@@ -46,19 +46,20 @@ test("one picture: the name, the format's line, every match in the page's order,
   assert.equal(p.link, "tapturf.in/tournament/abcdefghijkl");
   assert.equal(p.footer, "Fixtures on TapTurf");
   assert.equal(p.fileName, "fixtures-nashik-winter-cup-2026.png");
-  // No days set: round by round, as the Matches list has them, then the final.
+  // No days set: the league matches as one list with no round over them, as the Matches list has them, then the final.
   assert.deepEqual(
     p.items.map((x) => (x.kind === "heading" ? x.text : x.name)),
-    ["Round 1", "Match 1", "Match 2", "Round 2", "Match 3", "Match 4", "Round 3", "Match 5", "Match 6", "Final", "Final"],
+    ["Match 1", "Match 2", "Match 3", "Match 4", "Match 5", "Match 6", "Final", "Final"],
   );
   // The same order and sides as the page's own groups.
-  const page = groupFixtures(resolve(t).fixtures, t.teams, false, t.settings.playoffs).flatMap((g) => g.items);
+  const page = groupFixtures(resolve(t).fixtures, t.settings.playoffs).flatMap((g) => g.items);
   assert.deepEqual(
     matchesOf(p.items).map((x) => [x.home, x.away]),
     page.map((r) => [r.homeLabel, r.awayLabel]),
   );
   for (const x of matchesOf(p.items)) assert.ok(x.when === "" && x.result === null, "no day set, nothing played: neither is said");
-  assert.match(p.alt, /^Nashik Winter Cup 2026, fixtures\. Round 1\. Match 1: /);
+  assert.match(p.alt, /^Nashik Winter Cup 2026, fixtures\. Match 1: /);
+  assert.ok(!/round/i.test(p.alt), "no round is said");
 });
 
 test("a playoff still waiting says its places, exactly as the page does", () => {
@@ -162,7 +163,7 @@ test("the cap: at most twelve matches a picture, several pictures marked 1 of 2,
   const big = tour(8, { ...base, legs: 2, playoffs: "semis" });
   const all = image(big);
   assert.equal(all.matches, 59);
-  const order = groupFixtures(resolve(big).fixtures, big.teams, false, "semis").flatMap((g) => g.items.map((r) => `${r.homeLabel} v ${r.awayLabel}`));
+  const order = groupFixtures(resolve(big).fixtures, "semis").flatMap((g) => g.items.map((r) => `${r.homeLabel} v ${r.awayLabel}`));
   assert.deepEqual(
     all.pages.flatMap((p) => matchesOf(p.items).map((x) => `${x.home} v ${x.away}`)),
     order,
@@ -174,17 +175,18 @@ test("the cap: at most twelve matches a picture, several pictures marked 1 of 2,
     assert.ok(n >= 1 && n <= PER_PAGE, `picture ${i + 1} holds ${n}`);
     assert.ok(n + headings / 2 <= PER_PAGE, "headings take room too");
     assert.equal(p.marker, `${i + 1} of ${all.pages.length}`);
-    assert.equal(p.items[0].kind, "heading", "a picture starts under its round's name");
+    assert.ok(p.items.every((x) => x.kind !== "heading" || !/round/i.test(x.text)), "no round is named");
     assert.equal(p.items.at(-1)?.kind, "match", "a heading never ends a picture");
     assert.equal(p.title, "Nashik Winter Cup 2026");
     assert.equal(p.link, "tapturf.in/tournament/abcdefghijkl");
   });
   assert.equal(new Set(all.pages.map((p) => p.fileName)).size, all.pages.length);
-  // A round that runs on to the next picture is named again there.
+  // A long list runs on to the next picture with no heading over it: there are no rounds to name.
   const long = tour(2, { ...base, format: "league", legs: 1, playoffs: "none" });
   long.fixtures = Array.from({ length: 14 }, (_, i): Fixture => ({ ...long.fixtures[0], id: i + 1, seq: i }));
   const run = image(long);
-  assert.deepEqual(run.pages.map((p) => p.items[0]), [{ kind: "heading", text: "Round 1" }, { kind: "heading", text: "Round 1" }]);
+  assert.deepEqual(run.pages.map((p) => [p.items[0].kind, p.items[0].kind === "match" ? p.items[0].name : ""]), [["match", "Match 1"], ["match", "Match 8"]]);
+  assert.ok(run.pages.every((p) => p.items.every((x) => x.kind === "match")), "no heading at all");
   assert.deepEqual(run.pages.map((p) => matchesOf(p.items).length), [7, 7]);
 });
 
