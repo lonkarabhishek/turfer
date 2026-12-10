@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { liveFallback, numbersOk, type LiveFacts } from "@/lib/ask/live";
+import { SECOND_THOUGHTS } from "@/lib/ask/liveKind";
 import { mentionsBookingApp } from "@/lib/utils/bookingApps";
 import { ROUTER_MODEL, isAskConfigured, structured, type AskUsage } from "./ask";
 
@@ -57,7 +58,8 @@ export async function answerLive(question: string, facts: LiveFacts, history: { 
     const reply = out?.reply.replace(/\s+/g, " ").trim() ?? "";
     if (!reply) return fallback;
     // A number the facts don't have, or a booking app: the facts' own words instead.
-    if (!numbersOk(reply, facts) || mentionsBookingApp(reply)) {
+    // A reply that corrects itself as it goes ("... correction: he was out c Rushab") is never shown: its first half is already wrong.
+    if (!numbersOk(reply, facts) || mentionsBookingApp(reply) || SECOND_THOUGHTS.test(reply)) {
       console.warn("ask live: reply failed the checks", { question, reply: reply.slice(0, 200) });
       return fallback;
     }

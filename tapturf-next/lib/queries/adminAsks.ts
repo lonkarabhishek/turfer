@@ -94,6 +94,12 @@ export function askVia(r: AskRow): "quick" | "cache" | "claude" | "keywords" | n
   return src === "quick" || src === "cache" || src === "claude" || src === "keywords" ? src : r.source;
 }
 
+/** How many tiles, bars and tables were drawn under a tournament answer (the route logs their kinds as filters.views); 0 for none. */
+export function askCards(r: AskRow): number {
+  const v = (r.filters as { views?: unknown } | null | undefined)?.views;
+  return Array.isArray(v) ? v.length : 0;
+}
+
 export function askStats(rows: AskRow[]) {
   const claude = rows.filter((r) => askVia(r) === "claude").length;
   // Answered without a model call: a ready answer or a cached reading.

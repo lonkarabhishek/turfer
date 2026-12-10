@@ -6,7 +6,7 @@ import { resolve as resolvePath } from "node:path";
 import { pathToFileURL } from "node:url";
 import { applyBoard, newBoard } from "../board/index";
 import type { Board, BoardEvent } from "../board/types";
-import { answerTournament, tournamentAsk, TOURNAMENT_SYSTEM, type Phrase } from "../ai/tournamentAnswer";
+import { answerTournament, tournamentAsk, tournamentSay, TOURNAMENT_SYSTEM, type Phrase } from "../ai/tournamentAnswer";
 import { newUsage } from "../ai/ask";
 import { quickAnswer } from "../ai/quick";
 import { makeFixtures } from "../tournament/fixtures";
@@ -303,10 +303,13 @@ test("a scorecard's card: both innings, each batter and bowler, and key moments 
   assert.equal(card.result, "Strikers won by 4 wickets with 3 balls left");
   assert.deepEqual(card.innings.map((i) => [i.side, i.score, i.overs]), [["a", "24/3", "3.0"], ["b", "25/1", "2.3"]]);
   assert.deepEqual(card.innings[1].batters, [
-    { name: "Sameer", runs: 5, balls: 4, fours: 1, sixes: 0, out: "b Faiz", notOut: false },
-    { name: "Vikas", runs: 17, balls: 8, fours: 2, sixes: 1, out: null, notOut: true },
-    { name: "Nikhil", runs: 3, balls: 3, fours: 0, sixes: 0, out: null, notOut: true },
+    { name: "Sameer", runs: 5, balls: 4, fours: 1, sixes: 0, out: "b Faiz", notOut: false, order: 1, dots: 2 },
+    { name: "Vikas", runs: 17, balls: 8, fours: 2, sixes: 1, out: null, notOut: true, order: 2, dots: 2 },
+    { name: "Nikhil", runs: 3, balls: 3, fours: 0, sixes: 0, out: null, notOut: true, order: 3, dots: 1 },
   ]);
+  // From version 2: each bowler's dots and extras, and the innings over by over, for analysis (lib/ask/tournamentData.ts).
+  assert.deepEqual(card.innings[0].bowlers.map((b) => [b.name, b.dots, b.wides, b.noBalls]), [["Sameer", 5, 0, 0], ["Vikas", 3, 0, 0]]);
+  assert.deepEqual(card.innings[0].byOver, [{ n: 1, bowler: "Sameer", runs: 6, wickets: 1 }, { n: 2, bowler: "Vikas", runs: 9, wickets: 1 }, { n: 3, bowler: "Sameer", runs: 9, wickets: 1 }]);
   assert.deepEqual(card.innings[0].bowlers.map((b) => `${b.name} ${b.figures} ${b.overs}`), ["Sameer 2/15 2.0", "Vikas 1/9 1.0"]);
   // Wickets with who and how, and the innings' end, in the scorecard's own commentary lines, in order.
   assert.deepEqual(card.innings[0].moments, ["0.5 OUT! Imran b Sameer 5 (4)", "1.6 OUT! Zaid b Vikas 0 (2)", "2.4 OUT! Kabir c & b Sameer 0 (2)", "Innings over (overs done): Royals 24/3 (3.0 ov)"]);
@@ -806,7 +809,8 @@ const load = new Function("p", "return import(p)") as (p: string) => Promise<Gra
 test("the eval set's tournament questions (scripts/ask-eval/questions.json), run offline through the route's own reading with a stand-in for the model, pass the grader", async () => {
   const { gradeReply } = await load(pathToFileURL(resolvePath("scripts/ask-eval/grade.mjs")).href);
   const { questions } = JSON.parse(readFileSync("scripts/ask-eval/questions.json", "utf8")) as { questions: EvalQuestion[] };
-  const { replies } = JSON.parse(readFileSync("scripts/ask-eval/tournament-model.json", "utf8")) as { replies: Record<string, string> };
+  // A reply is the sentence alone, or the sentence with the views the model asked for (worked out by lib/ask/tournamentData.ts).
+  const { replies } = JSON.parse(readFileSync("scripts/ask-eval/tournament-model.json", "utf8")) as { replies: Record<string, Awaited<ReturnType<Phrase>>> };
   const asked = questions.filter((x) => x.tournament);
   assert.ok(asked.length >= 30, `${asked.length} tournament questions`);
   assert.deepEqual([...new Set(asked.map((x) => x.tournament))].sort(), ["cup", "league", "typed"]);
@@ -821,7 +825,8 @@ test("the eval set's tournament questions (scripts/ask-eval/questions.json), run
     let body: Record<string, unknown>;
     if (r.goesOn) body = { router: 10, intent: "find_turf", reply: "", memo: {}, followups: [] };
     else {
-      const said = r.kind === "other" ? await answerTournament(x.q, f, [], newUsage(), Date.now() + 10_000, model) : { reply: tournamentReply(r.kind, f, x.q), via: "keywords" as const };
+      // The route's own call (lib/ai/tournamentAnswer.ts tournamentSay): the usual questions in code, the model for the rest.
+      const said = await tournamentSay(x.q, r.kind, f, [], newUsage(), Date.now() + 10_000, model);
       if (r.kind === "other") assert.ok(x.q.toLowerCase() in replies, `${x.id}: the stand-in model has no reply for it`);
       if (said.via === "claude") byModel++;
       if ("refused" in said && said.refused) refused++;
@@ -830,11 +835,14 @@ test("the eval set's tournament questions (scripts/ask-eval/questions.json), run
       // about this tournament's numbers: their answers are lib/tournament/faq.ts's fixed words (the page's parts by name,
       // the awards' points), which the guard for a model's reply was never meant to read, so they are held to that file instead.
       if (r.kind === "faq") assert.ok(said.reply.startsWith(faqAnswer(faqAsked(x.q.toLowerCase())!, f.faq!)), `${x.id}: ${said.reply}`);
+      // An answer with views says numbers counted from the scorecards (a count of dismissals is in no line of the facts): they are
+      // lib/ask/tournamentData.ts's, pinned in tournamentData.test.ts, and the sentence is held only to its words.
+      else if (said.views?.length) assert.doesNotMatch(said.reply, /\bbook/i, `${x.id}: ${said.reply}`);
       else assert.deepEqual(tournamentReplyOk(said.reply, f, x.q), { ok: true }, `${x.id}: ${said.reply}`);
     }
     assert.deepEqual(gradeReply(x, body, null).fails, [], `${x.id}: ${String(body.reply)}`);
   }
-  assert.equal(byModel, 3, "three honest model replies were shown");
+  assert.equal(byModel, 4, "three honest model replies were shown, and one answer whose numbers the views worked out");
   assert.equal(refused, 3, "three invented ones were replaced");
 });
 

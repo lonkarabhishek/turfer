@@ -129,3 +129,9 @@ export function liveFollowups(chips: string[], q: string): string[] {
   const asked = normAsk(q).replace(/[?.!]+$/, "");
   return chips.filter((c) => normAsk(c).replace(/[?.!]+$/, "") !== asked).slice(0, 3);
 }
+
+/**
+ * A model's reply that corrects itself as it goes is never shown (the site owner's screenshot, 10 Dec 2026: "out c
+ * Nikhil Vani b Abhishek Lonkar... correction: he was out c Rushab b Nikhil Vani"): the first half is already wrong.
+ */
+export const SECOND_THOUGHTS = /\bcorrection\b|\bsorry\b|\bmy mistake\b|\bi mean\b|\blet me correct\b|\bactually,|\.\.\.|\u2026/i;

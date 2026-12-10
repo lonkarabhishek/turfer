@@ -6,6 +6,34 @@
     "which team looks strongest for next season": "Lions should win again next season.",
     "was it a close tournament": "Yes, Eagles beat Lions by 3 runs in the final.",
     "what was the weather like": "I can't tell that from this tournament's scorecards. Titans lead the table with 4 points from 2 matches.",
-    "who is the captain of titans": "I can't tell that from this tournament's scorecards. Titans are 1st in the table with 4 points."
+    "who is the captain of titans": "I can't tell that from this tournament's scorecards. Titans are 1st in the table with 4 points.",
+    "can you group them by type of out": {
+      "reply": "Here are the dismissals, by type.",
+      "views": [
+        {
+          "title": "Dismissals by type",
+          "table": "batting",
+          "filters": [
+            {
+              "field": "how",
+              "op": "not",
+              "value": "not out"
+            }
+          ],
+          "group": [
+            "how"
+          ],
+          "measures": [
+            "innings"
+          ],
+          "columns": [],
+          "having": [],
+          "sort_by": "",
+          "sort_dir": "desc",
+          "limit": 10,
+          "show": "bars"
+        }
+      ]
+    }
   }
 }

@@ -63,6 +63,8 @@ export type TournamentAskKind =
   | "team"
   | "player"
   | "squad"
+  /** How a batter got out, or the tournament's dismissals by type: worked out from the scorecards and drawn (lib/ask/tournamentData.ts). */
+  | "outs"
   | "hello"
   /** The organiser asking how to change something (lib/ask/tournamentManage.ts): where to tap, never an answer about the match it names. */
   | "manage"
@@ -119,6 +121,26 @@ const STARTS_DOING = /^(change|modify|edit|update|make|set|increase|decrease|red
 const TO_BE_TOLD = /\b(tell|show|say|explain|list|give|share|find|check|see|know|predict|guess|summari[sz]e|describe|read|display|what|whats|who|whom|whose|which|when|where|why|how|kaun|kitna|kitne|kitni|kab|kahan|batao|bata|dikhao|dikha)\b/;
 const OVERS_PLAN = /\b(will|should|shall|must|has to|have to|needs? to|going to) be (of |a |an )?\d{1,2} ?overs?\b|\b(finals?|semi[- ]?finals?|playoffs?|qualifiers?|eliminator|match|matches|game|games) (is |are |of |with |in |ka |ke |me |mein )?\d{1,2} ?overs?\b/;
 
+/**
+ * How somebody got out: "how did Abhishek get out", "how was he dismissed", "dismissals by type", "type of out". Answered
+ * from the scorecards' own dismissals (lib/ask/tournamentData.ts), for the player named or for everyone.
+ */
+export const OUTS = /\b(got|get|gets|getting|gotten) out\b|\bdismiss(al|als|ed)?\b|\b(types?|kinds?|modes?|ways?) of (out|outs|dismissals?|getting out)\b|\bhow (was|were|is|did) .{1,40}\bout\b|\bkaise out\b|\bout kaise\b/;
+/** Asks for the dismissals by type, with nobody named. */
+export const OUT_TYPES = /\bdismissals?\b|\b(types?|kinds?|modes?|ways?) of (out|outs|dismissals?|getting out)\b/;
+/**
+ * Asks for something worked out from the scorecards beyond the usual lists (the site owner, 10 Dec 2026, whose "Can you
+ * group them by type of out" was answered as a request to change the tournament): grouping, ranking, comparing, a rate,
+ * a filter ("against Kings", "in wins", "at least 10 balls"), fielding, extras, overs. Never a change to the tournament,
+ * and, on a usual question about a player or a list, the sign that the plain answer is not what was asked.
+ */
+export const ANALYSIS =
+  /\b(group|grouped|grouping|break ?down|breakdown|split|compare|compared|comparison|rank|ranked|ranking|analy[sz]e|analysis|chart|graph|average|averages|avg|strike ?rates?|economy|econ|dot balls?|dots|wides?|no ?balls?|extras|catches|stumpings?|run ?outs?|fielding|fielders?|maidens?|ducks?|against|batting (first|second)|chasing|defending|in (wins|losses|defeats|chases)|per (match|innings|over|game)|each (match|innings|over|game)|by (type|match|team|player|bowler|batter|innings|over|stage|position)|openers?|death overs?|power ?play|first over|last over|over by over|expensive|at least|more than|less than|minimum)\b/;
+/** The part of ANALYSIS that is never a change to the tournament, whatever verb it is asked with: "play each match twice" is a change, "group them by type" is not. */
+export const WORKED_OUT = /\b(group|grouped|grouping|break ?down|breakdown|compare|compared|comparison|rank|ranked|ranking|analy[sz]e|analysis|chart|graph|average|averages|avg|strike ?rates?|economy|by (type|match|team|player|bowler|batter|innings|over|stage|position))\b/;
+/** Points back at the answer before: "them", "those", "he", "that one". The chat's last turns say who. */
+export const REFERS_BACK = /\b(them|those|these|they|their|he|him|his|she|her|it|its|that|same)\b/;
+
 /** Squad questions: "who plays for Titans", "Titans squad". Read once a team is known to be named (tournamentAnswerKind). */
 export const SQUAD = /\b(squad|line[- ]?up|players? (of|in|for)|who plays? for|who (is|are) in|team list|playing (xi|11|eleven)|team sheet)\b/;
 
@@ -163,8 +185,11 @@ export function tournamentAskKind(q: string, opts: { places?: RegExp | null } & 
   // (The points rules asked the way they always were answered keep that answer: it also says what this tournament's overs mean for a side bowled out.)
   if (faq && !(faq === "points" && POINTS_RULES.test(t))) return "faq";
   if (!THIS_TOURNAMENT.test(t) && liveAskKind(q, opts) === "search") return "search";
+  // How somebody got out: before "Can you ..." is taken for a change, and before a named player makes it their plain numbers.
+  if (OUTS.test(t)) return "outs";
   // "Can you do one match three times here", "change the overs": Ask is asked to do it, not to say something.
-  if ((ASKED_TO_DO.test(t) || STARTS_DOING.test(t)) && !TO_BE_TOLD.test(t)) return "manage";
+  // Never when what is asked for is worked out from the scorecards: "can you group them by type", "please compare Titans and Kings".
+  if ((ASKED_TO_DO.test(t) || STARTS_DOING.test(t)) && !TO_BE_TOLD.test(t) && !WORKED_OUT.test(t)) return "manage";
   for (const [kind, re] of KINDS) if (re.test(t)) return kind;
   return "other";
 }

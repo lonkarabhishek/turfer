@@ -22,6 +22,7 @@ import { turfPath } from "@/lib/utils/turfPath";
 import { cardPriceOf, visualsToDraw } from "@/lib/ask/visuals";
 import { openAtWords } from "@/lib/ai/openAt";
 import { CompareTableView, HostCardView, PriceChartView, ResultsMapView } from "./AskVisuals";
+import { AskViews } from "./AskViews";
 import { FreeHoursLine } from "@/components/turf/FreeHoursLine";
 import { FREE_FILTER_LABEL, freeHref, freeLine, parseFreeCard, type FreeLine } from "@/lib/availability/free";
 import { useEffect, useState } from "react";
@@ -297,6 +298,8 @@ export function AskResultBody({
       {res.intent === "create_game" && (drawn.includes("host") && v?.host ? <HostCardView host={v.host} draft={res.draft} /> : res.draft && <CreateGameCard draft={res.draft} />)}
       {res.intent === "tool" && res.tool && <ToolCard tool={res.tool} />}
       {res.intent === "owner" && res.owner && <OwnerHelpCard owner={res.owner} />}
+      {/* A tournament answer's numbers, worked out on the server from the scorecards: tiles, bars and tables. */}
+      {res.intent === "tournament" && <AskViews views={res.views} />}
 
       {res.intent === "find_turf" && turfs.length > 0 && (
         <>

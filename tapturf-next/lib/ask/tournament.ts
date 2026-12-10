@@ -9,9 +9,11 @@ import { flipped } from "../tournament/live";
 import { formatLabel, placeLabel, resolve, type Resolved } from "../tournament/standings";
 import type { Format, Points, Stage, Tournament, TournamentGetResponse } from "../tournament/types";
 import { PREDICT, normAsk, type LiveOwnNames } from "./liveKind";
+export { SECOND_THOUGHTS } from "./liveKind";
 import { tournamentHasOf } from "./tournamentHas";
 import { manageReply } from "./tournamentManage";
-import { SQUAD, matchRefOf, tournamentAskKind, tournamentGoesOn, type MatchRef, type TournamentAskKind, type TournamentHas } from "./tournamentKind";
+import { outsSpecs, runViews, tournamentData, viewHasRows, viewSummary } from "./tournamentData";
+import { ANALYSIS, OUT_TYPES, REFERS_BACK, SQUAD, WORKED_OUT, matchRefOf, tournamentAskKind, tournamentGoesOn, type MatchRef, type TournamentAskKind, type TournamentHas } from "./tournamentKind";
 
 export {
   matchRefOf,
@@ -78,10 +80,13 @@ export { tournamentHasOf } from "./tournamentHas";
 /* ------------------------------------------------------------------ */
 
 /** Bump when matchCard's shape or words change: cached cards (lib/ask/tournament.server.ts) are keyed by it. */
-export const CARD_VERSION = 1;
+export const CARD_VERSION = 2;
 
-export type CardBat = { name: string; runs: number; balls: number; fours: number; sixes: number; /** "b Vikas", "run out (Sameer)", "retired hurt"; null while in or not out. */ out: string | null; notOut: boolean };
-export type CardBowl = { name: string; balls: number; overs: string; runs: number; wickets: number; maidens: number; figures: string };
+/** order and dots, and a bowler's dots, wides and noBalls, are on cards from version 2 (lib/ask/tournamentData.ts reads them for analysis). */
+export type CardBat = { name: string; runs: number; balls: number; fours: number; sixes: number; /** "b Vikas", "run out (Sameer)", "retired hurt"; null while in or not out. */ out: string | null; notOut: boolean; order?: number; dots?: number };
+export type CardBowl = { name: string; balls: number; overs: string; runs: number; wickets: number; maidens: number; figures: string; dots?: number; wides?: number; noBalls?: number };
+/** One over of an innings: its number, who bowled most of it, and what it went for. */
+export type CardOver = { n: number; bowler: string | null; runs: number; wickets: number };
 export type CardInnings = {
   /** The match's own side (its team a or b), turned to the fixture's home and away when it is read. */
   side: "a" | "b";
@@ -98,6 +103,8 @@ export type CardInnings = {
   boundaries: string[];
   /** Boundaries past the ones listed. */
   moreBoundaries: number;
+  /** Over by over (version 2), the overs with a ball in them, MAX_OVERS at most. */
+  byOver?: CardOver[];
 };
 export type CricketCard = {
   kind: "cricket";
@@ -140,6 +147,7 @@ const simple = (s: string) => normAsk(s).replace(/[^a-z0-9]+/g, " ").trim();
 const PLACEHOLDER = /^(batter|bowler) \d+$/i;
 const MAX_MOMENTS = 40;
 const MAX_BOUNDARIES = 40;
+const MAX_OVERS = 50;
 
 function cardInnings(i: InningsView): CardInnings {
   const moments: string[] = [];
@@ -159,11 +167,12 @@ function cardInnings(i: InningsView): CardInnings {
     batters: i.batters
       .filter((b) => b.balls > 0 || b.runs > 0 || b.status === "out" || b.status === "retiredHurt")
       .slice(0, 31)
-      .map((b) => ({ name: b.name, runs: b.runs, balls: b.balls, fours: b.fours, sixes: b.sixes, out: b.status === "out" || b.status === "retiredHurt" ? b.howOut : null, notOut: b.status !== "out" })),
-    bowlers: i.bowlers.slice(0, 31).map((b) => ({ name: b.name, balls: b.balls, overs: b.overs, runs: b.runs, wickets: b.wickets, maidens: b.maidens, figures: b.figures })),
+      .map((b) => ({ name: b.name, runs: b.runs, balls: b.balls, fours: b.fours, sixes: b.sixes, out: b.status === "out" || b.status === "retiredHurt" ? b.howOut : null, notOut: b.status !== "out", order: b.order, dots: b.dots })),
+    bowlers: i.bowlers.slice(0, 31).map((b) => ({ name: b.name, balls: b.balls, overs: b.overs, runs: b.runs, wickets: b.wickets, maidens: b.maidens, figures: b.figures, dots: b.dots, wides: b.wides, noBalls: b.noBalls })),
     moments: moments.slice(0, MAX_MOMENTS),
     boundaries: boundaries.slice(0, MAX_BOUNDARIES),
     moreBoundaries: Math.max(0, boundaries.length - MAX_BOUNDARIES),
+    byOver: i.byOver.filter((o) => o.balls.length > 0).slice(0, MAX_OVERS).map((o) => ({ n: o.number, bowler: o.bowlerName || null, runs: o.runs, wickets: o.wickets })),
   };
 }
 
@@ -909,6 +918,9 @@ export function tournamentAnswerKind(kind: TournamentAskKind | "other", f: Tourn
   const t = normAsk(q);
   // How to change the tournament, and how the page works: never turned into a question about the team, player or match it names.
   if (kind === "manage" || kind === "faq") return kind;
+  // How somebody got out: the named player's, or everyone's by type. One that points back at the answer before ("group them
+  // by type of out") or names nobody and no type is the model's to read, with the chat's last turns.
+  if (kind === "outs") return playersNamed(f, q).length || (OUT_TYPES.test(t) && !REFERS_BACK.test(t)) ? "outs" : "other";
   if (kind === "moments" || kind === "potm") return kind;
   // A named player's numbers, when the message is about what they did (or is little more than the name): "who coaches Amit" is not in any scorecard, so the model says so.
   if (playersNamed(f, q).length) return kind !== "other" || PLAYER_WORDS.test(t) || t.split(" ").length <= 2 ? "player" : "other";
@@ -981,7 +993,7 @@ function noCard(m: MatchFact): string {
 }
 
 /** Where the player numbers come from, when that is not every result. */
-function scope(f: TournamentFacts): string {
+export function scope(f: TournamentFacts): string {
   const typed = count(f, "typed");
   const gone = count(f, "gone") + count(f, "unread");
   if (!f.stats || (!typed && !gone)) return "";
@@ -1339,6 +1351,41 @@ function playerReply(f: TournamentFacts, names: { name: string; team: string }[]
     .concat(scope(f));
 }
 
+/** The first sentence of a player's numbers, for over the pictures of the rest (lib/ask/tournamentViews.ts): "Vikas (Strikers): 29 runs in 2 innings (20 balls, 3 fours), best 18. Bowling: 2 wickets for 15 runs in 2 overs." */
+export function playerLead(f: TournamentFacts, p: { name: string; team: string }): string {
+  const st = f.stats;
+  const bat = st?.batters.find((b) => b.team === p.team && simple(b.name) === simple(p.name));
+  const bowl = st?.bowlers.find((b) => b.team === p.team && simple(b.name) === simple(p.name));
+  if (!bat && !bowl) return `${who(p)} is in the scorecards but hasn't batted or bowled.`;
+  const said: string[] = [];
+  if (bat) said.push(`${plural(bat.runs, "run")} in ${plural(bat.innings, "innings", "innings")} (${plural(bat.balls, "ball")}${hits(bat.fours, bat.sixes) ? `, ${hits(bat.fours, bat.sixes)}` : ""}), best ${bat.best.runs}${bat.best.notOut ? " not out" : ""}.`);
+  if (bowl) said.push(`${bat ? "Bowling: " : ""}${plural(bowl.wickets, "wicket")} for ${plural(bowl.runs, "run")} in ${formatOvers(bowl.balls)} overs.`);
+  return `${who(p)}: ${said.join(" ")}`;
+}
+
+/** How the named player got out, or every dismissal by type: counted from the scorecards (lib/ask/tournamentData.ts), said in a line. The chat draws the same views. */
+function outsReply(f: TournamentFacts, q: string): string {
+  if (!f.stats) return noStats(f, "how anyone got out");
+  const [p] = playersNamed(f, q);
+  const [view] = runViews(outsSpecs(p ?? null), tournamentData(f)).filter(viewHasRows);
+  if (!view) return p ? `${who(p)} hasn't batted in a match scored ball by ball here.` : `No dismissal is in the scorecards read here.${scope(f)}`;
+  return `${view.title}: ${viewSummary(view)}.${scope(f)}`;
+}
+
+/** A usual question asked with more to it than its plain answer says ("most sixes against Kings", "Amit's strike rate in wins"): the model reads it, and the plain answer is what it falls back to. */
+const DEEPER_KINDS: ReadonlySet<string> = new Set(["player", "team", "topScorer", "topBowler", "sixes", "fours", "highest", "bestBowling", "teamTotal"]);
+const OUTS_MORE = /\b(against|versus|vs|in (wins|losses|defeats|chases)|batting (first|second)|chasing|compare|most|least|which bowler|who (got|dismissed|took)|by (match|team|bowler|innings|over|stage|position))\b/;
+export function tournamentAsksMore(kind: TournamentAskKind | "other", q: string): boolean {
+  const t = normAsk(q);
+  if (kind === "other") return true;
+  // Changing the tournament, how the page works and a greeting are never a question about its numbers.
+  if (kind === "manage" || kind === "faq" || kind === "hello") return false;
+  if (kind === "outs") return OUTS_MORE.test(t);
+  // Asked to group, rank, compare or break something down, whatever usual question its other words look like
+  // ("rank the bowlers by economy" has "rank" in it, and is not the points table).
+  return WORKED_OUT.test(t) || (DEEPER_KINDS.has(kind) && ANALYSIS.test(t));
+}
+
 /** What can be asked here, for this tournament. */
 const canAsk = (f: TournamentFacts) => `Ask me who's ahead, a result, the next match${f.stats ? ", the top scorer or a player's numbers" : " or a team's results"}.`;
 
@@ -1409,6 +1456,8 @@ export function tournamentReply(kind: TournamentAskKind, f: TournamentFacts, q =
       return guess + (team ? teamReply(f, team) : leaderReply(f));
     case "squad":
       return team ? squadReply(f, team) : aboutReply(f, "teams");
+    case "outs":
+      return outsReply(f, q);
     case "player": {
       const names = playersNamed(f, q);
       if (names.length) return playerReply(f, names);

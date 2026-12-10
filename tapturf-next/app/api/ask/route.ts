@@ -86,9 +86,9 @@ import {
   type LiveFacts,
 } from "@/lib/ask/live";
 import { answerLive } from "@/lib/ai/liveAnswer";
-import { answerTournament } from "@/lib/ai/tournamentAnswer";
+import { tournamentSay } from "@/lib/ai/tournamentAnswer";
 import { tournamentChange } from "@/lib/ai/tournamentChange";
-import { tournamentAskChips, tournamentAskGate, tournamentCodeOf, tournamentFallback, tournamentFollowups, tournamentRead, tournamentReply } from "@/lib/ask/tournament";
+import { tournamentAskChips, tournamentAskGate, tournamentCodeOf, tournamentFollowups, tournamentRead } from "@/lib/ask/tournament";
 import { tournamentFactsFor } from "@/lib/ask/tournament.server";
 import { verifyLiveCode } from "@/lib/live/codes";
 import { getLive, liveWriteKey } from "@/lib/live/server";
@@ -505,10 +505,9 @@ export async function GET(req: Request) {
     const read = tournamentRead(q, facts, { places: livePlaces(areas, LIVE_CITY_NAMES), quickIntent: () => quickAnswer(q, { areas, turfs }, { prefCity, city: ctx.city, turf: ctx.turf }, version)?.intent ?? null });
     if (!read.goesOn) {
       const kind = read.kind;
-      const said: { reply: string; via: "claude" | "keywords"; refused?: string } =
-        kind !== "other" || facts.state !== "on"
-          ? { reply: kind === "other" ? tournamentFallback(facts, q) : tournamentReply(kind, facts, q), via: "keywords" }
-          : await answerTournament(q, facts, history.map((h) => ({ user: h.user, reply: h.reply })), usage, started + LIVE_DEADLINE_MS);
+      // The usual questions in code with their pictures; any other, or a usual one asked with more to it, by the model,
+      // which only says what to work out: the numbers are worked out from the scorecards (lib/ai/tournamentAnswer.ts tournamentSay).
+      const said = await tournamentSay(q, kind, facts, history.map((h) => ({ user: h.user, reply: h.reply })), usage, started + LIVE_DEADLINE_MS);
       // A change the message asks for (lib/ai/tournamentChange.ts): overs in code, the rest read by the model and checked. The page makes it.
       const act = kind === "manage" && facts.state === "on" ? await tournamentChange(q, facts, started, usage, started + LIVE_DEADLINE_MS) : null;
       ms.handler = Math.round(performance.now() - t0);
@@ -532,12 +531,14 @@ export async function GET(req: Request) {
         total: 0,
         // scored: it has a ball-by-ball scorecard, so the chat can say what the answer was read from.
         tournament: { code: tournamentCode, state: facts.state, kind, scored: facts.has.scored > 0 },
+        // Tiles, bars and tables worked out from the scorecards for this answer (lib/ask/tournamentData.ts); the chat draws them under the reply.
+        ...(said.views?.length ? { views: said.views } : {}),
         // A change the message asks for that the organiser's own phone can make (lib/ask/pageActor.ts); the reply above is what anyone else reads.
         ...(act ? { action: { ...act, code: tournamentCode } } : {}),
       };
       logFinish(supabase, logId, {
         // The intent, the kind and the code, as a live answer is logged; refused: why a model's reply was not shown.
-        filters: { intent: "tournament", code: tournamentCode, kind, state: facts.state, ...(said.refused ? { refused: said.refused } : {}), ...(choice.eval ? { _eval: true } : {}), _src: "tournament", _t: ms, ...(usage.calls ? { _usage: usage } : {}) },
+        filters: { intent: "tournament", code: tournamentCode, kind, state: facts.state, ...(said.refused ? { refused: said.refused } : {}), ...(said.views?.length ? { views: said.views.map((v) => v.kind) } : {}), ...(choice.eval ? { _eval: true } : {}), _src: "tournament", _t: ms, ...(usage.calls ? { _usage: usage } : {}) },
         // 1 for an answer from a tournament that was read: admin counts 0 as an ask that found nothing.
         results: facts.state === "on" ? 1 : 0,
         ms: Date.now() - started,

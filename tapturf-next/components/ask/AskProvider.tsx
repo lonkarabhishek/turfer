@@ -9,6 +9,7 @@ import type { Turf } from "@/types/turf";
 import type { Game } from "@/types/game";
 import type { BlogAnswer } from "@/lib/ask/blogTypes";
 import type { AskVisuals, CardPrices } from "@/lib/ask/visuals";
+import type { AskView } from "@/lib/ask/tournamentData";
 import { runTournamentAction, type TournamentAction } from "@/lib/ask/pageActor";
 
 export type AskResponse = {
@@ -92,6 +93,8 @@ export type AskResponse = {
   live?: { code: string; state: string; asOf: string | null };
   /** For tournament: the tournament it was answered from (lib/ask/tournament.ts), which of the usual questions it was read as ("other": the model phrased the facts), and whether it has a ball-by-ball scorecard. */
   tournament?: { code: string; state: string; kind: string; scored?: boolean };
+  /** For tournament: tiles, bars and tables worked out from the scorecards for this answer (lib/ask/tournamentData.ts), drawn under the reply (AskViews). */
+  views?: AskView[];
 };
 
 /** `retry`: the error offers Try again (too slow, no connection, server error). `tries`: times Try again was pressed. */

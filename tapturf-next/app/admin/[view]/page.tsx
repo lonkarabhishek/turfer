@@ -37,7 +37,7 @@ import { CITY_HOW, NO_CITY, ago, cityLabel, cityParam, countCities, rowInCity } 
 import { googleUnfinishedRows } from "@/lib/queries/adminLinks";
 import { UNFINISHED_LABEL, unfinishedList } from "@/lib/admin/links";
 import { getPendingSuggestions } from "@/lib/queries/adminSuggestions";
-import { ASK_FILTERS, askStats, askVia, filterAsks, getAskDigest, getAskTranscripts, threadAsks, type AskFilter } from "@/lib/queries/adminAsks";
+import { ASK_FILTERS, askCards, askStats, askVia, filterAsks, getAskDigest, getAskTranscripts, threadAsks, type AskFilter } from "@/lib/queries/adminAsks";
 import { AskDigestCard } from "@/components/admin/AskDigest";
 import { getFlaggedListings } from "@/lib/queries/adminListing";
 import { isAskConfigured } from "@/lib/ai/ask";
@@ -1022,11 +1022,14 @@ async function renderView(v: View, filter: string, city: string | null = null): 
                         <div className="flex justify-start">
                           <div className="max-w-[90%] rounded-2xl rounded-bl-md bg-primary-50 text-primary-900 text-[14px] px-3.5 py-2 leading-snug">
                             {r.reply || <span className="text-primary-400">(no reply stored)</span>}
+                            {/* The log keeps a reply's first 400 characters (20261009_ask_transcripts.sql): a longer one is cut here only, never for the player. */}
+                            {(r.reply?.length ?? 0) >= 400 && <span className="text-primary-400"> … (cut here: this log keeps the first 400 characters. The player saw the whole answer.)</span>}
                             <p className="mt-1 text-[11px] text-primary-400">
                               {intentLabel[r.intent ?? ""] ?? r.intent ?? "?"}
                               {r.results != null && r.intent !== "other" && r.intent !== "blog" ? ` · ${r.results} result${r.results === 1 ? "" : "s"}` : ""}
                               {r.ms != null ? ` · ${(r.ms / 1000).toFixed(1)}s` : ""}
                               {({ quick: " · ready answer", cache: " · cached reading", keywords: " · keyword fallback" } as Record<string, string>)[askVia(r) ?? ""] ?? ""}
+                              {askCards(r) > 0 ? ` · ${askCards(r)} card${askCards(r) === 1 ? "" : "s"} drawn under it` : ""}
                             </p>
                           </div>
                         </div>
