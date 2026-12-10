@@ -6,7 +6,8 @@ import { auctionKey, missingFn } from "./server";
 /**
  * Server side of the Auctions page (lib/auction/browse.ts): the one list
  * everyone shares, public.auction_browse
- * (supabase/migrations/20270103_auctions_page.sql), read with the live
+ * (supabase/migrations/20270104_auctions_all.sql; the three lists it
+ * answered before that file are read as one), read with the live
  * write key and kept in Next's data cache for half a minute (purged when
  * an organiser changes Public or Private). Only GET /api/auction/browse
  * calls it.
@@ -33,7 +34,8 @@ const readList = unstable_cache(
     if (!list) throw new Error("auction browse read: not an answer");
     return { ...list, at: Date.now() };
   },
-  ["auction-browse-v1"],
+  // v2: one list (20270104), where v1 kept three.
+  ["auction-browse-v2"],
   { revalidate: AUCTION_BROWSE_FRESH_S, tags: [AUCTION_BROWSE_TAG] },
 );
 

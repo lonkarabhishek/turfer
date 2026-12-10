@@ -10,10 +10,13 @@ import {
   AUCTIONS_PAGE as W,
   AUCTION_BROWSE_POLL_MS,
   AUCTION_BROWSE_URL,
+  AUCTIONS_SHOWN_STEP,
   BROWSE_FILTERS,
+  BROWSE_SORTS,
   SEARCH_MAX,
   auctionsEmpty,
   cardAction,
+  cardDates,
   cardFacts,
   cardWhen,
   filterCounts,
@@ -23,26 +26,30 @@ import {
   type AuctionBrowseResponse,
   type BrowseAuction,
   type BrowseFilter,
+  type BrowseSort,
 } from "@/lib/auction/browse";
 import { HOST_COPY, hostWords } from "@/lib/auction/host";
 
 /**
- * The Auctions page's lists (lib/auction/browse.ts has every word, the
- * parse, the search and the timers): auctions being run now, coming up
- * and just finished, read in the browser from GET /api/auction/browse,
- * one copy everyone shares. Read when the page opens and again every
- * minute, only while the page is on screen; a read that fails keeps what
- * is shown. The search box and the chips narrow the lists the page
- * already has: typing asks the server nothing. A card names who
- * organises the auction only when the list does (lib/auction/host.ts: a
- * public profile), and never a player. Nothing here is in the server's
- * HTML.
+ * The Auctions page's list (lib/auction/browse.ts has every word, the
+ * parse, the search, the sort and the timers): every public auction, the
+ * one set up last first, read in the browser from GET
+ * /api/auction/browse, one copy everyone shares. Read when the page opens
+ * and again every minute, only while the page is on screen; a read that
+ * fails keeps what is shown. The search box, the status chips and the
+ * sort work over the list the page already has: none of them asks the
+ * server anything. 24 cards at first, and "Show more" for the rest. A
+ * card says when its auction was set up and last changed, names who
+ * organises it only when the list does (lib/auction/host.ts: a public
+ * profile), and never a player. Nothing here is in the server's HTML.
  */
 export function AuctionsBrowse() {
   const [data, setData] = useState<AuctionBrowseResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<BrowseFilter>("all");
+  const [sort, setSort] = useState<BrowseSort>("new");
+  const [limit, setLimit] = useState(AUCTIONS_SHOWN_STEP);
   const lastAsk = useRef(0);
 
   useEffect(() => {
@@ -75,7 +82,7 @@ export function AuctionsBrowse() {
   }, []);
 
   const counts = useMemo(() => (data ? filterCounts(data, query) : null), [data, query]);
-  const shown = useMemo(() => (data ? searchAuctions(data, query, filter) : null), [data, query, filter]);
+  const shown = useMemo(() => (data ? searchAuctions(data, query, filter, sort) : null), [data, query, filter, sort]);
 
   if (!data || !shown || !counts) {
     return (
@@ -107,11 +114,11 @@ export function AuctionsBrowse() {
   }
 
   const now = data.at;
-  const searching = query.trim().length > 0;
-  const none = auctionsEmpty(shown);
+  const none = shown.length === 0;
   const reset = () => {
     setQuery("");
     setFilter("all");
+    setLimit(AUCTIONS_SHOWN_STEP);
   };
 
   return (
@@ -122,7 +129,10 @@ export function AuctionsBrowse() {
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value.slice(0, SEARCH_MAX))}
+            onChange={(e) => {
+              setQuery(e.target.value.slice(0, SEARCH_MAX));
+              setLimit(AUCTIONS_SHOWN_STEP);
+            }}
             placeholder={W.searchHint}
             aria-label={W.searchLabel}
             enterKeyHint="search"
@@ -144,7 +154,10 @@ export function AuctionsBrowse() {
                 key={f}
                 type="button"
                 aria-pressed={on}
-                onClick={() => setFilter(f)}
+                onClick={() => {
+                  setFilter(f);
+                  setLimit(AUCTIONS_SHOWN_STEP);
+                }}
                 data-auctions-filter={f}
                 className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-[14px] font-semibold transition-colors focus-neon ${on ? "border-primary-900 bg-primary-900 text-white" : "border-primary-200 bg-white text-primary-800 hover:border-primary-400"}`}
               >
@@ -154,6 +167,23 @@ export function AuctionsBrowse() {
               </button>
             );
           })}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-primary-100 pt-3" role="group" aria-label={W.sortLabel}>
+          <span className="text-[13px] font-semibold text-primary-500" aria-hidden>
+            {W.sortLabel}
+          </span>
+          {BROWSE_SORTS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={sort === k}
+              onClick={() => setSort(k)}
+              data-auctions-sort={k}
+              className={`inline-flex min-h-[44px] items-center rounded-full px-3.5 text-[14px] font-semibold transition-colors focus-neon ${sort === k ? "bg-primary-100 text-primary-900" : "text-primary-600 hover:bg-primary-50"}`}
+            >
+              {W.sorts[k]}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -169,34 +199,14 @@ export function AuctionsBrowse() {
           </button>
         </div>
       ) : (
-        <div className="mt-8 space-y-10">
-          {(shown.live.length > 0 || (filter === "all" && !searching)) && (
-            <section aria-labelledby="auctions-live">
-              <h2 id="auctions-live" className="mb-3 flex items-center gap-2 font-display text-[22px] font-bold text-primary-900">
-                {shown.live.length > 0 && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600 motion-safe:animate-pulse" aria-hidden />}
-                {W.live}
-              </h2>
-              {shown.live.length ? <Cards list={shown.live} now={now} /> : <p className="text-[15px] text-primary-500">{W.noneLive}</p>}
-            </section>
-          )}
-
-          {shown.soon.length > 0 && (
-            <section aria-labelledby="auctions-soon">
-              <h2 id="auctions-soon" className="mb-3 font-display text-[22px] font-bold text-primary-900">
-                {W.soon}
-              </h2>
-              <Cards list={shown.soon} now={now} />
-            </section>
-          )}
-
-          {shown.done.length > 0 && (
-            <section aria-labelledby="auctions-done">
-              <h2 id="auctions-done" className="font-display text-[22px] font-bold text-primary-900">
-                {W.done}
-              </h2>
-              <p className="mb-3 text-[14px] text-primary-500">{W.doneSub}</p>
-              <Cards list={shown.done} now={now} />
-            </section>
+        <div className="mt-6">
+          <Cards list={shown.slice(0, limit)} now={now} />
+          {shown.length > limit && (
+            <div className="mt-6 text-center">
+              <button type="button" onClick={() => setLimit((n) => n + AUCTIONS_SHOWN_STEP)} data-auctions-more="" className="press-tight inline-flex min-h-[48px] items-center rounded-full border border-primary-300 bg-white px-6 text-[15px] font-bold text-primary-900 hover:border-primary-500 focus-neon">
+                {W.more}
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -221,7 +231,7 @@ function Pill({ c }: { c: BrowseAuction }) {
     );
   }
   if (c.status === "live") return <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[12px] font-bold text-amber-900">{W.pausedLabel}</span>;
-  if (c.status === "setup") return <span className="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-1 text-[12px] font-bold text-sky-800">{W.soonLabel}</span>;
+  if (c.status === "setup") return <span className="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-1 text-[12px] font-bold text-sky-800">{W.setupLabel}</span>;
   return <span className="inline-flex items-center rounded-full bg-primary-100 px-2.5 py-1 text-[12px] font-bold text-primary-700">{W.finished}</span>;
 }
 
@@ -243,8 +253,9 @@ function Cards({ list, now }: { list: readonly BrowseAuction[]; now: number }) {
         const facts = cardFacts(c);
         const action = cardAction(c);
         const share = soldShare(c);
+        const dates = cardDates(c, now);
         const sold = c.status !== "setup";
-        const said = [c.status === "live" ? (c.paused ? W.pausedLabel : W.liveLabel) : null, when, c.host ? hostWords(c.host) : null, facts].filter(Boolean).join(". ");
+        const said = [c.status === "live" ? (c.paused ? W.pausedLabel : W.liveLabel) : c.status === "setup" ? W.setupLabel : null, when, c.host ? hostWords(c.host) : null, facts, dates.created, dates.updated].filter(Boolean).join(". ");
         return (
           <li key={c.code}>
             <Link
@@ -291,7 +302,12 @@ function Cards({ list, now }: { list: readonly BrowseAuction[]; now: number }) {
                 </span>
               )}
 
-              <span className="mt-4 flex items-center justify-between gap-2 border-t border-primary-100 px-4 py-3 text-[14px] font-bold">
+              <span className="mx-4 mt-3 block text-[12px] leading-relaxed text-primary-500" data-auction-card-dates="">
+                {dates.created && <span className="whitespace-nowrap">{dates.created} · </span>}
+                <span className="whitespace-nowrap">{dates.updated}</span>
+              </span>
+
+              <span className="mt-3 flex items-center justify-between gap-2 border-t border-primary-100 px-4 py-3 text-[14px] font-bold">
                 <span className={running ? "text-red-700" : "text-primary-900"}>{action}</span>
                 <ArrowRight className={`h-4 w-4 shrink-0 transition-transform motion-safe:group-hover:translate-x-0.5 ${running ? "text-red-700" : "text-primary-500"}`} aria-hidden />
               </span>

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, CORPORATE_REQUEST_NEW, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, STATS_ADDED, TAG_PLAYED_ASK, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_NOTE, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
+import { AUCTION_NOW_LISTED, BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, CORPORATE_REQUEST_NEW, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, STATS_ADDED, TAG_PLAYED_ASK, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_NOTE, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
 import { BOOKINGS_LINE, claimCopyProblem } from "../turfPage/claimPrompts";
 
 test("approved: their turf is on myTapturf now", () => {
@@ -183,4 +183,15 @@ test("a corporate turf request's notice opens the admin's list, and its words ar
   assert.deepEqual(notificationLink(CORPORATE_REQUEST_NEW, null), { href: "/admin#corporate-requests", label: "Open Corporate requests" });
   const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20270101_corporate_requests.sql"), "utf8");
   assert.ok(sql.includes("             'corporate_request_new',\n             'A corporate turf request came in',\n             v_company || ', ' || v_city || '. See it in Admin, under Corporate requests.',"));
+});
+
+test("notificationLink: an organiser told their auction now shows on the Auctions page goes to its desk, where Share has Public or Private", () => {
+  assert.equal(AUCTION_NOW_LISTED, "auction_now_listed");
+  assert.deepEqual(notificationLink(AUCTION_NOW_LISTED, { code: "abcdefghijkl" }), { href: "/auction/abcdefghijkl/manage", label: "Open the auction's desk" });
+  for (const bad of [null, {}, { code: "ABCDEFGHIJKL" }, { code: "abc" }, { code: "abcdefghijkl/../admin" }, { code: 12 }]) assert.equal(notificationLink(AUCTION_NOW_LISTED, bad), null);
+  // The type and the words are the migration's own, and they say how to make it private.
+  const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20270104_auctions_all_notice.sql"), "utf8");
+  assert.ok(sql.includes(`'${AUCTION_NOW_LISTED}',`));
+  assert.match(sql, /To keep an auction to people with its link, open its desk, tap Share and pick Private\./);
+  assert.match(sql, /where q\.user_id = x\.user_id and q\.type = 'auction_now_listed'/);
 });

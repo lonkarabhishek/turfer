@@ -617,14 +617,16 @@ const SECTIONS: LegalSection[] = [
           names. An auction&rsquo;s own pages are hidden from search engines. From 10 December 2026 an auction is
           public unless its organiser chooses Private on its Share tab: it is listed on TapTurf&rsquo;s
           Auctions page (tapturf.in/auctions) for anyone to find, with its name, its logo, its day, where it
-          stands and how many teams and players it has, never with a player&rsquo;s name. A public
+          stands, when it was set up and last changed and how many teams and players it has, never with a
+          player&rsquo;s name. A public
           auction also names its organiser, on that page and on the auction&rsquo;s own page, with the name,
           photo and medals their public TapTurf profile shows, only while that profile is public; the
           organiser hides this by turning off &ldquo;Let others find and tag me&rdquo; or by making the
           auction private. A private one opens by its link only, is on no list and names no organiser. An auction set up before
-          that day, when this page said auctions were listed nowhere, is listed only if its organiser makes
-          it public. The Auctions page lists an auction while it is being run, before that once its organiser
-          gave it a day, and for 14 days after it finishes.
+          that day, when this page said auctions were listed nowhere, is listed too unless its organiser
+          chooses Private; we told each of those organisers in the app, with how to make it private. The
+          Auctions page lists a public auction from the day it is set up, whether it has started, is being
+          run or has finished, until it is made private or taken down.
           Take it down from its Settings at any time, or email <Email /> and we will; to have a player
           taken off a list, ask its organiser or email us.
         </p>

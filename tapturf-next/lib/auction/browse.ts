@@ -4,22 +4,25 @@ import { AT_WORD, atLabel, atState, indiaDay, readAt } from "./when";
 /**
  * The Auctions page (/auctions): player auctions anyone can browse (the
  * site owner, 10 Dec 2026: "Can you add an auction page where we have
- * auctions like the live scorers"). Three lists, as public.auction_browse
- * answers them (supabase/migrations/20270103_auctions_page.sql): being
- * run now, coming up with a day given, and finished in the last 14 days.
- * Only an auction that is public (below) and kept with an account. A card
- * says the auction's name, where it stands, its counts, its day and who
- * organises it when that can be said (lib/auction/host.ts: a public
- * profile only); never a player or an owner. Everything else is on the
- * auction's own page. The page can be searched by an auction's or an
- * organiser's name and narrowed to one list, in the browser, over the
- * lists it already has (searchAuctions).
+ * auctions like the live scorers"; then "can we show regardless of if
+ * it's open or close etc. Sorted by time created at first. Show created
+ * date, last updated datetime etc etc. Also should be filterable"). One
+ * list, as public.auction_browse answers it
+ * (supabase/migrations/20270104_auctions_all.sql): every public auction
+ * kept with an account and not taken down, whatever its status, the one
+ * set up last first, 100 at most. A card says the auction's name, where
+ * it stands, its counts, its day, when it was set up and last changed,
+ * and who organises it when that can be said (lib/auction/host.ts: a
+ * public profile only); never a player or an owner. Everything else is
+ * on the auction's own page. The page is searched by an auction's or an
+ * organiser's name, narrowed to one status and sorted, in the browser,
+ * over the list it already has (searchAuctions).
  *
- * Public or Private: an auction set up after the page went up is public
- * unless its organiser picks Private; one set up before is listed only
- * once its organiser picks Public, because its people were told it is
- * listed nowhere. The organiser picks when setting up and any time after
- * on the desk's Share tab.
+ * Public or Private: an auction is public unless its organiser picks
+ * Private on the desk's Share tab, whenever it was set up (the site
+ * owner, 10 Dec 2026, of the auctions from before the page: "List, and
+ * tell them"; each such organiser was told once in the app,
+ * 20270104_auctions_all_notice.sql).
  *
  * One list for everyone: GET /api/auction/browse, kept half a minute by
  * the data cache and the CDN. Pure, relative imports only
@@ -34,8 +37,10 @@ export const AUCTION_BROWSE_FRESH_S = 30;
 export const AUCTION_BROWSE_STALE_S = 60;
 /** An open page asks again this often, only while it is on screen. */
 export const AUCTION_BROWSE_POLL_MS = 60_000;
-/** The migration's own cap for each list. */
-export const AUCTION_BROWSE_MAX = 24;
+/** The migration's own cap for the list. */
+export const AUCTION_BROWSE_MAX = 100;
+/** Cards the page shows at first, and how many more each "Show more" adds. */
+export const AUCTIONS_SHOWN_STEP = 24;
 /** The data cache's tag for the list: a changed choice purges it. */
 export const AUCTION_BROWSE_TAG = "auction-browse";
 /** New auctions are public unless their organiser says otherwise. */
@@ -52,6 +57,8 @@ export type BrowseAuction = {
   sold: number;
   /** The organiser's own day, "2026-12-13" or "2026-12-13T18:30" on India's clock; null for none. */
   at: string | null;
+  /** When it was set up, server ms; null when the list did not say (the database before 20270104). */
+  created: number | null;
   /** Its last change, server ms. */
   updated: number;
   /** Its logo's version; 0 for none. */
@@ -59,11 +66,12 @@ export type BrowseAuction = {
   /** Who organises it, as their public profile shows them; null for nobody to name. */
   host: AuctionHost | null;
 };
-export type AuctionBrowse = { live: BrowseAuction[]; soon: BrowseAuction[]; done: BrowseAuction[] };
+/** Every listed auction, the one set up last first. */
+export type AuctionBrowse = { list: BrowseAuction[] };
 /** GET /api/auction/browse. at: the server's clock when the list was read. */
 export type AuctionBrowseResponse = AuctionBrowse & { at: number };
 
-export const EMPTY_AUCTIONS: AuctionBrowse = { live: [], soon: [], done: [] };
+export const EMPTY_AUCTIONS: AuctionBrowse = { list: [] };
 
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
 const oneLine = (x: unknown, max: number) => (typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -87,41 +95,45 @@ export function toCard(x: unknown): BrowseAuction | null {
     players,
     sold: Math.min(count(o.sold, 500), players),
     at: readAt(o.at),
+    created: typeof o.created === "number" && Number.isSafeInteger(o.created) && o.created >= 0 ? o.created : null,
     updated: o.updated,
     logo: count(o.logo, 1_000_000),
     host: hostOf(o.host),
   };
 }
 
-function cards(list: unknown, status: BrowseStatus): BrowseAuction[] {
+/** The cards of a list, each read back whole and once, the newest set up first (one that does not say when keeps its place after those that do). */
+function cards(list: unknown): BrowseAuction[] {
   const out: BrowseAuction[] = [];
   for (const row of Array.isArray(list) ? list : []) {
     const c = toCard(row);
-    // An auction is on the list its status says, whatever the answer says, and once.
-    if (!c || c.status !== status || out.some((y) => y.code === c.code)) continue;
+    if (!c || out.some((y) => y.code === c.code)) continue;
     out.push(c);
-    if (out.length >= AUCTION_BROWSE_MAX) break;
   }
-  return out;
+  return sortAuctions(out, "new").slice(0, AUCTION_BROWSE_MAX);
 }
+
+/** The answer's rows: its one list, or the three lists the function answered before 20270104 as one. */
+const rowsOf = (o: Record<string, unknown>): unknown[] | null =>
+  Array.isArray(o.list) ? o.list : Array.isArray(o.live) && Array.isArray(o.soon) && Array.isArray(o.done) ? [...o.live, ...o.soon, ...o.done] : null;
 
 /** public.auction_browse's answer; null when it is not an answer at all (a refusal, {r: unavailable}). */
 export function toAuctionBrowse(data: unknown): AuctionBrowse | null {
   const o = obj(data);
-  if (!o || o.r !== "ok") return null;
-  return { live: cards(o.live, "live"), soon: cards(o.soon, "setup"), done: cards(o.done, "done") };
+  const rows = o && o.r === "ok" ? rowsOf(o) : null;
+  return rows ? { list: cards(rows) } : null;
 }
 
 /** GET /api/auction/browse's body as the browser reads it, each card checked again; null when it is not that. */
 export function readAuctionBrowse(body: unknown): AuctionBrowseResponse | null {
   const o = obj(body);
   if (!o || typeof o.at !== "number" || !Number.isFinite(o.at)) return null;
-  if (!Array.isArray(o.live) || !Array.isArray(o.soon) || !Array.isArray(o.done)) return null;
-  return { at: o.at, live: cards(o.live, "live"), soon: cards(o.soon, "setup"), done: cards(o.done, "done") };
+  const rows = rowsOf(o);
+  return rows ? { at: o.at, list: cards(rows) } : null;
 }
 
 export function auctionsEmpty(b: AuctionBrowse): boolean {
-  return !b.live.length && !b.soon.length && !b.done.length;
+  return !b.list.length;
 }
 
 /* ------------------------------------------------------------------ */
@@ -133,26 +145,25 @@ export const AUCTIONS_PAGE = {
   /** The page's name in menus. */
   nav: "Auctions",
   heading: "Player auctions",
-  intro: "Cricket player auctions run on TapTurf: live now, coming up and just finished. Tap one to watch the bidding and see the squads.",
+  intro: "Every public player auction on TapTurf, the newest first: live, not started yet and finished. Tap one to watch the bidding and see the squads.",
   /** The small label over the heading. */
   kicker: "On TapTurf",
   searchLabel: "Search auctions",
   searchHint: "Search by auction or organiser",
   clear: "Clear search",
   filterLabel: "Show",
-  filters: { all: "All", live: "Live", soon: "Coming up", done: "Finished" },
+  filters: { all: "All", live: "Live", setup: "Not started", done: "Finished" },
+  sortLabel: "Sort",
+  sorts: { new: "Newest", updated: "Last updated" },
+  more: "Show more",
   /** Nothing matches what was typed or picked. */
   noMatch: "No auction matches that.",
   showAll: "Show all auctions",
   /** The three numbers on a card. */
   stats: { teams: "Teams", players: "Players", sold: "Sold" },
-  soonLabel: "Coming up",
-  live: "Live now",
-  /** Under "Live now" when no auction is being run. */
-  noneLive: "No auction is being run right now.",
-  soon: "Coming up",
-  done: "Just finished",
-  doneSub: "Finished in the last 14 days.",
+  setupLabel: "Not started",
+  created: "Created",
+  updatedWord: "Updated",
   /** The whole page, when there is nothing at all to list. */
   emptyTitle: "No auctions to show right now",
   emptyLine: "When someone runs a player auction on TapTurf and keeps it public, it shows here.",
@@ -204,6 +215,32 @@ export function cardWhen(c: Pick<BrowseAuction, "status" | "at" | "updated">, no
   return null;
 }
 
+/** India's clock time of a moment: "1:42 am", "9:10 pm", "12:05 pm". */
+export function timeOf(ms: number): string {
+  const d = new Date(ms + IST_MS);
+  const h = d.getUTCHours();
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getUTCMinutes()).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}`;
+}
+
+/** dayOf, with the year when it is not this one in India: "Fri 4 Dec", "Wed 4 Dec 2024". */
+export function dayYearOf(ms: number, now: number): string {
+  const day = dayOf(ms, now);
+  const [y, yNow] = [new Date(ms + IST_MS).getUTCFullYear(), new Date(now + IST_MS).getUTCFullYear()];
+  return y === yNow ? day : `${day} ${y}`;
+}
+
+/**
+ * When a card's auction was set up and when it last changed, in India's
+ * day and time: "Created Fri 4 Dec" (nothing when the list did not say)
+ * and "Updated today, 1:42 am".
+ */
+export function cardDates(c: Pick<BrowseAuction, "created" | "updated">, now: number): { created: string | null; updated: string } {
+  return {
+    created: c.created === null ? null : `${AUCTIONS_PAGE.created} ${dayYearOf(c.created, now)}`,
+    updated: `${AUCTIONS_PAGE.updatedWord} ${dayYearOf(c.updated, now)}, ${timeOf(c.updated)}`,
+  };
+}
+
 /** What the card's link does, for a screen reader and the arrow's title. */
 export function cardAction(c: Pick<BrowseAuction, "status">): string {
   return c.status === "live" ? AUCTIONS_PAGE.watch : c.status === "done" ? AUCTIONS_PAGE.squads : AUCTIONS_PAGE.open;
@@ -219,8 +256,10 @@ export function soldShare(c: Pick<BrowseAuction, "status" | "players" | "sold">)
 /* Search and filter                                                   */
 /* ------------------------------------------------------------------ */
 
-export type BrowseFilter = "all" | "live" | "soon" | "done";
-export const BROWSE_FILTERS: readonly BrowseFilter[] = ["all", "live", "soon", "done"];
+export type BrowseFilter = "all" | "live" | "setup" | "done";
+export const BROWSE_FILTERS: readonly BrowseFilter[] = ["all", "live", "setup", "done"];
+export type BrowseSort = "new" | "updated";
+export const BROWSE_SORTS: readonly BrowseSort[] = ["new", "updated"];
 /** What a search box takes. */
 export const SEARCH_MAX = 60;
 
@@ -242,16 +281,27 @@ export function matchesSearch(c: Pick<BrowseAuction, "name" | "host">, query: st
   return words.every((w) => hay.includes(w));
 }
 
-/** The lists as searched and narrowed: a list the filter leaves out is empty, the order of each is kept. */
-export function searchAuctions(b: AuctionBrowse, query: string, filter: BrowseFilter): AuctionBrowse {
-  const pick = (list: BrowseAuction[], mine: BrowseFilter) => (filter === "all" || filter === mine ? list.filter((c) => matchesSearch(c, query)) : []);
-  return { live: pick(b.live, "live"), soon: pick(b.soon, "soon"), done: pick(b.done, "done") };
+/**
+ * The list in an order: "new", the one set up last first (one that does
+ * not say when after those that do, by its last change); "updated", the
+ * one changed last first. Ties by code, so the order never flickers.
+ */
+export function sortAuctions(list: readonly BrowseAuction[], sort: BrowseSort): BrowseAuction[] {
+  const byUpdated = (x: BrowseAuction, y: BrowseAuction) => y.updated - x.updated || (x.code < y.code ? -1 : 1);
+  if (sort === "updated") return [...list].sort(byUpdated);
+  return [...list].sort((x, y) => (x.created === null || y.created === null ? Number(x.created === null) - Number(y.created === null) || byUpdated(x, y) : y.created - x.created || (x.code < y.code ? -1 : 1)));
+}
+
+/** The list as searched, narrowed to one status and sorted. */
+export function searchAuctions(b: AuctionBrowse, query: string, filter: BrowseFilter, sort: BrowseSort = "new"): BrowseAuction[] {
+  return sortAuctions(b.list.filter((c) => (filter === "all" || c.status === filter) && matchesSearch(c, query)), sort);
 }
 
 /** How many each filter would show for what is typed: the number on its chip. */
 export function filterCounts(b: AuctionBrowse, query: string): Record<BrowseFilter, number> {
-  const all = searchAuctions(b, query, "all");
-  return { all: all.live.length + all.soon.length + all.done.length, live: all.live.length, soon: all.soon.length, done: all.done.length };
+  const all = b.list.filter((c) => matchesSearch(c, query));
+  const n = (s: BrowseStatus) => all.filter((c) => c.status === s).length;
+  return { all: all.length, live: n("live"), setup: n("setup"), done: n("done") };
 }
 
 /* ------------------------------------------------------------------ */
@@ -268,10 +318,8 @@ export function readAuctionListed(x: unknown): AuctionListed | null {
 
 export const LISTED_COPY = {
   label: "Who can find it",
-  publicLine: "Anyone can find this auction on TapTurf's Auctions page and watch it. The page lists its name, its day, how many teams and players it has, and you as its organiser if your profile is public.",
+  publicLine: "Anyone can find this auction on TapTurf's Auctions page and watch it. The page lists its name, when it was set up and last changed, its day, how many teams and players it has, and you as its organiser if your profile is public.",
   privateLine: "Only people you send the link to can see this auction. It is on no list.",
-  /** Under the choice on an auction from before the page, never chosen. */
-  oldLine: "This auction was set up before TapTurf's Auctions page, so it is on no list. Pick Public to list it.",
   saved: { public: "Now public. It shows on the Auctions page within a minute.", private: "Now private. It leaves the Auctions page within a minute." },
   failed: "Couldn't save that. Check your connection and try again.",
   /** Under the create form's button: what a new auction is, and where to change it. */
@@ -282,7 +330,5 @@ export const LISTED_COPY = {
 
 /** The line under the choice for what is picked now. */
 export function listedLine(v: AuctionListed | null): string {
-  if (!v) return LISTED_COPY.publicLine;
-  if (v.listed) return LISTED_COPY.publicLine;
-  return v.chosen ? LISTED_COPY.privateLine : LISTED_COPY.oldLine;
+  return !v || v.listed ? LISTED_COPY.publicLine : LISTED_COPY.privateLine;
 }

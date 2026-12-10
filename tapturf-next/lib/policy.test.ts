@@ -636,22 +636,30 @@ test("the privacy page says auctions can be listed, from when, and what the list
   assert.doesNotMatch(page, /hidden from search engines and listed nowhere on TapTurf/, "the promise from before is gone");
   assert.match(page, /An auction&rsquo;s own pages are hidden from search engines\./);
   assert.match(page, /From 10 December 2026 an auction is public unless its organiser chooses Private on its Share tab: it is listed on TapTurf&rsquo;s Auctions page \(tapturf\.in\/auctions\) for anyone to find/);
-  assert.match(page, /with its name, its logo, its day, where it stands and how many teams and players it has, never with a player&rsquo;s name\./);
+  assert.match(page, /with its name, its logo, its day, where it stands, when it was set up and last changed and how many teams and players it has, never with a player&rsquo;s name\./);
   // Who organises it (the site owner, 10 Dec 2026): only a public auction, only a public profile, and how to hide it.
   assert.match(page, /A public auction also names its organiser, on that page and on the auction&rsquo;s own page, with the name, photo and medals their public TapTurf profile shows, only while that profile is public; the organiser hides this by turning off &ldquo;Let others find and tag me&rdquo; or by making the auction private\./);
   assert.match(page, /A private one opens by its link only, is on no list and names no organiser\./);
-  assert.match(page, /An auction set up before that day, when this page said auctions were listed nowhere, is listed only if its organiser makes it public\./);
-  assert.match(page, /for 14 days after it finishes\./);
+  // 10 Dec 2026, the site owner of the auctions from before the page: "List, and tell them".
+  assert.doesNotMatch(page, /is listed only if its organiser makes it public|for 14 days after it finishes/, "the narrower rule from the page's first day is gone");
+  assert.match(page, /An auction set up before that day, when this page said auctions were listed nowhere, is listed too unless its organiser chooses Private; we told each of those organisers in the app, with how to make it private\./);
+  assert.match(page, /The Auctions page lists a public auction from the day it is set up, whether it has started, is being run or has finished, until it is made private or taken down\./);
   // The list keeps to that: the card's own fields, and nothing from before the page unless chosen.
   const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20270103_auctions_page.sql"), "utf8");
-  const at = sql.indexOf("jsonb_build_object(\n             'code'");
+  // The list as it is now (20270104): the card's own fields, every status, nothing taken down or kept with no account.
+  const all = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20270104_auctions_all.sql"), "utf8");
+  const at = all.indexOf("jsonb_build_object(\n             'code'");
   assert.ok(at > 0);
-  assert.deepEqual([...sql.slice(at, sql.indexOf(") as card", at)).matchAll(/^\s+'(\w+)',/gm)].map((m) => m[1]), ["code", "name", "status", "paused", "teams", "players", "sold", "at", "updated", "logo", "host"]);
+  assert.deepEqual([...all.slice(at, all.indexOf(") as card", at)).matchAll(/^\s+'(\w+)',/gm)].map((m) => m[1]), ["code", "name", "status", "paused", "teams", "players", "sold", "at", "created", "updated", "logo", "host"]);
+  assert.match(all, /where a\.status in \('setup', 'live', 'done'\)\n\s+and a\.user_id is not null\n\s+and private\.auction_is_listed\(a\.code\)/);
   // The organiser is read for a public auction only, and only through a profile that is public at that moment.
   const host = sql.slice(sql.indexOf("create or replace function private.auction_host_of"), sql.indexOf("create or replace function public.auction_host("));
   assert.match(host, /join public\.usernames n on n\.user_id = a\.user_id and n\.taggable/);
   assert.match(host, /and private\.auction_is_listed\(a\.code\)/);
   assert.deepEqual([...host.matchAll(/^\s+'(\w+)',/gm)].map((m) => m[1]), ["u", "name", "photo", "verified", "m", "n"]);
-  assert.match(sql, /a\.created_at >= \(select s\.at from private\.auction_listed_since s\)/);
+  // Listed unless its organiser chose Private; and the organisers of the older ones, nobody else, are told once.
+  assert.match(all, /select coalesce\(\(select l\.listed from private\.auction_listed l where l\.code = a\.code\), true\)/);
+  const notice = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20270104_auctions_all_notice.sql"), "utf8");
+  assert.match(notice, /and a\.created_at < \(select s\.at from private\.auction_listed_since s\)\n\s+and not exists \(select 1 from private\.auction_listed l where l\.code = a\.code\)/);
   assert.equal(PRIVACY_UPDATED, "2026-12-10");
 });

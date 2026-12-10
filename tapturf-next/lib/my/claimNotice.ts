@@ -92,6 +92,12 @@ export const TOURNAMENT_HOST_SHOWN = "tournament_host_shown";
 export const TOURNAMENT_ON_TURF_PAGE = "tournament_on_turf_page";
 
 /**
+ * An organiser is told once that their auction, set up before TapTurf's Auctions page, now shows on it
+ * (20270104_auctions_all_notice.sql; metadata {code}: the auction whose desk has Public or Private on its Share tab).
+ */
+export const AUCTION_NOW_LISTED = "auction_now_listed";
+
+/**
  * A note from TapTurf to a tournament's organiser about their tournament, sent by hand (the site owner, 4 Dec 2026,
  * of an organiser who had asked Ask for a 7 over final: "send a notification on tapturf to intellinum for this";
  * metadata {code}: the tournament it opens). No job sends these.
@@ -165,6 +171,8 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   if (type === TOURNAMENT_HOST_SHOWN) return { href: "/dashboard?tab=profile#find-and-tag", label: "Open that switch" };
   // The way to take it off the turf's page is the tournament's own venue, under Manage on its page.
   if (type === TOURNAMENT_ON_TURF_PAGE) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}`, label: "Open the tournament" } : null;
+  // The way to take it off the Auctions page is Private on its desk's Share tab.
+  if (type === AUCTION_NOW_LISTED) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/auction/${m.code}/manage`, label: "Open the auction's desk" } : null;
   if (type === TOURNAMENT_NOTE) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}`, label: "Open the tournament" } : null;
   // The tournament's page, asked for this phone's access as it opens.
   if (type === TOURNAMENT_HELPER_ADDED) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}?manage=1`, label: "Open the tournament" } : null;
