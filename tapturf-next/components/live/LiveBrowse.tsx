@@ -1,9 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, MapPin, Trophy } from "lucide-react";
-import { LIVE_BROWSE_POLL_MS, LIVE_BROWSE_URL, LIVE_PAGE as W, browseEmpty, readBrowse, tournamentCard, type BrowseMatch, type BrowseTournament, type LiveBrowseResponse } from "@/lib/live/browse";
+import {
+  LIVE_BROWSE_POLL_MS,
+  LIVE_BROWSE_URL,
+  LIVE_PAGE as W,
+  TOURNAMENT_SORTS,
+  browseEmpty,
+  canSortTournaments,
+  readBrowse,
+  sortTournaments,
+  tournamentCard,
+  type BrowseMatch,
+  type BrowseTournament,
+  type LiveBrowseResponse,
+  type TournamentSort,
+} from "@/lib/live/browse";
 import { linkLine, linkTitle, linkWhen, sportWord } from "@/lib/matches/links";
 import { LIVE_LABEL } from "@/lib/tournament/turfEvents";
 
@@ -19,7 +33,9 @@ import { LIVE_LABEL } from "@/lib/tournament/turfEvents";
 export function LiveBrowse() {
   const [data, setData] = useState<LiveBrowseResponse | null>(null);
   const [failed, setFailed] = useState(false);
+  const [sort, setSort] = useState<TournamentSort>("updated");
   const lastAsk = useRef(0);
+  const tournaments = useMemo(() => (data ? sortTournaments(data.tournaments, sort) : []), [data, sort]);
 
   useEffect(() => {
     let alive = true;
@@ -88,11 +104,32 @@ export function LiveBrowse() {
 
       {data.tournaments.length > 0 && (
         <section aria-labelledby="live-tournaments">
-          <h2 id="live-tournaments" className="mb-3 font-display text-[22px] font-bold text-primary-900">
-            {W.tournaments}
-          </h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <h2 id="live-tournaments" className="font-display text-[22px] font-bold text-primary-900">
+              {W.tournaments}
+            </h2>
+            {canSortTournaments(data.tournaments) && (
+              <div className="flex items-center gap-1" role="group" aria-label={W.sortLabel}>
+                <span className="text-[13px] font-semibold text-primary-500" aria-hidden>
+                  {W.sortLabel}
+                </span>
+                {TOURNAMENT_SORTS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={sort === k}
+                    onClick={() => setSort(k)}
+                    data-live-sort={k}
+                    className={`inline-flex min-h-[44px] items-center rounded-full px-3.5 text-[14px] font-semibold transition-colors focus-neon ${sort === k ? "bg-primary-100 text-primary-900" : "text-primary-600 hover:bg-primary-50"}`}
+                  >
+                    {W.sorts[k]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {data.tournaments.map((t) => (
+            {tournaments.map((t) => (
               <Tournament key={t.code} t={t} now={now} />
             ))}
           </div>
@@ -187,6 +224,11 @@ function Tournament({ t, now }: { t: BrowseTournament; now: number }) {
       )}
       <p className="mt-3 text-[14px] leading-snug text-primary-600 [overflow-wrap:anywhere]">{c.facts.join(" · ")}</p>
       {c.next && <p className="mt-1 text-[14px] leading-snug text-primary-600 [overflow-wrap:anywhere]">{c.next}</p>}
+      {c.dates && (
+        <p data-live-dates="" className="mt-1 text-[13px] leading-snug text-primary-500 [overflow-wrap:anywhere]">
+          {c.dates}
+        </p>
+      )}
       <Link href={c.href} prefetch={false} aria-label={c.linkSays} className="mt-4 inline-flex min-h-[44px] items-center justify-center gap-1.5 self-start rounded-full border-2 border-primary-200 px-4 text-[14px] font-bold text-primary-800 hover:border-primary-300 focus-neon">
         {c.link} <ChevronRight className="h-4 w-4" aria-hidden />
       </Link>

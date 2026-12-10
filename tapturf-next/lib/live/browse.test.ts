@@ -13,10 +13,16 @@ import {
   LIVE_BROWSE_STALE_S,
   LIVE_BROWSE_URL,
   LIVE_PAGE,
+  TOURNAMENT_SORTS,
+  TOURNAMENT_TIMES_MAX,
   browseEmpty,
+  canSortTournaments,
   readBrowse,
+  sortTournaments,
   toBrowse,
+  toTimes,
   tournamentCard,
+  withTimes,
 } from "./browse";
 import { GO_LIVE_PUBLIC_NOTE, LISTED_BY_DEFAULT, VISIBILITY_COPY, readListed, visibilityLine } from "./visibility";
 import { linkLine, linkTitle, linkWhen, sportWord } from "../matches/links";
@@ -97,6 +103,76 @@ test("a card says what the scorecard's own page and the Me tab say", () => {
   );
   assert.equal(tournamentCard({ ...b.tournaments[0], venue: { name: "Kings Turf Arena", area: null } }, NOW).venue, "Kings Turf Arena");
   assert.equal(tournamentCard({ ...b.tournaments[0], venue: null, live: [] }, NOW).next, "Next: Match 5 · Strikers v Kings · Sat 5 Dec, 7:30 pm");
+});
+
+test("a tournament's card says when it was set up and last changed, once the list says so", () => {
+  // The site owner, 10 Dec 2026: "Can we add datetime to tournaments as well please?", and, asked which: "Created and updated times".
+  const b = toBrowse({ r: "ok", tournaments: [tour(1), tour(2, { live: [] }), tour(3, { live: [], starts: "2026-12-12", played: 0 })] })!;
+  assert.deepEqual(b.tournaments.map((t) => [t.created, t.updated]), [[null, null], [null, null], [null, null]], "public.live_browse says no times of its own");
+  assert.equal(tournamentCard(b.tournaments[0], NOW).dates, null, "so before the times read there is no line");
+  assert.deepEqual(tournamentCard(b.tournaments[0], NOW).facts, ["League + final", "Started 16 Nov", "4 of 7 matches played"], "and the card is as it was");
+
+  // public.tournament_times' answer, read back without trusting it.
+  for (const bad of [null, undefined, "", [], { r: "unavailable" }, { r: "ok" }, { r: "ok", times: [] }, { times: {} }]) assert.equal(toTimes(bad), null);
+  const created = Date.UTC(2026, 10, 16, 8, 0);
+  const updated = NOW - 3 * 3_600_000 - 1_000;
+  const times = toTimes({ r: "ok", times: { [C(1)]: { created, updated }, [C(2)]: { created: "x", updated: -1 }, [C(3)]: { created: Date.UTC(2025, 11, 1, 6, 0), updated: Date.UTC(2026, 10, 29, 15, 40) }, [C(9)]: "junk" } })!;
+  assert.deepEqual(times, { [C(1)]: { created, updated }, [C(3)]: { created: Date.UTC(2025, 11, 1, 6, 0), updated: Date.UTC(2026, 10, 29, 15, 40) } }, "a row that is not two times is left out");
+  assert.deepEqual(toTimes({ r: "ok", times: {} }), {});
+  const list = withTimes(b.tournaments, times);
+  assert.deepEqual(list.map((t) => [t.created, t.updated]), [[created, updated], [null, null], [Date.UTC(2025, 11, 1, 6, 0), Date.UTC(2026, 10, 29, 15, 40)]], "each tournament gets its own, and one the answer does not name gets none");
+  assert.deepEqual(b.tournaments.map((t) => t.created), [null, null, null], "the list it was given is not changed");
+  assert.deepEqual(withTimes(b.tournaments, null).map((t) => t.created), [null, null, null], "a read that failed: the list as it came");
+  assert.equal(withTimes(b.tournaments, { ["__proto__"]: { created: 1, updated: 1 } } as never)[0].created, null);
+
+  // The words are the Auctions page's own, in India's day and clock.
+  const c = tournamentCard(list[0], NOW);
+  assert.equal(c.dates, "Created Mon 16 Nov · Updated today, 2:29 pm");
+  assert.deepEqual(c.facts, ["League + final", "4 of 7 matches played"], "the card no longer says the same day twice");
+  assert.equal(tournamentCard(list[1], NOW).dates, null);
+  const soon = tournamentCard(list[2], NOW);
+  assert.equal(soon.dates, "Created Mon 1 Dec 2025 · Updated yesterday, 9:10 pm", "another year is said");
+  assert.deepEqual(soon.facts, ["League + final", "Starts Sat 12 Dec", "7 matches"], "one still to start keeps its start day: it is another day");
+  assert.equal(tournamentCard({ ...list[0], updated: null }, NOW).dates, "Created Mon 16 Nov", "what is known of it");
+
+  // The route sends them and the page reads them back.
+  const sent = { live: [], results: [], tournaments: list, at: NOW };
+  assert.deepEqual(readBrowse(JSON.parse(JSON.stringify(sent)))!.tournaments, list);
+  assert.deepEqual(readBrowse({ ...sent, tournaments: [{ ...list[0], created: "soon", updated: 1.5 }] })!.tournaments.map((t) => [t.created, t.updated]), [[null, null]], "anything but a whole number of milliseconds is no time");
+
+  // The server asks once per shared copy, for the listed codes only, and never fails the list over it.
+  const server = read("lib/live/browse.server.ts");
+  assert.match(server, /rpc\("tournament_times", \{ p_key: key, p_codes: list\.slice\(0, TOURNAMENT_TIMES_MAX\)\.map\(\(t\) => t\.code\) \}\)/);
+  assert.match(server, /if \(missingFn\(error\.code\)\) timesOffUntil = Date\.now\(\) \+ 60_000;\n      return list;/, "before the migration: asked again only after a minute, and the list stands");
+  assert.match(server, /return \{ \.\.\.list, tournaments: await timed\(key, list\.tournaments\), at: Date\.now\(\) \};/, "inside the half-minute copy, so no page view costs a read");
+  assert.equal(TOURNAMENT_TIMES_MAX, 40);
+  const sql = read("supabase/migrations/20270105_tournament_times.sql");
+  assert.match(sql, /where t\.code = any \(coalesce\(p_codes\[1:40\], '\{\}'::text\[\]\)\)/, "the migration's own cap");
+  assert.ok(LIVE_BROWSE_MAX_TOURNAMENTS <= TOURNAMENT_TIMES_MAX, "every listed tournament fits in one call");
+});
+
+test("the tournaments can be put newest first or last updated first", () => {
+  const t = (n: number, created: number | null, updated: number | null, live = false) => ({ ...toBrowse({ r: "ok", tournaments: [tour(n, live ? {} : { live: [] })] })!.tournaments[0], created, updated });
+  const list = [t(1, 300, 900, true), t(2, 500, 800), t(3, 100, 700), t(4, 400, 700)];
+  assert.deepEqual([...TOURNAMENT_SORTS], ["updated", "new"], "it opens in the list's own order");
+  assert.deepEqual([LIVE_PAGE.sortLabel, LIVE_PAGE.sorts.updated, LIVE_PAGE.sorts.new], ["Sort", "Last updated", "Newest"], "the Auctions page's words");
+  assert.equal(canSortTournaments(list), true);
+  assert.deepEqual(sortTournaments(list, "updated").map((x) => x.code), [C(1), C(2), C(3), C(4)], "one with a match on now first, then the one changed last, then by code");
+  assert.deepEqual(sortTournaments([list[3], list[2], list[1], list[0]], "updated").map((x) => x.code), [C(1), C(2), C(3), C(4)], "whatever order it came in");
+  assert.deepEqual(sortTournaments(list, "new").map((x) => x.code), [C(2), C(4), C(1), C(3)], "the one set up last first, a match on now or not");
+  assert.deepEqual(list.map((x) => x.code), [C(1), C(2), C(3), C(4)], "the list it was given is not changed");
+  // Without times there is nothing to sort by: no buttons, and the list stays as it came.
+  const bare = [t(3, null, null), t(1, null, null), t(2, 5, 5)];
+  assert.equal(canSortTournaments(bare), false);
+  assert.deepEqual(sortTournaments(bare, "new").map((x) => x.code), [C(3), C(1), C(2)]);
+  assert.equal(canSortTournaments([list[0]]), false, "nor with one tournament");
+  assert.equal(canSortTournaments([]), false);
+  // The page: the buttons only when there is something to sort, each a real button a thumb can hit, and the line on the card.
+  const page = read("components/live/LiveBrowse.tsx");
+  assert.match(page, /\{canSortTournaments\(data\.tournaments\) && \(/);
+  assert.match(page, /aria-pressed=\{sort === k\}[\s\S]{0,200}min-h-\[44px\]/);
+  assert.match(page, /useState<TournamentSort>\("updated"\)/);
+  assert.match(page, /\{c\.dates && \(\s*<p data-live-dates=""/);
 });
 
 test("one shared copy: the timers keep the page from costing a read per view", () => {
@@ -213,6 +289,7 @@ test("the privacy page says what is listed, the default, and how to make it priv
   assert.doesNotMatch(page, /is not listed unless you choose Public|is not on the Live page unless you choose Public/);
   assert.match(read("supabase/migrations/20261207_live_public_notice.sql"), /insert into public\.notifications/, "the notice the page speaks of is a file in the repo");
   assert.match(page, /From 1 December 2026 a tournament you start is public unless you choose Private: it is also listed on TapTurf&rsquo;s Live page/);
+  assert.match(page, /with its name, venue, format, progress, when it was set up and last changed, and its matches being scored live, never who organises it\./);
   assert.match(page, /it is on neither that page nor its turf&rsquo;s page: only people you send the link to can open it\. This also applies to a tournament started before then: if yours is one that is listed, we sent you a notice in the app\./);
   assert.match(page, /whether you picked Public or Private for a live link, when turning it on sends you to sign in first\./);
   assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-10";/);

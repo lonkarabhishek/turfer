@@ -91,7 +91,8 @@ export function useMatches(userId: string, shown: boolean): MatchesData {
     const t = setTimeout(() => alive && setStores({ for: userId, stores: readStores(), now: Date.now() }), 0);
     void Promise.all([readLinks(), myTournaments().catch(() => null)]).then(([links, tours]) => {
       if (!alive) return;
-      setState({ for: userId, links, tournaments: tournamentRows(tours, loadStore().list), stores: readStores(), now: Date.now() });
+      const now = Date.now();
+      setState({ for: userId, links, tournaments: tournamentRows(tours, loadStore().list, now), stores: readStores(), now });
     });
     return () => {
       alive = false;

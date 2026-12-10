@@ -1,5 +1,6 @@
+import { DATE_WORDS, createdWords, dayOf, dayYearOf, timeOf, updatedWords } from "../cardDates";
 import { hostOf, type AuctionHost } from "./host";
-import { AT_WORD, atLabel, atState, indiaDay, readAt } from "./when";
+import { AT_WORD, atLabel, atState, readAt } from "./when";
 
 /**
  * The Auctions page (/auctions): player auctions anyone can browse (the
@@ -162,8 +163,8 @@ export const AUCTIONS_PAGE = {
   /** The three numbers on a card. */
   stats: { teams: "Teams", players: "Players", sold: "Sold" },
   setupLabel: "Not started",
-  created: "Created",
-  updatedWord: "Updated",
+  created: DATE_WORDS.created,
+  updatedWord: DATE_WORDS.updated,
   /** The whole page, when there is nothing at all to list. */
   emptyTitle: "No auctions to show right now",
   emptyLine: "When someone runs a player auction on TapTurf and keeps it public, it shows here.",
@@ -194,18 +195,8 @@ export function cardFacts(c: Pick<BrowseAuction, "status" | "teams" | "players" 
   return facts.join(" · ");
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const IST_MS = 330 * 60_000;
-
-/** India's day of a moment in words: "today", "yesterday", else "Sun 7 Dec". */
-export function dayOf(ms: number, now: number): string {
-  const day = indiaDay(ms);
-  if (day === indiaDay(now)) return "today";
-  if (day === indiaDay(now - 86_400_000)) return "yesterday";
-  const d = new Date(ms + IST_MS);
-  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-}
+/** India's day and clock time in words: lib/cardDates.ts, the same on every card that says when. */
+export { dayOf, dayYearOf, timeOf };
 
 /**
  * The line under a card's name saying where it stands: "Auction day: Sun
@@ -219,20 +210,6 @@ export function cardWhen(c: Pick<BrowseAuction, "status" | "at" | "updated">, no
   return null;
 }
 
-/** India's clock time of a moment: "1:42 am", "9:10 pm", "12:05 pm". */
-export function timeOf(ms: number): string {
-  const d = new Date(ms + IST_MS);
-  const h = d.getUTCHours();
-  return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getUTCMinutes()).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}`;
-}
-
-/** dayOf, with the year when it is not this one in India: "Fri 4 Dec", "Wed 4 Dec 2024". */
-export function dayYearOf(ms: number, now: number): string {
-  const day = dayOf(ms, now);
-  const [y, yNow] = [new Date(ms + IST_MS).getUTCFullYear(), new Date(now + IST_MS).getUTCFullYear()];
-  return y === yNow ? day : `${day} ${y}`;
-}
-
 /**
  * When a card's auction was set up and when it last changed, in India's
  * day and time: "Created Fri 4 Dec" (nothing when the list did not say)
@@ -240,8 +217,8 @@ export function dayYearOf(ms: number, now: number): string {
  */
 export function cardDates(c: Pick<BrowseAuction, "created" | "updated">, now: number): { created: string | null; updated: string } {
   return {
-    created: c.created === null ? null : `${AUCTIONS_PAGE.created} ${dayYearOf(c.created, now)}`,
-    updated: `${AUCTIONS_PAGE.updatedWord} ${dayYearOf(c.updated, now)}, ${timeOf(c.updated)}`,
+    created: createdWords(c.created, now),
+    updated: updatedWords(c.updated, now) ?? "",
   };
 }
 

@@ -369,8 +369,8 @@ const SECTIONS: LegalSection[] = [
           without signing in is not listed there. Change or remove the venue under Manage and it leaves that
           page within about ten minutes. From 1 December 2026 a tournament you start is public unless you
           choose Private: it is also listed on TapTurf&rsquo;s Live page (tapturf.in/live) for anyone to
-          find, with its name, venue, format, progress and its matches being scored live, never who organises
-          it. Choose Private when you create it, or under Manage, Settings, and it is on neither that page nor
+          find, with its name, venue, format, progress, when it was set up and last changed, and its matches
+          being scored live, never who organises it. Choose Private when you create it, or under Manage, Settings, and it is on neither that page nor
           its turf&rsquo;s page: only people you send the link to can open it. This also applies to a
           tournament started before then: if yours is one that is listed, we sent you a notice in the app.
           TapTurf may take a tournament off the Live page and its turf&rsquo;s page; it still opens by its

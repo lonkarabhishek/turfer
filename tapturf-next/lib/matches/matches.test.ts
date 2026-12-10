@@ -9,7 +9,7 @@ import { addScored, recordFinal, recordScored } from "../turfSession/session";
 import { matchLine } from "./line";
 import { LINKS_MAX, STATE_WORD, linkLine, linkState, linkTitle, linkWhen, liveLinks, orderLinks, readMineLinks, sidesTitle, sportWord, toMineLinks, type MineLink } from "./links";
 import { EMPTY_STORES, PHONE_HREF, PHONE_MAX, SHORTCUTS, OTHER_SPORTS, TOOL_MEDALS_HREF, heldMatch, liveNow, matchesShape, phoneItems, phoneLive, toolMedalCount, toolMedalWords, type PhoneStores, type SavedMatch } from "./phone";
-import { TOURNAMENTS_MAX, tournamentRows } from "./tournaments";
+import { ROW_SORTS, ROW_SORT_WORDS, TOURNAMENTS_MAX, canSortRows, sortRows, tournamentRows, type TournamentRow } from "./tournaments";
 
 // Sunday 22 Nov 2026, 8 PM in India.
 const NOW = Date.parse("2026-11-22T14:30:00Z");
@@ -217,13 +217,57 @@ test("the ways in, and the tool medals pointer", () => {
   assert.equal(TOOL_MEDALS_HREF, "/dashboard?tab=passport#medals");
 });
 
+/** A row without when it was set up and last changed, which has a test of its own. */
+const plain = ({ code, name, sub, here, href }: TournamentRow) => ({ code, name, sub, here, href });
+
+test("my tournaments: one kept with the account says when it was set up and last changed, and the list sorts", () => {
+  // The site owner, 10 Dec 2026: "Can we add datetime to tournaments as well please?"
+  const now = Date.UTC(2026, 11, 10, 4, 0);
+  const base = { format: "league" as const, status: "on" as const, teams: 4, fixtures: 6, played: 2 };
+  const mine = [
+    { ...base, code: "t00000000001", name: "Winter Cup", createdAt: "2026-12-04T08:00:00.000Z", updatedAt: "2026-12-10T01:59:00.000Z" },
+    { ...base, code: "t00000000002", name: "Old League", createdAt: "2025-11-30T18:45:00+00:00", updatedAt: "2026-12-08T15:40:00+00:00" },
+    { ...base, code: "t00000000003", name: "New Series", createdAt: "2026-12-09T20:12:00Z", updatedAt: "2026-12-09T20:12:00Z" },
+    { ...base, code: "t00000000004", name: "No Times", createdAt: "", updatedAt: "soon" },
+  ];
+  const here = { t00000000009: { secret: "b".repeat(64), name: "Phone Cup", at: 9 } };
+  const rows = tournamentRows(mine, here, now);
+  assert.deepEqual(rows.map((r) => r.dates), [
+    "Created Fri 4 Dec · Updated today, 7:29 am",
+    "Created Mon 1 Dec 2025 · Updated Tue 8 Dec, 9:10 pm",
+    "Created today · Updated today, 1:42 am",
+    null,
+    null,
+  ], "India's day and clock, the Auctions page's words; nothing for one that says no time or that only this phone knows");
+  assert.deepEqual(rows.map((r) => [r.created, r.updated]), [
+    [Date.UTC(2026, 11, 4, 8, 0), Date.UTC(2026, 11, 10, 1, 59)],
+    [Date.UTC(2025, 10, 30, 18, 45), Date.UTC(2026, 11, 8, 15, 40)],
+    [Date.UTC(2026, 11, 9, 20, 12), Date.UTC(2026, 11, 9, 20, 12)],
+    [null, null],
+    [null, null],
+  ]);
+  assert.deepEqual(tournamentRows(mine, here).map((r) => r.dates), [null, null, null, null, null], "no clock given: no line (the times are still there to sort by)");
+  assert.equal(rows[0].sub, "League · 4 teams · 2 of 6 played", "the line under the name is as it was");
+  // The sort: offered from two rows that say when; the list opens as it came.
+  assert.deepEqual([...ROW_SORTS], ["updated", "new"]);
+  assert.deepEqual(ROW_SORT_WORDS, { label: "Sort", updated: "Last updated", new: "Newest" });
+  assert.equal(canSortRows(rows), true);
+  assert.deepEqual(sortRows(rows, null).map((r) => r.name), ["Winter Cup", "Old League", "New Series", "No Times", "Phone Cup"]);
+  assert.deepEqual(sortRows(rows, "updated").map((r) => r.name), ["Winter Cup", "New Series", "Old League", "No Times", "Phone Cup"], "the one changed last first; one that says no time stays after, in its place");
+  assert.deepEqual(sortRows(rows, "new").map((r) => r.name), ["New Series", "Winter Cup", "Old League", "No Times", "Phone Cup"], "the one set up last first");
+  assert.deepEqual(rows.map((r) => r.name), ["Winter Cup", "Old League", "New Series", "No Times", "Phone Cup"], "the list it was given is not changed");
+  assert.equal(canSortRows(rows.slice(2)), false, "one row that says when: nothing to sort");
+  assert.deepEqual(sortRows(rows.slice(2), "new").map((r) => r.name), ["New Series", "No Times", "Phone Cup"]);
+  assert.equal(canSortRows([]), false);
+});
+
 test("my tournaments: the account's, then the ones this phone runs", () => {
   const mine = [
     { code: "t00000000001", name: "Sunday Smash League", format: "league" as const, status: "on" as const, teams: 6, fixtures: 15, played: 4, createdAt: "", updatedAt: "" },
     { code: "t00000000002", name: "Titans v Strikers", format: "bilateral" as const, status: "on" as const, teams: 2, fixtures: 3, played: 3, createdAt: "", updatedAt: "" },
   ];
   const here = { t00000000001: { secret: "a".repeat(64), name: "Sunday Smash League", at: 5 }, t00000000009: { secret: "b".repeat(64), name: "", at: 9 }, t00000000008: { secret: "c".repeat(64), name: "Friday Cup", at: 7 } };
-  assert.deepEqual(tournamentRows(mine, here), [
+  assert.deepEqual(tournamentRows(mine, here).map(plain), [
     { code: "t00000000001", name: "Sunday Smash League", sub: "League · 6 teams · 4 of 15 played", here: true, href: "/tournament/t00000000001" },
     { code: "t00000000002", name: "Titans v Strikers", sub: "Series · 2 teams · 3 of 3 played", here: false, href: "/tournament/t00000000002?manage=1" },
     { code: "t00000000009", name: "Tournament", sub: "Run from this phone", here: true, href: "/tournament/t00000000009" },
@@ -244,7 +288,7 @@ test("my tournaments: one I help with says so, and asks for this phone's access 
     { ...base, code: "t00000000003", name: "Office League", role: "manager" as const },
   ];
   const here = { t00000000003: { secret: "a".repeat(64), name: "Office League", at: 5, role: "manager" as const }, t00000000004: { secret: "b".repeat(64), name: "Old Cup", at: 3, role: "scorer" as const } };
-  assert.deepEqual(tournamentRows(list, here), [
+  assert.deepEqual(tournamentRows(list, here).map(plain), [
     { code: "t00000000001", name: "My Cup", sub: "League · 4 teams · 2 of 6 played", here: false, href: "/tournament/t00000000001?manage=1" },
     { code: "t00000000002", name: "Nashik Winter Cup", sub: "You score its matches · League · 4 teams · 2 of 6 played", here: false, href: "/tournament/t00000000002?manage=1" },
     { code: "t00000000003", name: "Office League", sub: "You help manage it · League · 4 teams · 2 of 6 played", here: true, href: "/tournament/t00000000003" },

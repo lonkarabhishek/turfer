@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { lineAt } from "../matches/server";
 import { createReadOnlyClient } from "../supabase/server";
-import { LIVE_BROWSE_FRESH_S, LIVE_BROWSE_LINES, toBrowse, type BrowseMatch, type LiveBrowseResponse } from "./browse";
+import { LIVE_BROWSE_FRESH_S, LIVE_BROWSE_LINES, TOURNAMENT_TIMES_MAX, toBrowse, toTimes, withTimes, type BrowseMatch, type BrowseTournament, type LiveBrowseResponse } from "./browse";
 import { liveWriteKey } from "./server";
 
 /**
@@ -13,12 +13,40 @@ import { liveWriteKey } from "./server";
  * share and kept per scorecard and last update (lib/matches/server.ts
  * lineAt: a finished match is read once a day at most). Only
  * GET /api/live/browse calls it.
+ *
+ * When each listed tournament was set up and last changed comes from a
+ * second small read in the same half minute, public.tournament_times
+ * (supabase/migrations/20270105_tournament_times.sql): live_browse itself
+ * says only the day, and may not be made again. Without it the cards say
+ * no times and nothing else changes.
  */
 
 /** Before 20261203_live_page.sql the function is not there: left alone a minute per instance, and never kept as "nothing on". */
 let offUntil = 0;
 class BrowseOff extends Error {}
 const missingFn = (code: string | undefined) => code === "PGRST202" || code === "42883";
+
+/** Before 20270105_tournament_times.sql that function is not there: asked again only after a minute per instance. */
+let timesOffUntil = 0;
+
+/**
+ * The tournaments with their two times. Never fails the list: a database
+ * without the function, a refusal or a failed read is the list as it
+ * came, and its cards say no times.
+ */
+async function timed(key: string, list: BrowseTournament[]): Promise<BrowseTournament[]> {
+  if (!list.length || Date.now() < timesOffUntil) return list;
+  try {
+    const { data, error } = await createReadOnlyClient().rpc("tournament_times", { p_key: key, p_codes: list.slice(0, TOURNAMENT_TIMES_MAX).map((t) => t.code) });
+    if (error) {
+      if (missingFn(error.code)) timesOffUntil = Date.now() + 60_000;
+      return list;
+    }
+    return withTimes(list, toTimes(data));
+  } catch {
+    return list;
+  }
+}
 
 const readList = unstable_cache(
   async (): Promise<LiveBrowseResponse> => {
@@ -35,7 +63,7 @@ const readList = unstable_cache(
     }
     const list = toBrowse(data);
     if (!list) throw new Error("live browse read: not an answer");
-    return { ...list, at: Date.now() };
+    return { ...list, tournaments: await timed(key, list.tournaments), at: Date.now() };
   },
   ["live-browse-v1"],
   { revalidate: LIVE_BROWSE_FRESH_S },
