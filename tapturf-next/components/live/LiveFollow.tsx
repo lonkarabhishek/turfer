@@ -27,6 +27,9 @@ import { AskPageContext } from "@/components/ask/AskPageContext";
 import { liveAskChips } from "@/lib/ask/live";
 import type { LiveTournament } from "@/lib/tournament/scorecard";
 import { TournamentBanner } from "./TournamentBanner";
+import { OwnerDelete } from "./OwnerDelete";
+import { REMOVE_LIVE_COPY } from "@/lib/live/remove";
+import { matchName } from "@/lib/tournament/scorecard";
 
 const TOOL = "live_follow";
 /** Past this, a Supabase session still unresolved (a dead network) counts as logged out. */
@@ -126,6 +129,8 @@ export function LiveFollow({ code, initial, serverNow, tournament = null }: { co
   const [shown, setShown] = useState<Shown | null>(() => (initial ? toShown(initial, serverNow) : null));
   const [trouble, setTrouble] = useState(false);
   const [copied, setCopied] = useState(false);
+  // Its starter deleted it from this page (OwnerDelete): the page says so, in place of "the scorer turned this link off".
+  const [deleted, setDeleted] = useState(false);
   const latest = useRef(shown);
 
   const openedAs = initial?.status ?? "unavailable";
@@ -190,6 +195,17 @@ export function LiveFollow({ code, initial, serverNow, tournament = null }: { co
       window.removeEventListener("pageshow", wake);
     };
   }, [code, polls]);
+
+  const onDeleted = () => {
+    // What the server now answers, shown at once: a copy the CDN still holds has a lower rev and never replaces it.
+    const next = toShown({ status: "stopped", match: null, rev: (latest.current?.rev ?? 0) + 1, updatedAt: null }, clockNow());
+    if (next) {
+      latest.current = next;
+      setShown(next);
+    }
+    setDeleted(true);
+    trackTool("tool_action", TOOL, { action: "live_deleted" });
+  };
 
   const match = shown?.match ?? null;
   const board = match && isLiveBoard(match) ? match : null;
@@ -281,7 +297,7 @@ export function LiveFollow({ code, initial, serverNow, tournament = null }: { co
       <div className="mx-auto max-w-xl px-4 py-6 sm:py-10">
         {askHere}
         {banner("mb-3 rounded-2xl border border-accent-500/25")}
-        <StateCard state={state} />
+        {deleted ? <DeletedCard signedIn={!!user} tournament={tournament} /> : <StateCard state={state} />}
         <div className="mt-4 space-y-4">
           {(state === "waiting" || state === "unavailable") && shareBar}
           <Ctas code={code} sport={undefined} />
@@ -330,6 +346,14 @@ export function LiveFollow({ code, initial, serverNow, tournament = null }: { co
             </p>
           )}
         </div>
+        {/* For whoever started this scorecard, and nobody else: nothing is drawn for a follower. */}
+        <OwnerDelete
+          code={code}
+          names={names}
+          what={{ status, cricket: !boardView, tournament: tournament ? { name: tournament.name, match: matchName(tournament, tournament.playoffs), hasResult: status === "done" && !boardView } : null }}
+          onDeleted={onDeleted}
+          className="mx-3 mb-2 sm:mx-0"
+        />
       </div>
       {/* Keyed by match id: the same link moved on to the next match starts on Live again. Never keyed by rev. */}
       {access === "checking" ? (
@@ -397,6 +421,33 @@ function StateCard({ state }: { state: keyof typeof STATES }) {
       <h1 className="mt-1 text-[22px] font-bold leading-tight">{title}</h1>
       <p className="mt-2 text-[15px] text-white/75">{body}</p>
       {busy && <Loader2 className="mt-4 w-6 h-6 text-white/60 motion-safe:animate-spin" aria-hidden />}
+    </section>
+  );
+}
+
+/** In place of the scorecard, for the person who just deleted it. */
+function DeletedCard({ signedIn, tournament }: { signedIn: boolean; tournament: LiveTournament | null }) {
+  const W = REMOVE_LIVE_COPY;
+  const link = "inline-flex min-h-[44px] items-center rounded-full border border-white/25 px-4 text-[14px] font-semibold text-white hover:bg-white/10 focus-neon";
+  return (
+    <section role="status" data-live-deleted="" className="rounded-3xl bg-primary-900 text-white p-5 sm:p-6">
+      <p className="text-[12px] font-bold uppercase tracking-wide text-accent-300">Live score</p>
+      <h1 className="mt-1 text-[22px] font-bold leading-tight">{W.doneTitle}</h1>
+      <p className="mt-2 text-[15px] text-white/75">{W.doneBody}</p>
+      {(signedIn || tournament) && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {tournament && (
+            <Link href={`/tournament/${tournament.code}`} prefetch={false} className={link}>
+              {W.toTournament}
+            </Link>
+          )}
+          {signedIn && (
+            <Link href={W.toMatches.href} prefetch={false} className={link}>
+              {W.toMatches.label}
+            </Link>
+          )}
+        </div>
+      )}
     </section>
   );
 }

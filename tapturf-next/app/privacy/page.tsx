@@ -321,7 +321,10 @@ const SECTIONS: LegalSection[] = [
           tournament&rsquo;s choice. This also applies to a link turned on before then, when this page said
           links were listed nowhere on TapTurf: if yours is one that is listed, we sent you a notice in the
           app. The Live page lists a match while it is being scored and, once it has finished, for 7 days.
-          TapTurf may take a match off the Live page; it still opens by its link.
+          TapTurf may take a match off the Live page; it still opens by its link. You can delete a live
+          scorecard from its own page: on the phone that scored it, or from any phone signed in to the
+          account you started it with. The match is cleared from our server at once and the link says it
+          was turned off; the scoring tool keeps its own copy in the browser that scored it.
         </p>
         <p id="match-history" className="scroll-mt-24">
           <strong>Match history and player stats.</strong> Signing in is optional: the tools work the same
