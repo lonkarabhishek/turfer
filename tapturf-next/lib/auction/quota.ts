@@ -7,16 +7,28 @@
  * one month of India's calendar on every account, one taken down still
  * counted. An account that wants more writes to TapTurf, and the site
  * owner gives it its own number from the admin page once that is
- * arranged. Nothing is paid on TapTurf and no price is said anywhere
- * here: the arrangement is made by email. The site owner's own accounts
- * are not counted.
+ * arranged. Nothing is paid on TapTurf: the arrangement is made by email.
+ * The site owner's own accounts are not counted.
+ *
+ * What more may cost is said, as an example and never as a fixed price
+ * (the site owner, 11 Dec 2026: "if people need more than 2 auctions, they
+ * can email us and we might ask for a reasonable amount to give them more
+ * auctions like 1000 rupees for 5 auctions ... All to prevent misuse and
+ * spams"). The example is MORE_EXAMPLE, his own numbers, written once here;
+ * the terms page, the privacy page, the create page and Ask TapTurf all
+ * read it from this file.
  *
  * Pure, no imports (npm run test:auction). Words people read: never
- * "book", no hurry, and never an amount of money.
+ * "book", no hurry, and no amount of money but that one example.
  */
 
 /** What every account has in a month. */
 export const AUCTIONS_A_MONTH = 2;
+
+/** The site owner's own example of what more may cost: an example, never a price list. */
+export const MORE_EXAMPLE = { rupees: 1000, auctions: 5 } as const;
+/** "₹1,000 for 5 auctions". */
+export const moreExample = (): string => `₹${MORE_EXAMPLE.rupees.toLocaleString("en-IN")} for ${MORE_EXAMPLE.auctions} auctions`;
 
 /** What an account has this month; own: the site owner's, not counted. */
 export type Quota = { used: number; limit: number; next: number } | { own: true };
@@ -33,7 +45,9 @@ export function readQuota(x: unknown): Quota | null {
 /** How many more this account may start this month. Not counted: plenty. */
 export const quotaLeft = (q: Quota): number => ("own" in q ? Infinity : Math.max(0, q.limit - q.used));
 
-const things = (n: number) => `${n} ${n === 1 ? "auction" : "auctions"}`;
+function things(n: number): string {
+  return `${n} ${n === 1 ? "auction" : "auctions"}`;
+}
 
 /** "1 January": the day the next month begins, in India. */
 export function nextMonthDay(next: number): string {
@@ -43,8 +57,10 @@ export function nextMonthDay(next: number): string {
 export const QUOTA_COPY = {
   /** For anyone, signed in or not: what every account has. */
   rule: `Every account can start ${things(AUCTIONS_A_MONTH)} a month, free.`,
-  /** How to get more: said beside the address to write to. That it is paid is said; how much never is (it is arranged by email). */
-  more: "More than that is paid. Email us and we'll set it up for you.",
+  /** How to get more: said beside the address to write to. An example of what it may cost, never a fixed price (it is arranged by email). */
+  more: `Need more? Email us. We may ask a reasonable amount for them, for example ${moreExample()}.`,
+  /** Why there is a limit at all: the site owner's own reason. */
+  why: "The limit is there to prevent misuse and spam.",
   moreCta: "Email us for more",
   /** The card when none are left. */
   noneTitle: "That's this month's auctions",

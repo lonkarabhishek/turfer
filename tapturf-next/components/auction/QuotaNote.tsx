@@ -5,7 +5,9 @@ import { QUOTA_COPY, moreMailto, quotaLeft, quotaLine, type Quota } from "@/lib/
 /**
  * What the signed-in account has this month, on the create page
  * (lib/auction/quota.ts has the rule and every word; the site owner, 8 Dec
- * 2026: 2 auctions a month, "If they want more, ask them to contact us").
+ * 2026: 2 auctions a month, "If they want more, ask them to contact us";
+ * 11 Dec: more may cost a reasonable amount, said as an example, and the
+ * limit is there to prevent misuse and spam).
  * With some left: one quiet line and where to write for more. With none
  * left: a card that says so, when the next month opens, and a button that
  * opens an email to TapTurf with the account's username in it. Nothing for
@@ -32,6 +34,7 @@ export function QuotaNote({ quota, username, cardRef }: { quota: Quota; username
       </p>
       <p className="mt-1.5 text-[14px] leading-snug text-primary-800">{quotaLine(quota)}</p>
       <p className="mt-1 text-[14px] leading-snug text-primary-800">{QUOTA_COPY.more}</p>
+      <p className="mt-1 text-[13px] leading-snug text-primary-600">{QUOTA_COPY.why}</p>
       <a href={href} className="press-tight mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-primary-900 px-5 text-[15px] font-semibold text-white hover:bg-primary-700 sm:w-auto">
         <Mail className="h-4 w-4" aria-hidden />
         {QUOTA_COPY.moreCta}

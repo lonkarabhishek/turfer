@@ -597,7 +597,9 @@ test("the privacy page says how many auctions an account can start, and what is 
   const from = privacyPage.indexOf('<p id="player-auctions"');
   const para = privacyPage.slice(from, privacyPage.indexOf("</p>", from)).replace(/\s+/g, " ");
   assert.match(para, /One account can start 2 auctions in a calendar month \(India time\); one you took down still counts\./);
-  assert.match(para, /If you need more, you email us and we arrange it: we then keep, with your account, the number of auctions a month we agreed, the day it runs to and a short note of what was agreed\. No payment is taken on TapTurf for it\./);
+  // Why there is a limit, and that more may cost a reasonable amount (the site owner, 11 Dec 2026); the example itself is in the terms.
+  assert.match(para, /The limit is there to prevent misuse and spam\./);
+  assert.match(para, /If you need more, you email us and we arrange it, and we may ask a reasonable amount for the extra auctions \(our <Link href="\/terms#auctions">terms<\/Link> give an example\): we then keep, with your account, the number of auctions a month we agreed, the day it runs to and a short note of what was agreed\. No payment is taken on the TapTurf site for it\./);
   assert.doesNotMatch(privacyPage, /2 auctions in any 7 days/);
   // The page says what the database keeps: the table's own columns, and the rule's own number.
   const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261231_auction_monthly.sql"), "utf8");

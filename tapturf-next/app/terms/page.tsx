@@ -4,9 +4,11 @@ import { LegalPage, type LegalSection } from "@/components/legal/LegalPage";
 import { CONTACT_EMAIL, CONTACT_MAILTO } from "@/lib/contact";
 import { DEFAULT_OG_IMAGE, OG_BASE, ROBOTS_INDEX, TWITTER_CARD } from "@/lib/seo/defaults";
 import { CITY_LIST_AND } from "@/lib/city";
+import { AUCTIONS_A_MONTH, moreExample } from "@/lib/auction/quota";
 
 // Booking requests (held for the site owner's OK): moves to the day the new section goes live.
-const UPDATED = "2026-11-06";
+// 2026-12-11: the Player auctions section (2 a month, more by email, what it may cost and why).
+const UPDATED = "2026-12-11";
 const PAGE_URL = "https://www.tapturf.in/terms";
 
 export const metadata: Metadata = {
@@ -158,6 +160,30 @@ const SECTIONS: LegalSection[] = [
           <strong>If you run a turf.</strong> Requests are off until you turn on &lsquo;Take booking requests on
           TapTurf&rsquo; on myTapturf. Answer each with Confirm or Decline; confirming marks those hours Booked and
           declines other requests for them. Use a player&rsquo;s name and number only for that booking.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "auctions",
+    title: "Player auctions",
+    body: (
+      <>
+        <p>
+          <strong>What it is.</strong> A tool for running a player auction for your own tournament. The purses
+          are play money for the auction. Nothing is paid on TapTurf through an auction, and what your teams and
+          players agree between themselves is theirs.
+        </p>
+        <p>
+          <strong>How many you can start.</strong> Every account can start {AUCTIONS_A_MONTH} auctions in a
+          calendar month (India time), free. One you took down still counts. The limit is there to prevent
+          misuse and spam.
+        </p>
+        <p>
+          <strong>If you need more.</strong> Email <Email /> and tell us how many you need and what they are
+          for. We may ask a reasonable amount for extra auctions, for example {moreExample()}. The amount, and
+          how it is paid, is agreed with you by email first; no payment is taken on the TapTurf site. We can
+          say no to a request, and we can take down auctions that are used to spam or mislead people.
         </p>
       </>
     ),

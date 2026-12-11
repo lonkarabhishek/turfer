@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { BANNED_COPY } from "../seo/defaults";
-import { AUCTIONS_A_MONTH, QUOTA_COPY, monthText, moreMailto, nextMonthDay, quotaLeft, quotaLine, readQuota } from "./quota";
+import { AUCTIONS_A_MONTH, MORE_EXAMPLE, QUOTA_COPY, moreExample, monthText, moreMailto, nextMonthDay, quotaLeft, quotaLine, readQuota } from "./quota";
 
 /** 1 Jan 2027, 00:00 in India (the start of the month after December 2026). */
 const JAN_1 = Date.UTC(2026, 11, 31, 18, 30);
@@ -58,11 +60,33 @@ test("the email for more goes to the address given, names the username and no am
   for (const u of [undefined, null, "", "Asha Rao", "a", "x\nBcc: someone"]) assert.doesNotMatch(decodeURIComponent(moreMailto("info@tapturf.in", u)), /username/);
 });
 
-test("that more is paid is said, an amount never is, and no word is one TapTurf does not use", () => {
-  assert.match(QUOTA_COPY.more, /paid/);
-  const said = [...Object.values(QUOTA_COPY), quotaLine({ used: 1, limit: 2, next: JAN_1 }), quotaLine({ used: 2, limit: 2, next: JAN_1 }), quotaLine({ used: 0, limit: 0, next: JAN_1 }), monthText(JAN_1, 2), monthText()];
+test("what more may cost is said as the site owner's own example and nowhere else, with why there is a limit", () => {
+  // His words, 11 Dec 2026: "we might ask for a reasonable amount ... like 1000 rupees for 5 auctions ... All to prevent misuse and spams".
+  assert.deepEqual(MORE_EXAMPLE, { rupees: 1000, auctions: 5 });
+  assert.equal(moreExample(), "₹1,000 for 5 auctions");
+  assert.equal(QUOTA_COPY.more, "Need more? Email us. We may ask a reasonable amount for them, for example ₹1,000 for 5 auctions.");
+  assert.equal(QUOTA_COPY.why, "The limit is there to prevent misuse and spam.");
+  // An example, never a promise of a price: "may", "for example".
+  assert.match(QUOTA_COPY.more, /We may ask/);
+  assert.match(QUOTA_COPY.more, /for example/);
+  const said = [...Object.values(QUOTA_COPY).filter((s) => s !== QUOTA_COPY.more), quotaLine({ used: 1, limit: 2, next: JAN_1 }), quotaLine({ used: 2, limit: 2, next: JAN_1 }), quotaLine({ used: 0, limit: 0, next: JAN_1 }), monthText(JAN_1, 2), monthText()];
   for (const s of said) {
     for (const re of BANNED_COPY) assert.doesNotMatch(s, re, s);
     assert.doesNotMatch(s, /!|₹|\d+\s*(?:rs|rupees)/i, s);
   }
+  for (const re of BANNED_COPY) assert.doesNotMatch(QUOTA_COPY.more, re);
+  assert.doesNotMatch(QUOTA_COPY.more, /!/);
+});
+
+test("the terms and the privacy page say the limit, the example and the reason from this file", () => {
+  const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8").replace(/\s+/g, " ");
+  const terms = read("app/terms/page.tsx");
+  const at = terms.indexOf('id: "auctions"');
+  assert.ok(at >= 0, "the terms have a Player auctions section");
+  const section = terms.slice(at, terms.indexOf('id: "content"', at));
+  for (const w of [/\{AUCTIONS_A_MONTH\} auctions in a calendar month \(India time\), free/, /prevent misuse and spam/, /We may ask a reasonable amount for extra auctions, for example \{moreExample\(\)\}/, /agreed with you by email first/, /no payment is taken on the TapTurf site/]) assert.match(section, w);
+  // The amount is never typed into a page: it comes from MORE_EXAMPLE.
+  assert.doesNotMatch(section, /₹|1,?000|rupee/i);
+  const privacy = read("app/privacy/page.tsx");
+  for (const w of [/One account can start 2 auctions in a calendar month/, /The limit is there to prevent misuse and spam/, /we may ask a reasonable amount for the extra auctions/, /href="\/terms#auctions"/, /No payment is taken on the TapTurf site for it/]) assert.match(privacy, w);
 });

@@ -81,8 +81,8 @@ export const AUCTION_JOIN =
 
 const REPLIES: Record<AuctionKind, () => string> = {
   start: () => AUCTION_LEAD,
-  cost: () => `${faq("Is it free?")} ${QUOTA_COPY.rule} Need more than that? Email ${AUCTION_EMAIL}.`,
-  more: () => `${QUOTA_COPY.rule} ${QUOTA_COPY.more} The address is ${AUCTION_EMAIL}.`,
+  cost: () => `${faq("Is it free?")} ${QUOTA_COPY.rule} ${QUOTA_COPY.more} The address is ${AUCTION_EMAIL}.`,
+  more: () => `${QUOTA_COPY.rule} ${QUOTA_COPY.why} ${QUOTA_COPY.more} The address is ${AUCTION_EMAIL}.`,
   money: () => faq("Is real money involved?"),
   join: () => AUCTION_JOIN,
   register: () => faq("Can players register themselves?"),
