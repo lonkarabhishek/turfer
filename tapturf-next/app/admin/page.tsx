@@ -52,6 +52,8 @@ import { CORPORATE_ADMIN_COPY, CORPORATE_FOLD_ID, CORPORATE_FOLD_LINE, CORPORATE
 import { CorporateRequests } from "@/components/admin/CorporateRequests";
 import { GrowthNumbers } from "@/components/admin/GrowthNumbers";
 import { AppWaitlist } from "@/components/admin/AppWaitlist";
+import { ReadyPlayers } from "@/components/admin/ReadyPlayers";
+import { READY_ADMIN_COPY, READY_FOLD_ID, READY_FOLD_LINE, READY_FOLD_TITLE } from "@/lib/admin/readyPlayers";
 import { APP_ADMIN_COPY, APP_FOLD_ID, APP_FOLD_LINE, APP_FOLD_TITLE } from "@/lib/appWaitlist/admin";
 import { AuctionNumbers } from "@/components/admin/AuctionNumbers";
 import { AUCTIONS_ID, AUCTIONS_INTRO, AUCTIONS_LINE, AUCTIONS_TITLE } from "@/lib/admin/auctions";
@@ -159,6 +161,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <Fold id={APP_FOLD_ID} title={APP_FOLD_TITLE} line={APP_FOLD_LINE}>
         <p className="text-[13px] text-primary-500 mb-3">{APP_ADMIN_COPY.intro}</p>
         <AppWaitlist />
+      </Fold>
+
+      {/* Ready to play (20270109_admin_ready_players.sql): who tapped "I'm ready to play" on the Games page, the ready ones first (one small read in the browser, so the fold says how many are ready now). Read only. */}
+      <Fold id={READY_FOLD_ID} title={READY_FOLD_TITLE} line={READY_FOLD_LINE}>
+        <p className="text-[13px] text-primary-500 mb-3">{READY_ADMIN_COPY.intro}</p>
+        <ReadyPlayers />
       </Fold>
 
       {/* Owner outreach (20261113_owner_outreach.sql): a city's turfs by Call and WhatsApp taps, to phone or WhatsApp each owner with their free report (read in the browser, once opened). */}

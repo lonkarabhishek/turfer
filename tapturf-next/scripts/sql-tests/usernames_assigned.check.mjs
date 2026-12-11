@@ -171,6 +171,10 @@ const READERS = {
   // 20261231_auction_monthly.sql: the site owner looks an account up by its username to set how many auctions it may
   // start in a month, and is shown that username back. Site owner only; any row, as his other lists.
   "private.auction_allowance_who": "admin", "public.admin_auction_allowance": "admin",
+  // 20270108_app_waitlist.sql: the site owner's list of the app's waitlist shows an account's username beside its name.
+  // 20270109_admin_ready_players.sql: his list of who is ready to play shows it too, and whether that profile is public.
+  // Site owner only; any row, as his other lists.
+  "public.admin_app_waitlist_rows": "admin", "public.admin_ready_players": "admin",
 };
 {
   const all = new Set();

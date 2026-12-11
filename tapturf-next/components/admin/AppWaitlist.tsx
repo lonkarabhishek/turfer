@@ -124,6 +124,15 @@ export function AppWaitlist() {
     if (totals) report?.({ line: foldLine(totals), waiting: 0 });
   }, [totals, report]);
 
+  // The people themselves, the newest 50, as soon as there is anyone: no button to press first.
+  const anyone = (totals?.total ?? 0) > 0;
+  useEffect(() => {
+    if (!anyone) return;
+    const t = setTimeout(() => void loadPeople("", 0), 0);
+    return () => clearTimeout(t);
+    // Once, when the totals first say someone is on the list.
+  }, [anyone]);
+
   const loadPeople = async (query: string, offset: number) => {
     setBusy("people");
     try {
@@ -316,7 +325,7 @@ export function AppWaitlist() {
         >
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, email, username or code" aria-label="Search the waitlist" className={`${field} max-w-xs`} />
           <button type="submit" disabled={busy === "people"} className={dark}>
-            {people ? "Search" : "Show people"}
+            Search
           </button>
           <a href="/api/admin/app-waitlist/export" className={light} download>
             Download CSV

@@ -175,11 +175,11 @@ const SECTIONS: LegalSection[] = [
           ready to play: a city, up to three sports, up to three localities of that city, the days (today to
           six days on) and the time of day. We keep that with your account. It ends by itself after the last
           day you picked, and you can change it or turn it off at any time. Everyone sees how many players
-          are ready in a city and for which sports: a number, never who. Who is ready is shown only to the
+          are ready in a city and for which sports: a number, never who. Among players, who is ready is shown only to the
           host of a game that is open, has not started, has a spot free and is in your city and sport. They
           see your first name and the first letter of your last name, and the localities, days and times of
           day you picked, and can invite you. They never see your photo, your number, your email or your
-          username there. An invitation is an alert in the app, never an email or SMS. You
+          username there. TapTurf&rsquo;s team can also see who is ready, with your name, your username and what you picked, to see how Ready to Play is used and help games fill; that list shows no number and no email. An invitation is an alert in the app, never an email or SMS. You
           answer &ldquo;I&rsquo;m in&rdquo; or &ldquo;Can&rsquo;t make it&rdquo;, and the host is told your
           answer. A host can invite you to a game once, can have one invitation to you waiting at a time
           and can send you two in 7 days; after you say you can&rsquo;t make it, that host cannot invite you
