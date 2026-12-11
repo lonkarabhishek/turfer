@@ -1,3 +1,4 @@
+import { AUCTIONS_A_MONTH } from "./quota";
 import { MAX_PLAYERS, MAX_SQUAD, MAX_TEAMS } from "./types";
 
 /**
@@ -20,7 +21,8 @@ export const AUCTION_DESCRIPTION =
   "Run an IPL-style player auction for your cricket tournament, free: team purses, live bids from owners' phones, a big screen for the hall and squads to share.";
 
 export const AUCTION_FAQ: readonly { q: string; a: string }[] = [
-  { q: "Is it free?", a: "Yes. Setting up an auction, running it and sharing the results are all free." },
+  // The second sentence is the site owner's (11 Dec 2026, "Yes add it"): free is true for what every account has a month, and more may cost.
+  { q: "Is it free?", a: `Yes. Setting up an auction, running it and sharing the results are all free. Every account can start ${AUCTIONS_A_MONTH} auctions a month; if you need more, email us and we may ask a reasonable amount.` },
   { q: "Is real money involved?", a: "No. Purses are play money to keep the auction fair. Nothing is paid on TapTurf." },
   { q: "Is there an app to install?", a: "No. It runs in the browser on any phone, laptop or projector, so nobody has to download anything." },
   {

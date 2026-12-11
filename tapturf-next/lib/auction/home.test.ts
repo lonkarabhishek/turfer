@@ -28,6 +28,10 @@ test("the words keep the house's rules: nothing paid, no hurry, no invented numb
   assert.equal(limits?.a, `Up to ${MAX_TEAMS} teams and ${MAX_PLAYERS} players, with squads of up to ${MAX_SQUAD}.`);
   assert.ok(AUCTION_FAQ.some((f) => /Nothing is paid on TapTurf/.test(f.a)), "it says nothing is paid");
   assert.equal(new Set(AUCTION_FAQ.map((f) => f.q)).size, AUCTION_FAQ.length, "no question twice");
+  // "Free" is said with what every account has a month and that more may cost, so the answer is the whole truth; no amount here (the terms give the example).
+  const free = AUCTION_FAQ.find((f) => f.q === "Is it free?");
+  assert.equal(free?.a, "Yes. Setting up an auction, running it and sharing the results are all free. Every account can start 2 auctions a month; if you need more, email us and we may ask a reasonable amount.");
+  for (const f of AUCTION_FAQ) assert.doesNotMatch(f.a, /₹|rupee/i, f.q);
 });
 
 test("the structured data says what the page says: a breadcrumb, a free web application, and the page's own questions", () => {

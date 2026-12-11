@@ -1,5 +1,5 @@
 import { AUCTION_FAQ, AUCTION_NAME } from "../auction/home";
-import { QUOTA_COPY } from "../auction/quota";
+import { QUOTA_COPY, moreExample } from "../auction/quota";
 
 /**
  * Ask TapTurf on player auctions (the site owner, 9 Dec 2026, of a player
@@ -81,7 +81,7 @@ export const AUCTION_JOIN =
 
 const REPLIES: Record<AuctionKind, () => string> = {
   start: () => AUCTION_LEAD,
-  cost: () => `${faq("Is it free?")} ${QUOTA_COPY.rule} ${QUOTA_COPY.more} The address is ${AUCTION_EMAIL}.`,
+  cost: () => `${faq("Is it free?")} For example, ${moreExample()}. The address is ${AUCTION_EMAIL}.`,
   more: () => `${QUOTA_COPY.rule} ${QUOTA_COPY.why} ${QUOTA_COPY.more} The address is ${AUCTION_EMAIL}.`,
   money: () => faq("Is real money involved?"),
   join: () => AUCTION_JOIN,

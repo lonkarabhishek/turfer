@@ -144,9 +144,15 @@ test("the answers are the auction page's own answers", () => {
   // What an account has a month, and where to write for more.
   for (const kind of ["cost", "more"] as const) {
     const r = auctionAnswer(kind).reply;
-    assert.ok(r.includes(QUOTA_COPY.rule), r);
+    assert.ok(r.includes("2 auctions a month"), r);
     assert.ok(r.includes(AUCTION_EMAIL), r);
+    // What more may cost: the site owner's own example, and always as one.
+    assert.ok(r.includes("₹1,000 for 5 auctions") && /we may ask a reasonable amount/i.test(r), r);
   }
+  // Is it free: the page's own answer, which says the limit, then the example.
+  assert.equal(auctionAnswer("cost").reply, `${faq("Is it free?")} For example, ₹1,000 for 5 auctions. The address is ${AUCTION_EMAIL}.`);
+  assert.ok(auctionAnswer("more").reply.includes(QUOTA_COPY.rule));
+  assert.ok(auctionAnswer("more").reply.includes(QUOTA_COPY.why));
   assert.ok(auctionAnswer("more").reply.includes(QUOTA_COPY.more));
 });
 
