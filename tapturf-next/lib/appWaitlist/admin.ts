@@ -158,7 +158,7 @@ export function toRows(data: unknown): RowList | null {
 
 export const PLATFORM_LABEL: Record<string, string> = { ios: "iPhone", android: "Android", both: "Both" };
 export const SOURCE_LABEL: Record<string, string> = { google: "Google", search_other: "Other search", ai: "AI chat", whatsapp: "WhatsApp", instagram: "Instagram", facebook: "Facebook", youtube: "YouTube", x: "X", other_site: "Another site", app: "Another app", direct: "Direct", unknown: "Not known" };
-export const PLACE_LABEL: Record<string, string> = { page: "The page itself", home: "Home page line", nav: "Header link", menu: "Menu", footer: "Footer", auction: "Auction pages line", toss: "Toss line", scorecard: "Scorecards line", tournament: "Tournament page line", profile: "Profile line" };
+export const PLACE_LABEL: Record<string, string> = { page: "The page itself", top: "Top bar, other pages", home: "Top bar, home page", nav: "Header link", menu: "Menu", footer: "Footer", auction: "Top bar, auction pages", toss: "Top bar, toss", scorecard: "Top bar, scorecards", tournament: "Top bar, tournament page", profile: "Top bar, profile", notice: "App launch notice" };
 export const STEP_LABEL: Record<string, string> = { view: "Opened the page", cta: "Tapped Get early access", start: "Started the form", share: "Shared on WhatsApp", copy: "Copied their link", announce_click: "Tapped the announcement", announce_close: "Closed the announcement" };
 export const SEND_LABEL: Record<string, string> = { claimed: "Sending", sent: "Sent", failed: "Failed", skipped: "No address to use" };
 

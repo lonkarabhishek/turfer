@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { gaEvent } from "@/lib/analytics/ga";
-import { ARRIVAL_KEY, ASK_AGAIN_MS, DEVICE_KEY, NO_DEVICE, mergeArrival, readArrival, stateFromJson, toArrival, toDevice, type AppState, type Arrival, type Device, type MineReply, type Step } from "@/lib/appWaitlist/waitlist";
+import { ARRIVAL_KEY, ASK_AGAIN_MS, DEVICE_KEY, NO_DEVICE, QUIET_ATTR, deviceQuiet, mergeArrival, readArrival, stateFromJson, stateOn, toArrival, toDevice, type AppState, type Arrival, type Device, type MineReply, type Step } from "@/lib/appWaitlist/waitlist";
 
 /**
  * What the browser keeps and reads for the app's waitlist
@@ -84,7 +84,18 @@ export function saveDevice(patch: Partial<Device>): void {
     /* storage blocked: remembered for this page only */
     cached = { raw: cached.raw, device: next };
   }
+  markQuiet(next);
   listeners.forEach((l) => l());
+}
+
+/** The mark on <html> that hides the announcement bar (app/globals.css), kept in step with the device's note. */
+function markQuiet(d: Device): void {
+  try {
+    if (deviceQuiet(d, Date.now())) document.documentElement.setAttribute(QUIET_ATTR, "1");
+    else document.documentElement.removeAttribute(QUIET_ATTR);
+  } catch {
+    /* no document */
+  }
 }
 
 /** Reads the page's own address once and keeps the first arrival of the tab. */
@@ -119,29 +130,58 @@ export function sendStep(step: Step, params: Record<string, unknown> = {}): void
 let state: AppState | null = null;
 let asked = false;
 const stateListeners = new Set<() => void>();
+const STATE_KEY = "tapturf_app_state_v1";
+/** How long a tab goes by the state it read, so moving from page to page asks once. */
+const STATE_FOR_MS = 10 * 60_000;
+
+function gotState(s: AppState): void {
+  state = s;
+  // The admin's switch, remembered on the device, so the bar is not drawn and then taken away on the next page.
+  const on = stateOn(s);
+  const d = snapshot();
+  if (on === false && !deviceQuiet(d, Date.now())) saveDevice({ offAt: Date.now() });
+  else if (on === true && d.offAt !== null) saveDevice({ offAt: null });
+  stateListeners.forEach((l) => l());
+}
 
 function askState(): void {
   if (asked) return;
   asked = true;
+  try {
+    const kept = JSON.parse(window.sessionStorage.getItem(STATE_KEY) ?? "null") as { at?: unknown; state?: unknown } | null;
+    if (kept && typeof kept.at === "number" && Date.now() - kept.at < STATE_FOR_MS && Date.now() >= kept.at) {
+      gotState(stateFromJson(kept.state));
+      return;
+    }
+  } catch {
+    /* nothing kept, or not ours */
+  }
   fetch("/api/app-waitlist")
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((j) => {
-      state = stateFromJson(j);
-      stateListeners.forEach((l) => l());
+      const s = stateFromJson(j);
+      try {
+        window.sessionStorage.setItem(STATE_KEY, JSON.stringify({ at: Date.now(), state: s }));
+      } catch {
+        /* storage blocked */
+      }
+      gotState(s);
     })
     .catch(() => {
-      /* nothing shows */
+      /* the bar stays as the page drew it */
     });
 }
 
-/** The shared state, or null until it is read. `want` false: never asks (a page with no place for the announcement). */
+/** The shared state, or null until it is read. `want` false: never asks. */
 export function useAppState(want: boolean, seed: AppState | null = null): AppState | null {
   return useSyncExternalStore(
     (l) => {
       stateListeners.add(l);
-      if (want && !seed) askState();
+      // After the page has settled: the read is never in the way of the page's own work.
+      const t = want && !seed ? window.setTimeout(askState, 1500) : null;
       return () => {
         stateListeners.delete(l);
+        if (t !== null) window.clearTimeout(t);
       };
     },
     () => seed ?? state,

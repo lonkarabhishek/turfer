@@ -20,6 +20,8 @@ import { VisitTracker } from "@/components/analytics/VisitTracker";
 import { TrafficCounter } from "@/components/analytics/TrafficCounter";
 import { CookieBanner } from "@/components/consent/CookieBanner";
 import { OutcomeCard } from "@/components/outcome/OutcomeCard";
+import { AppAnnounce } from "@/components/app/AppAnnounce";
+import { APP_PREPAINT_JS } from "@/lib/appWaitlist/waitlist";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -95,6 +97,8 @@ export default function RootLayout({
       <head>
         {/* First: mirrors the tt_city cookie onto <html> before any paint. */}
         <CityPrePaint />
+        {/* Marks <html> for a device that joined the app's waitlist or closed its bar, so the bar below is hidden from the first paint (lib/appWaitlist/waitlist.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: APP_PREPAINT_JS }} />
         {/* Turf cover images are served from Google Drive → googleusercontent
             after a redirect. Warming the DNS + TLS handshake to both hosts
             trims a few hundred ms off the LCP image on cold visits. */}
@@ -120,6 +124,8 @@ export default function RootLayout({
         <AuthWrapper>
           <AskProvider>
             <CitySync />
+            {/* The app's announcement: one bar over the header, in the page's flow, for anyone who has not joined its waitlist or closed it. */}
+            <AppAnnounce />
             <Header />
             {/* pb accounts for MobileNav (h-14 = 56px) + iOS home indicator */}
             <AppMain>{children}</AppMain>

@@ -304,8 +304,8 @@ export const countWords = (n: number): string => Math.floor(n).toLocaleString("e
 // What this device remembers (first-party, no identifier but the person's own referral code)
 
 export const DEVICE_KEY = "tapturf_app_waitlist_v1";
-export type Device = { joined: boolean; code: string | null; platform: Platform | null; account: boolean; founding: boolean; closedAt: number | null; askedAt: number | null; askedFor: string | null };
-export const NO_DEVICE: Device = { joined: false, code: null, platform: null, account: false, founding: false, closedAt: null, askedAt: null, askedFor: null };
+export type Device = { joined: boolean; code: string | null; platform: Platform | null; account: boolean; founding: boolean; closedAt: number | null; offAt: number | null; askedAt: number | null; askedFor: string | null };
+export const NO_DEVICE: Device = { joined: false, code: null, platform: null, account: false, founding: false, closedAt: null, offAt: null, askedAt: null, askedFor: null };
 
 export function toDevice(raw: string | null | undefined): Device {
   try {
@@ -319,6 +319,7 @@ export function toDevice(raw: string | null | undefined): Device {
       account: d.account === true,
       founding: d.founding === true,
       closedAt: t(d.closedAt),
+      offAt: t(d.offAt),
       askedAt: t(d.askedAt),
       askedFor: typeof d.askedFor === "string" && /^[0-9a-f-]{36}$/i.test(d.askedFor) ? d.askedFor : null,
     };
@@ -336,40 +337,65 @@ export const ANNOUNCE_COPY = {
   close: "Hide this",
 } as const;
 
-export type Place = "home" | "auction" | "toss" | "scorecard" | "tournament" | "profile";
+/** Which page the bar was tapped on, for the waitlist's "which link" count. Any other page is "top". */
+export type Place = "home" | "auction" | "toss" | "scorecard" | "tournament" | "profile" | "top";
 
 /** Once closed, the announcement stays away this long on that device. */
 export const CLOSED_FOR_MS = 60 * 24 * 60 * 60_000;
+/** A device that was told the admin turned the announcement off hides it before the first paint for this long, then looks again. */
+export const OFF_FOR_MS = 24 * 60 * 60_000;
 /** A signed-in account is asked whether it is on the list once in this long per device (it may have joined on another phone). */
 export const ASK_AGAIN_MS = 7 * 24 * 60 * 60_000;
 
 /**
- * Where the announcement has a place, by the page's path: the home page,
- * the auction pages, the toss, the scorecards, a tournament's page and a
- * player's profile. Nowhere else, and never on the app's own page, a
- * create flow or a scoring screen in use (its place on those is after the
- * page's own content, decided by components/app/AppAnnounce.tsx).
+ * The announcement is a bar across the top of the site, over the header
+ * (the site owner, 11 Dec 2026: "make the waitlist thing at the top like a
+ * cross heading for everyone who hasnt yet joined the waitlist or crossed
+ * it"). It is on every page but these: the app's own page, the admin,
+ * myTapturf, the sign-in page, and the full-screen auction board.
  */
-export function placeOf(path: string): Place | null {
+export function barHidden(path: string): boolean {
   const p = path.replace(/\/+$/, "") || "/";
-  if (p === "/") return "home";
-  if (p === "/auctions" || p === "/auction") return "auction";
-  if (/^\/auction\/[^/]+$/.test(p) && p !== "/auction/new") return "auction";
-  if (p === "/tools/cricket-toss") return "toss";
-  if (p === "/live" || /^\/live\/[^/]+$/.test(p) || p === "/tools/cricket-scorecard-maker") return "scorecard";
-  if (/^\/tournament\/[^/]+$/.test(p) && p !== "/tournament/new") return "tournament";
-  if (/^\/u\/[^/]+$/.test(p) || p === "/dashboard") return "profile";
-  return null;
+  return p === APP_PATH || p.startsWith(`${APP_PATH}/`) || p === "/admin" || p.startsWith("/admin/") || p === "/my" || p.startsWith("/my/") || p === "/login" || /^\/auction\/[^/]+\/screen$/.test(p);
 }
 
-/** Whether the announcement shows: the admin has it on, the app is not out, this page has a place, and this device neither joined nor closed it lately. */
-export function announceNow(o: { state: AppState | null; device: Device; path: string; now: number }): Place | null {
-  if (!o.state || !o.state.announce) return null;
-  if (o.state.ios && o.state.android) return null;
-  if (o.device.joined) return null;
-  if (o.device.closedAt !== null && o.now - o.device.closedAt < CLOSED_FOR_MS) return null;
-  return placeOf(o.path);
+/** The page the bar is on, as the waitlist counts it. */
+export function placeOf(path: string): Place {
+  const p = path.replace(/\/+$/, "") || "/";
+  if (p === "/") return "home";
+  if (p === "/auctions" || p === "/auction" || p.startsWith("/auction/")) return "auction";
+  if (p === "/tools/cricket-toss") return "toss";
+  if (p === "/live" || p.startsWith("/live/") || p === "/tools/cricket-scorecard-maker" || p === "/tools/cricket-live-scorer") return "scorecard";
+  if (p.startsWith("/tournament/")) return "tournament";
+  if (p.startsWith("/u/") || p === "/dashboard") return "profile";
+  return "top";
 }
+
+/**
+ * Whether this device keeps the bar away: someone joined here, closed it
+ * in the last 60 days, or was told lately that the admin has it off (or
+ * the app is out). The page's own script and the few lines that run
+ * before the first paint (APP_PREPAINT_JS) both go by this, so the bar is
+ * never drawn and then taken away for someone who should not see it.
+ */
+export function deviceQuiet(d: Device, now: number): boolean {
+  return d.joined || (d.closedAt !== null && now - d.closedAt < CLOSED_FOR_MS) || (d.offAt !== null && now - d.offAt < OFF_FOR_MS);
+}
+
+/** Whether the admin's switch, as last read, has the bar on: on, and the app not yet out on both platforms. null: not read yet. */
+export function stateOn(s: AppState | null): boolean | null {
+  return s ? s.announce && !(s.ios && s.android) : null;
+}
+
+/**
+ * The bar is in every page's HTML (so nothing moves when the page's
+ * script starts), and these lines, first in <head>, mark <html> before
+ * the first paint for a device that keeps it away; app/globals.css hides
+ * the bar under that mark. ES5, reads one localStorage key, writes
+ * nothing, and any error leaves the bar as it is.
+ */
+export const QUIET_ATTR = "data-app-quiet";
+export const APP_PREPAINT_JS = `(function(){try{var r=window.localStorage.getItem("${DEVICE_KEY}");if(!r)return;var d=JSON.parse(r),n=Date.now();if(d&&(d.joined===true||(typeof d.closedAt==="number"&&n-d.closedAt<${CLOSED_FOR_MS})||(typeof d.offAt==="number"&&n-d.offAt<${OFF_FOR_MS})))document.documentElement.setAttribute("${QUIET_ATTR}","1")}catch(e){}})();`;
 
 /** The link an announcement or a nav entry opens: the page, saying which placement was tapped. */
 export const appHref = (from: string): string => `${APP_PATH}?from=${from}`;

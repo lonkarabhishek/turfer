@@ -844,7 +844,7 @@ const SECTIONS: LegalSection[] = [
         and it is used for that page only. If you play a game in TapTurf Arcade, your browser keeps your best
         score, how many windows you have smashed, the ball and bat you picked and whether you turned its sound
         off, so they are there next time; none of it is sent to us. If you turn on notifications, the
-        browser keeps its push address for us and notes which account turned them on. If you join the TapTurf app waitlist, your browser notes that you joined, the phone you picked and your own referral code, so the page can show your link again and the site stops inviting you; if you close the line that announces the app, it notes when, so that line stays away. None of this is sent to us except the sign-in
+        browser keeps its push address for us and notes which account turned them on. If you join the TapTurf app waitlist, your browser notes that you joined, the phone you picked and your own referral code, so the page can show your link again and the site stops inviting you; if you close the bar that announces the app, it notes when, so the bar stays away, and it notes when we have that bar switched off. None of this is sent to us except the sign-in
         token, which identifies you to our server, the city you picked and whether you picked it or let your
         location find it (for the city note described under &ldquo;Your city&rdquo;), that one summary when
         you create an account, the random tag with each use of a free tool, a match while its live link is on, a finished match if you are signed in (our server keeps only its scorecard), and the push address when you turn notifications on. Clearing site data in your browser removes all of it. A live link that was

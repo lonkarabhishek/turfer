@@ -2,11 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
+import { bottomBarOf } from "../nav/bottomBar";
 import { bannedCopy } from "../seo/defaults";
 import type { LiveWho } from "../live/gate";
 import {
-  ANNOUNCE_COPY, APP_COPY, CHAPTERS, CLOSED_FOR_MS, FOUNDING_MEANING, NO_DEVICE, NO_STATE, STAT_FLOORS, announceNow, appHref, codeOf, countWords, emailOk, labelOf, mergeArrival, nameOk, parseJoin, placeOf,
-  readArrival, referralUrl, referredWords, shareText, stateFromJson, statsShown, stepOf, toArrival, toDevice, toMine, toState, whatsappUrl, type AppState,
+  ANNOUNCE_COPY, APP_COPY, APP_PREPAINT_JS, CHAPTERS, CLOSED_FOR_MS, DEVICE_KEY, FOUNDING_MEANING, NO_DEVICE, NO_STATE, OFF_FOR_MS, QUIET_ATTR, STAT_FLOORS, appHref, barHidden, codeOf, countWords, deviceQuiet, emailOk, labelOf, mergeArrival, nameOk,
+  parseJoin, placeOf, readArrival, referralUrl, referredWords, shareText, stateFromJson, stateOn, statsShown, stepOf, toArrival, toDevice, toMine, toState, whatsappUrl, type AppState,
 } from "./waitlist";
 import { CSV_HEADER, conversion, csvCell, csvOf, errorWords, foldLine, parseSendBody, parseSetBody, toRows, toTotals, whenWords } from "./admin";
 import { launchMail, offUrlOf, resendBody, storeUrlOk } from "./mail";
@@ -127,30 +129,72 @@ test("a number shows only from its floor, and the waitlist's only when the datab
 test("the device's note is read back without trusting it", () => {
   assert.deepEqual(toDevice(null), NO_DEVICE);
   assert.deepEqual(toDevice("{"), NO_DEVICE);
-  assert.deepEqual(toDevice(JSON.stringify({ joined: true, code: "a1b2c3d4e5", platform: "ios", account: 1, founding: true, closedAt: "x", askedAt: 5, askedFor: "22222222-2222-4222-8222-000000000001" })), { joined: true, code: "a1b2c3d4e5", platform: "ios", account: false, founding: true, closedAt: null, askedAt: 5, askedFor: "22222222-2222-4222-8222-000000000001" });
+  assert.deepEqual(toDevice(JSON.stringify({ joined: true, code: "a1b2c3d4e5", platform: "ios", account: 1, founding: true, closedAt: "x", askedAt: 5, askedFor: "22222222-2222-4222-8222-000000000001" })), { joined: true, code: "a1b2c3d4e5", platform: "ios", account: false, founding: true, closedAt: null, offAt: null, askedAt: 5, askedFor: "22222222-2222-4222-8222-000000000001" });
   assert.equal(toDevice(JSON.stringify({ code: "<b>", platform: "windows" })).code, null);
 });
 
-test("where the announcement has a place", () => {
-  const yes: Record<string, string> = { "/": "home", "/auctions": "auction", "/auction": "auction", "/auction/abc123def456": "auction", "/tools/cricket-toss": "toss", "/live": "scorecard", "/live/abc123def456/": "scorecard", "/tools/cricket-scorecard-maker": "scorecard", "/tournament/abc123def456": "tournament", "/u/asha_rao": "profile", "/dashboard": "profile" };
-  for (const [p, place] of Object.entries(yes)) assert.equal(placeOf(p), place, p);
-  for (const p of ["/app", "/app/off", "/auction/new", "/tournament/new", "/tools/cricket-live-scorer", "/tools/umpire-counter", "/games", "/turfs", "/turf/x", "/game/x", "/admin", "/my", "/login", "/auction/abc/bid", "/privacy"]) assert.equal(placeOf(p), null, p);
+test("the bar is on every page but the app's own, the admin, myTapturf, sign-in and the auction board", () => {
+  for (const p of ["/", "/games", "/turfs", "/turf/kings-turf", "/tools/cricket-toss", "/live/abc123def456", "/tournament/abc123def456", "/auction/abc123def456", "/auction/abc123def456/bid", "/u/asha_rao", "/dashboard", "/privacy", "/blog/x"]) assert.equal(barHidden(p), false, p);
+  for (const p of ["/app", "/app/", "/app/off", "/admin", "/admin/x", "/my", "/my/turf/1", "/login", "/auction/abc123def456/screen"]) assert.equal(barHidden(p), true, p);
+  assert.equal(barHidden("/apple"), false);
+  const places: Record<string, string> = { "/": "home", "/auctions": "auction", "/auction": "auction", "/auction/abc123def456": "auction", "/tools/cricket-toss": "toss", "/live": "scorecard", "/live/abc123def456/": "scorecard", "/tools/cricket-scorecard-maker": "scorecard", "/tournament/abc123def456": "tournament", "/u/asha_rao": "profile", "/dashboard": "profile", "/games": "top", "/turfs": "top", "/blog/x": "top" };
+  for (const [p, place] of Object.entries(places)) assert.equal(placeOf(p), place, p);
+  assert.equal(appHref("top"), "/app?from=top");
+  assert.deepEqual([stepOf("view"), stepOf("announce_close"), stepOf("joined"), stepOf(null)], ["view", "announce_close", null, null]);
 });
 
-test("the announcement shows only when it should, and never again after a join", () => {
+test("a device keeps the bar away once it joined, closed it, or was told it is off", () => {
   const now = 1_800_000_000_000;
-  const base = { state: STATE, device: NO_DEVICE, path: "/tools/cricket-toss", now };
-  assert.equal(announceNow(base), "toss");
-  assert.equal(announceNow({ ...base, state: null }), null, "nothing known yet");
-  assert.equal(announceNow({ ...base, state: { ...STATE, announce: false } }), null, "the admin turned it off");
-  assert.equal(announceNow({ ...base, device: { ...NO_DEVICE, joined: true } }), null, "they joined");
-  assert.equal(announceNow({ ...base, device: { ...NO_DEVICE, closedAt: now - CLOSED_FOR_MS + 1 } }), null, "closed lately");
-  assert.equal(announceNow({ ...base, device: { ...NO_DEVICE, closedAt: now - CLOSED_FOR_MS } }), "toss", "sixty days on");
-  assert.equal(announceNow({ ...base, path: "/games" }), null, "no place on this page");
-  assert.equal(announceNow({ ...base, state: { ...STATE, ios: "https://apps.apple.com/x", android: "https://play.google.com/store/apps/details?id=x" } }), null, "the app is out on both");
-  assert.equal(announceNow({ ...base, state: { ...STATE, ios: "https://apps.apple.com/x" } }), "toss", "still coming on one");
-  assert.equal(appHref("toss"), "/app?from=toss");
-  assert.deepEqual([stepOf("view"), stepOf("announce_close"), stepOf("joined"), stepOf(null)], ["view", "announce_close", null, null]);
+  assert.equal(deviceQuiet(NO_DEVICE, now), false);
+  assert.equal(deviceQuiet({ ...NO_DEVICE, joined: true }, now), true, "they joined: never again");
+  assert.equal(deviceQuiet({ ...NO_DEVICE, closedAt: now - CLOSED_FOR_MS + 1 }, now), true, "closed lately");
+  assert.equal(deviceQuiet({ ...NO_DEVICE, closedAt: now - CLOSED_FOR_MS }, now), false, "sixty days on");
+  assert.equal(deviceQuiet({ ...NO_DEVICE, offAt: now - OFF_FOR_MS + 1 }, now), true, "the admin had it off when this device last looked");
+  assert.equal(deviceQuiet({ ...NO_DEVICE, offAt: now - OFF_FOR_MS }, now), false, "a day on, it looks again");
+  assert.equal(stateOn(null), null, "nothing read yet: the bar stays as the page drew it");
+  assert.equal(stateOn(STATE), true);
+  assert.equal(stateOn({ ...STATE, announce: false }), false, "the admin turned it off");
+  assert.equal(stateOn({ ...STATE, ios: "https://apps.apple.com/x", android: "https://play.google.com/store/apps/details?id=x" }), false, "the app is out on both");
+  assert.equal(stateOn({ ...STATE, ios: "https://apps.apple.com/x" }), true, "still coming on one");
+});
+
+test("the lines that run before the first paint mark <html> by the same rule", () => {
+  assert.doesNotMatch(APP_PREPAINT_JS, /=>|\blet\b|\bconst\b|`/, "ES5, so every browser runs it");
+  const run = (stored: unknown, now: number): string | null => {
+    let mark: string | null = null;
+    const sandbox = {
+      window: { localStorage: { getItem: (k: string) => (k === DEVICE_KEY && stored !== undefined ? (typeof stored === "string" ? stored : JSON.stringify(stored)) : null) } },
+      document: { documentElement: { setAttribute: (k: string, v: string) => { mark = `${k}=${v}`; } } },
+      Date: { now: () => now },
+      JSON,
+    };
+    vm.runInNewContext(APP_PREPAINT_JS, sandbox);
+    return mark;
+  };
+  const now = 1_800_000_000_000;
+  const cases: [unknown, boolean][] = [
+    [undefined, false], [{}, false], ["not json", false], [null, false],
+    [{ joined: true }, true], [{ joined: "yes" }, false],
+    [{ closedAt: now - 1000 }, true], [{ closedAt: now - CLOSED_FOR_MS }, false], [{ closedAt: "x" }, false],
+    [{ offAt: now - 1000 }, true], [{ offAt: now - OFF_FOR_MS }, false],
+  ];
+  for (const [stored, quiet] of cases) {
+    assert.equal(run(stored, now), quiet ? `${QUIET_ATTR}=1` : null, JSON.stringify(stored));
+    if (stored && typeof stored === "object") assert.equal(deviceQuiet(toDevice(JSON.stringify(stored)), now), quiet, `the same answer as the page's own rule: ${JSON.stringify(stored)}`);
+  }
+  // A storage that throws leaves the bar as it is.
+  assert.doesNotThrow(() => vm.runInNewContext(APP_PREPAINT_JS, { window: { get localStorage(): never { throw new Error("blocked"); } }, document: {}, Date, JSON }));
+  const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8");
+  assert.match(read("app/layout.tsx"), /__html: APP_PREPAINT_JS/);
+  assert.match(read("app/globals.css"), /html\[data-app-quiet\] \[data-app-topbar\] \{\s+display: none;/);
+  assert.match(read("components/app/AppAnnounce.tsx"), /data-app-topbar=""/);
+});
+
+test("the phone's bottom bar: none on the app's page, dark on the auction's dark pages", () => {
+  assert.equal(bottomBarOf("/app"), "none");
+  assert.equal(bottomBarOf("/app/"), "none");
+  for (const p of ["/auction", "/auction/abc123def456", "/auction/abc123def456/bid"]) assert.equal(bottomBarOf(p), "dark", p);
+  for (const p of ["/", "/games", "/auctions", "/auction/new", "/auction/abc123def456/manage", "/auction/abc123def456/register", "/apple", "/tournament/abc123def456", "/live/abc123def456"]) assert.equal(bottomBarOf(p), "light", p);
 });
 
 test("mine", () => {
