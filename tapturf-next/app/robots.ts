@@ -7,7 +7,8 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: "*",
         allow: "/",
         // /report: the owners' lead reports (signed links, noindex; app/report/[token]/route.ts).
-        disallow: ["/admin", "/profile", "/dashboard", "/notifications", "/report/"],
+        // /app/off: the stop link of an app launch email (signed by its token, noindex; app/app/off/route.ts).
+        disallow: ["/admin", "/profile", "/dashboard", "/notifications", "/report/", "/app/off"],
       },
       { userAgent: "GPTBot", allow: "/" },
       { userAgent: "ChatGPT-User", allow: "/" },

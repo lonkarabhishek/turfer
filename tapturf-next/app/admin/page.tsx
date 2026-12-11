@@ -51,6 +51,8 @@ import { LISTING_ADMIN_COPY, LISTING_FOLD_ID, LISTING_FOLD_LINE, LISTING_FOLD_TI
 import { CORPORATE_ADMIN_COPY, CORPORATE_FOLD_ID, CORPORATE_FOLD_LINE, CORPORATE_FOLD_TITLE } from "@/lib/admin/corporateRequests";
 import { CorporateRequests } from "@/components/admin/CorporateRequests";
 import { GrowthNumbers } from "@/components/admin/GrowthNumbers";
+import { AppWaitlist } from "@/components/admin/AppWaitlist";
+import { APP_ADMIN_COPY, APP_FOLD_ID, APP_FOLD_LINE, APP_FOLD_TITLE } from "@/lib/appWaitlist/admin";
 import { AuctionNumbers } from "@/components/admin/AuctionNumbers";
 import { AUCTIONS_ID, AUCTIONS_INTRO, AUCTIONS_LINE, AUCTIONS_TITLE } from "@/lib/admin/auctions";
 import { GROWTH_ID, GROWTH_INTRO, GROWTH_LINE, GROWTH_TITLE } from "@/lib/admin/growth";
@@ -151,6 +153,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <Fold id={CORPORATE_FOLD_ID} title={CORPORATE_FOLD_TITLE} line={CORPORATE_FOLD_LINE}>
         <p className="text-[13px] text-primary-500 mb-3">{CORPORATE_ADMIN_COPY.intro}</p>
         <CorporateRequests />
+      </Fold>
+
+      {/* App waitlist (20270108_app_waitlist.sql): who joined at /app, where they came from, the launch emails (sent only from here, on a press) and the announcement's switch (one small read in the browser, so the fold says how many are on the list). */}
+      <Fold id={APP_FOLD_ID} title={APP_FOLD_TITLE} line={APP_FOLD_LINE}>
+        <p className="text-[13px] text-primary-500 mb-3">{APP_ADMIN_COPY.intro}</p>
+        <AppWaitlist />
       </Fold>
 
       {/* Owner outreach (20261113_owner_outreach.sql): a city's turfs by Call and WhatsApp taps, to phone or WhatsApp each owner with their free report (read in the browser, once opened). */}

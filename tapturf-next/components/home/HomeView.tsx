@@ -1,3 +1,4 @@
+import { AppAnnounce } from "@/components/app/AppAnnounce";
 import { getHomeData } from "@/lib/home/data";
 import { MyTurfsRows } from "@/components/myTurfs/MyTurfsRows";
 import { AskPageContext } from "@/components/ask/AskPageContext";
@@ -54,6 +55,9 @@ export async function HomeView({ requested }: { requested: string | null }) {
       )}
 
       <OpenGames scope={s.scope} rows={s.games.rows} inScope={s.games.inScope} total={s.games.total} />
+
+      {/* The app's announcement, the home page's own place for it: shown only while this place is off the screen. */}
+      <AppAnnounce slot />
 
       <SportGrid scope={s.scope} primary={s.sports.primary} more={s.sports.more} inCity={s.sports.inCity} />
 

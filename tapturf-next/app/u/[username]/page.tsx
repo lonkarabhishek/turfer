@@ -17,6 +17,9 @@ import { MEDALS, STARTER_MEDALS } from "@/lib/profile/medals";
 import { medalLook } from "@/lib/profile/medalShapes";
 import { turfersMeaning, turfersWord } from "@/lib/profile/turfers";
 import { loadPublicPassport, readPublicProfile } from "@/lib/profile/publicProfile";
+import { loadFounding } from "@/lib/appWaitlist/founding.server";
+import { APP_COPY, FOUNDING_MEANING } from "@/lib/appWaitlist/waitlist";
+import { FoundingBadge } from "@/components/app/FoundingBadge";
 import { STATS_COPY } from "@/lib/stats/career";
 import { loadPublicCricket } from "@/lib/stats/importServer";
 
@@ -96,7 +99,8 @@ export default async function PlayerProfilePage({ params }: Props) {
   const { u, name, photo, since, verified } = found.profile;
   if (raw !== u) permanentRedirect(`/u/${u}`);
   const month = sinceText(since);
-  const [passport, { career, imported }] = await Promise.all([loadPublicPassport(u), loadPublicCricket(u)]);
+  // founding: on the app's waitlist before the app launched (lib/appWaitlist/founding.server.ts); a badge in the body only.
+  const [passport, { career, imported }, founding] = await Promise.all([loadPublicPassport(u), loadPublicCricket(u), loadFounding(u)]);
   const counts = passport?.numbers;
   const played = !!counts && (counts.games > 0 || counts.reviews > 0);
   const medals = passport?.medals ?? [];
@@ -154,6 +158,13 @@ export default async function PlayerProfilePage({ params }: Props) {
             </dl>
           )}
           {verified && <p className="mt-2 text-[13px] font-medium text-sky-700">Verified · Phone and email confirmed</p>}
+          {founding && (
+            <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-amber-300/70 bg-amber-50 py-1 pl-1 pr-3.5 text-[13px] font-semibold text-amber-900" title={FOUNDING_MEANING} data-founding-player>
+              <FoundingBadge size={30} />
+              {APP_COPY.badge}
+              <span className="sr-only">: {FOUNDING_MEANING}</span>
+            </p>
+          )}
           {month && <p className="mt-3 text-[13px] text-primary-500">On TapTurf since {month}</p>}
 
           {top && look && (

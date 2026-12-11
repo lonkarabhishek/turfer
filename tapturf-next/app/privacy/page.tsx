@@ -218,6 +218,23 @@ const SECTIONS: LegalSection[] = [
           address once the form is filled in. Nothing reaches us until you press Send. If someone gave your
           address by mistake, or to have what you sent removed, email info@tapturf.in.
         </p>
+        <p id="app-waitlist" className="scroll-mt-24">
+          <strong>If you join the TapTurf app waitlist.</strong> On the app&rsquo;s page you can ask to be told
+          when the TapTurf app is out. Signed in, one tap puts your account on the list with the phone you
+          picked (iPhone, Android or both); we read your name and email from your account when we need them
+          and copy nothing. Without an account we keep the name and email address you type and the phone you
+          picked; no account is made. With either we keep when you joined, a referral code of your own (the
+          link you can share carries it, and you can see how many people joined with it, never who), whose
+          link you came by if any, and how you reached the page: which link on TapTurf you tapped, the kind of
+          place you came from (such as WhatsApp or a search engine) and any campaign tags on the link. We keep
+          no IP address and no device identifier with it. Only TapTurf&rsquo;s team sees the list. We use it
+          for one thing: to tell you when the app is out on your platform, by an email sent through Resend
+          (which never tracks opens or clicks for us) and, if you have an account, a notice in the app. Every
+          such email has a link that stops them. If you join with your account before the app launches, a
+          Founding Player badge shows on your public profile, if you have one. We also count, per day and
+          with nothing about who, how often the app&rsquo;s page was opened and its buttons tapped. To leave
+          the list or have your details removed, email info@tapturf.in.
+        </p>
         <p id="usernames" className="scroll-mt-24">
           <strong>Your username and public profile.</strong> TapTurf gives every account a username, made
           from the name on the account and nothing else: never from your phone number or your email. It
@@ -827,7 +844,7 @@ const SECTIONS: LegalSection[] = [
         and it is used for that page only. If you play a game in TapTurf Arcade, your browser keeps your best
         score, how many windows you have smashed, the ball and bat you picked and whether you turned its sound
         off, so they are there next time; none of it is sent to us. If you turn on notifications, the
-        browser keeps its push address for us and notes which account turned them on. None of this is sent to us except the sign-in
+        browser keeps its push address for us and notes which account turned them on. If you join the TapTurf app waitlist, your browser notes that you joined, the phone you picked and your own referral code, so the page can show your link again and the site stops inviting you; if you close the line that announces the app, it notes when, so that line stays away. None of this is sent to us except the sign-in
         token, which identifies you to our server, the city you picked and whether you picked it or let your
         location find it (for the city note described under &ldquo;Your city&rdquo;), that one summary when
         you create an account, the random tag with each use of a free tool, a match while its live link is on, a finished match if you are signed in (our server keeps only its scorecard), and the push address when you turn notifications on. Clearing site data in your browser removes all of it. A live link that was

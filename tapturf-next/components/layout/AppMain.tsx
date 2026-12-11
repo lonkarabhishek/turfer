@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { AppAnnounce } from "@/components/app/AppAnnounce";
 import { HomeCredit } from "./HomeCredit";
 
 /**
@@ -19,6 +20,8 @@ export function AppMain({ children }: { children: ReactNode }) {
       style={{ paddingBottom: "calc(3.5rem + env(safe-area-inset-bottom))" }}
     >
       {children}
+      {/* The app's announcement: one quiet line after the content of the pages that have a place for it (lib/appWaitlist/waitlist.ts placeOf). */}
+      <AppAnnounce />
       <HomeCredit tone="light" className="md:hidden px-4 pt-8 pb-10 text-center" />
     </main>
   );

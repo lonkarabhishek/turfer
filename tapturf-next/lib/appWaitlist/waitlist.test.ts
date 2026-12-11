@@ -1,0 +1,313 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { bannedCopy } from "../seo/defaults";
+import type { LiveWho } from "../live/gate";
+import {
+  ANNOUNCE_COPY, APP_COPY, CHAPTERS, CLOSED_FOR_MS, FOUNDING_MEANING, NO_DEVICE, NO_STATE, STAT_FLOORS, announceNow, appHref, codeOf, countWords, emailOk, labelOf, mergeArrival, nameOk, parseJoin, placeOf,
+  readArrival, referralUrl, referredWords, shareText, stateFromJson, statsShown, stepOf, toArrival, toDevice, toMine, toState, whatsappUrl, type AppState,
+} from "./waitlist";
+import { CSV_HEADER, conversion, csvCell, csvOf, errorWords, foldLine, parseSendBody, parseSetBody, toRows, toTotals, whenWords } from "./admin";
+import { launchMail, offUrlOf, resendBody, storeUrlOk } from "./mail";
+import { getMine, getOff, offPage, postEvent, postJoin, postOff } from "./route";
+
+// ── Words ──
+
+const strings = (x: unknown, out: string[] = []): string[] => {
+  if (typeof x === "string") out.push(x);
+  else if (typeof x === "function") out.push(String((x as (n: string) => string)("Asha")));
+  else if (x && typeof x === "object") for (const v of Object.values(x)) strings(v, out);
+  return out;
+};
+const ALL = [...strings(APP_COPY), ...strings(CHAPTERS), ...strings(ANNOUNCE_COPY), FOUNDING_MEANING];
+
+test("every word a visitor reads keeps the house rules", () => {
+  assert.ok(ALL.length > 80);
+  for (const s of ALL) {
+    assert.equal(bannedCopy(s), null, `banned phrase in: ${s}`);
+    assert.doesNotMatch(s, /book/i, `"book" in: ${s}`);
+    assert.doesNotMatch(s, /!/, `an exclamation mark in: ${s}`);
+    assert.doesNotMatch(s, /[—–]/, `a dash in: ${s}`);
+    // No date, no "available now", no hurry, no scarcity.
+    assert.doesNotMatch(s, /\b(20\d\d|january|february|march|april|june|july|august|september|october|november|december|next (week|month)|download now|available now|out now|spots? left|last chance|don'?t miss|only \d+)\b/i, `a date, availability or hurry in: ${s}`);
+  }
+});
+
+test("the hero says what the brief says, word for word", () => {
+  assert.equal(APP_COPY.eyebrow, "THE NEXT INNINGS");
+  assert.deepEqual([...APP_COPY.headline], ["Your game.", "Your turf.", "Your app."]);
+  assert.equal(APP_COPY.sub, "Everything you love about TapTurf, right in your pocket. A whole new way to play, compete and connect.");
+  assert.equal(APP_COPY.primary, "Get early access");
+  assert.equal(APP_COPY.secondary, "Explore what's coming");
+  assert.equal(APP_COPY.doneTitle, "You're on the team.");
+  assert.equal(APP_COPY.doneLine, "You're officially on the TapTurf app waitlist. We'll let you know when it's time to play.");
+  assert.equal(`${ANNOUNCE_COPY.line} ${ANNOUNCE_COPY.link}`, "Your favourite cricket companion is going mobile. Join the TapTurf app waitlist");
+});
+
+test("the story is what the app's build does, and nothing for turf owners", () => {
+  assert.deepEqual(CHAPTERS.map((c) => c.id), ["turfs", "games", "players", "live", "tournament", "auction", "tools"]);
+  for (const c of CHAPTERS) assert.doesNotMatch(`${c.title} ${c.line} ${c.points.join(" ")}`, /owner tools|manage your turf|myTapturf|slots editor/i);
+  assert.match(APP_COPY.owners, /myTapturf stays on tapturf\.in/);
+  assert.match(APP_COPY.storyNote, /still being built/);
+});
+
+// ── A join ──
+
+test("a name and an email, as the database takes them", () => {
+  for (const n of ["Dev Patel", "Aa", "आशा राव", "O'Neil-Smith Jr."]) assert.ok(nameOk(n), n);
+  for (const n of ["D", "x".repeat(61), "Dev 9820000001", "dev@x", "http://x", "<b>", "a;b", "Dev\nPatel"]) assert.ok(!nameOk(n), n);
+  for (const e of ["dev@example.test", "a.b+c@d.co"]) assert.ok(emailOk(e), e);
+  for (const e of ["dev", "dev@", "dev@example", "d v@example.test", "a@b.c", "dev@example.test,x@y.z", "<dev@example.test>", `${"x".repeat(250)}@e.test`]) assert.ok(!emailOk(e), e);
+});
+
+test("parseJoin: a guest's fields, an account's none, the trap, the labels", () => {
+  assert.equal(parseJoin(null, false), null);
+  assert.equal(parseJoin([], false), null);
+  assert.equal(parseJoin({ website: "x", platform: "ios" }, false), "trap");
+  assert.deepEqual(parseJoin({ platform: "windows", name: "", email: "" }, false), { errors: ["platform", "name", "email"] });
+  assert.deepEqual(parseJoin({ platform: "ios", name: "Dev", email: "nope" }, false), { errors: ["email"] });
+  assert.deepEqual(parseJoin({ platform: "both", name: "  Dev   Patel ", email: " Dev@Example.TEST ", ref: "a1b2c3d4e5", via: "Toss", source: "whatsapp", utm: { source: "IG", medium: "story", campaign: "bad value", x: "y" } }, false), {
+    join: { name: "Dev Patel", email: "dev@example.test", platform: "both", ref: "a1b2c3d4e5", via: "toss", source: "whatsapp", utm: { source: "ig", medium: "story" } },
+  });
+  // Signed in: whatever the body says of a name or an address is never read.
+  assert.deepEqual(parseJoin({ platform: "android", name: "Someone Else", email: "else@example.test", ref: "nope" }, true), { join: { name: null, email: null, platform: "android", ref: null, via: null, source: null, utm: null } });
+  assert.equal(codeOf("A1B2C3D4E5"), null);
+  assert.equal(labelOf("a b", 24), null);
+  assert.equal(labelOf("x".repeat(25), 24), null);
+});
+
+test("where a visitor came from", () => {
+  assert.deepEqual(readArrival("?ref=a1b2c3d4e5&from=toss&utm_source=whatsapp&utm_medium=Share&utm_campaign=launch_1", "https://example.org/x", "www.tapturf.in"), { ref: "a1b2c3d4e5", via: "toss", source: "whatsapp", utm: { source: "whatsapp", medium: "share", campaign: "launch_1" } });
+  assert.deepEqual(readArrival("", null, "www.tapturf.in"), { ref: null, via: null, source: "direct", utm: null });
+  assert.equal(readArrival("", "https://www.google.com/", "www.tapturf.in").source, "google");
+  // From another TapTurf page: how they first arrived isn't known here.
+  assert.equal(readArrival("?from=nav", "https://www.tapturf.in/games", "www.tapturf.in").source, null);
+  assert.equal(readArrival("?ref=nope&from=Bad Place", null, "www.tapturf.in").ref, null);
+  const first = { ref: "a1b2c3d4e5", via: null, source: "instagram", utm: null };
+  assert.deepEqual(mergeArrival(first, { ref: "ffffffffff", via: "nav", source: null, utm: { source: "x" } }), { ref: "a1b2c3d4e5", via: "nav", source: "instagram", utm: { source: "x" } });
+  assert.deepEqual(toArrival(JSON.stringify({ ref: "<script>", via: "nav", source: "google", utm: { source: "A B" } })), { ref: null, via: "nav", source: "google", utm: null });
+  assert.equal(toArrival("not json"), null);
+});
+
+test("sharing", () => {
+  const url = referralUrl("https://www.tapturf.in", "a1b2c3d4e5");
+  assert.equal(url, "https://www.tapturf.in/app?ref=a1b2c3d4e5");
+  assert.ok(shareText(url).endsWith(url));
+  assert.equal(bannedCopy(shareText(url)), null);
+  assert.ok(whatsappUrl(shareText(url)).startsWith("https://wa.me/?text="));
+  assert.deepEqual([referredWords(0), referredWords(1), referredWords(12), referredWords(NaN)], [null, "1 teammate joined with your link.", "12 teammates joined with your link.", null]);
+});
+
+// ── State and numbers ──
+
+const STATE: AppState = { announce: true, count: null, foundingOpen: true, ios: null, android: null, stats: { players: 1287, turfs: 4316, cities: 232, games: 97, auctions: 26 } };
+
+test("the state is read without trusting it, and a store link is only a store's", () => {
+  assert.equal(toState(null), null);
+  assert.equal(toState({ r: "unavailable" }), null);
+  const s = toState({ r: "ok", announce: true, count: 250, founding_open: false, ios_url: "https://apps.apple.com/in/app/tapturf/id1", android_url: "https://evil.example/play.google.com", players: 1287.9, games: -3, auctions: "26" }, 4316, 232);
+  assert.deepEqual(s, { announce: true, count: 250, foundingOpen: false, ios: "https://apps.apple.com/in/app/tapturf/id1", android: null, stats: { players: 1287, turfs: 4316, cities: 232, games: null, auctions: null } });
+  assert.deepEqual(stateFromJson(JSON.parse(JSON.stringify(s))), s);
+  assert.throws(() => stateFromJson(null));
+  assert.equal(stateFromJson({ ios: "javascript:alert(1)", android: "http://play.google.com/x" }).ios, null);
+});
+
+test("a number shows only from its floor, and the waitlist's only when the database sent it", () => {
+  assert.deepEqual(statsShown(STATE).map((s) => `${countWords(s.n)} ${s.label}`), ["1,287 players on TapTurf", "4,316 turfs listed", "232 cities", "97 games hosted", "26 player auctions run"]);
+  const low: AppState = { ...STATE, stats: { players: STAT_FLOORS.players - 1, turfs: null, cities: 19, games: 49, auctions: 19 } };
+  assert.deepEqual(statsShown(low), []);
+  assert.deepEqual(statsShown({ ...low, count: 640 }).map((s) => s.label), ["on the app waitlist"]);
+  assert.deepEqual(statsShown(NO_STATE), []);
+  assert.equal(countWords(123456), "1,23,456");
+});
+
+// ── This device, and the announcement ──
+
+test("the device's note is read back without trusting it", () => {
+  assert.deepEqual(toDevice(null), NO_DEVICE);
+  assert.deepEqual(toDevice("{"), NO_DEVICE);
+  assert.deepEqual(toDevice(JSON.stringify({ joined: true, code: "a1b2c3d4e5", platform: "ios", account: 1, founding: true, closedAt: "x", askedAt: 5, askedFor: "22222222-2222-4222-8222-000000000001" })), { joined: true, code: "a1b2c3d4e5", platform: "ios", account: false, founding: true, closedAt: null, askedAt: 5, askedFor: "22222222-2222-4222-8222-000000000001" });
+  assert.equal(toDevice(JSON.stringify({ code: "<b>", platform: "windows" })).code, null);
+});
+
+test("where the announcement has a place", () => {
+  const yes: Record<string, string> = { "/": "home", "/auctions": "auction", "/auction": "auction", "/auction/abc123def456": "auction", "/tools/cricket-toss": "toss", "/live": "scorecard", "/live/abc123def456/": "scorecard", "/tools/cricket-scorecard-maker": "scorecard", "/tournament/abc123def456": "tournament", "/u/asha_rao": "profile", "/dashboard": "profile" };
+  for (const [p, place] of Object.entries(yes)) assert.equal(placeOf(p), place, p);
+  for (const p of ["/app", "/app/off", "/auction/new", "/tournament/new", "/tools/cricket-live-scorer", "/tools/umpire-counter", "/games", "/turfs", "/turf/x", "/game/x", "/admin", "/my", "/login", "/auction/abc/bid", "/privacy"]) assert.equal(placeOf(p), null, p);
+});
+
+test("the announcement shows only when it should, and never again after a join", () => {
+  const now = 1_800_000_000_000;
+  const base = { state: STATE, device: NO_DEVICE, path: "/tools/cricket-toss", now };
+  assert.equal(announceNow(base), "toss");
+  assert.equal(announceNow({ ...base, state: null }), null, "nothing known yet");
+  assert.equal(announceNow({ ...base, state: { ...STATE, announce: false } }), null, "the admin turned it off");
+  assert.equal(announceNow({ ...base, device: { ...NO_DEVICE, joined: true } }), null, "they joined");
+  assert.equal(announceNow({ ...base, device: { ...NO_DEVICE, closedAt: now - CLOSED_FOR_MS + 1 } }), null, "closed lately");
+  assert.equal(announceNow({ ...base, device: { ...NO_DEVICE, closedAt: now - CLOSED_FOR_MS } }), "toss", "sixty days on");
+  assert.equal(announceNow({ ...base, path: "/games" }), null, "no place on this page");
+  assert.equal(announceNow({ ...base, state: { ...STATE, ios: "https://apps.apple.com/x", android: "https://play.google.com/store/apps/details?id=x" } }), null, "the app is out on both");
+  assert.equal(announceNow({ ...base, state: { ...STATE, ios: "https://apps.apple.com/x" } }), "toss", "still coming on one");
+  assert.equal(appHref("toss"), "/app?from=toss");
+  assert.deepEqual([stepOf("view"), stepOf("announce_close"), stepOf("joined"), stepOf(null)], ["view", "announce_close", null, null]);
+});
+
+test("mine", () => {
+  assert.equal(toMine(null), null);
+  assert.deepEqual(toMine({ r: "ok", joined: false }), { joined: false });
+  assert.deepEqual(toMine({ r: "ok", joined: true, code: "a1b2c3d4e5", platform: "both", founding: true, account: true, referred: 3 }), { joined: true, code: "a1b2c3d4e5", platform: "both", founding: true, account: true, referred: 3 });
+  assert.equal(toMine({ r: "ok", joined: true, code: "nope", platform: "both" }), null);
+});
+
+// ── The routes ──
+
+const page = (body: unknown, headers: Record<string, string> = {}, url = "https://www.tapturf.in/api/app-waitlist") =>
+  new Request(url, { method: "POST", headers: { "content-type": "application/json", "sec-fetch-site": "same-origin", "user-agent": "Mozilla/5.0 (iPhone)", ...headers }, body: JSON.stringify(body) });
+const calls: [string, Record<string, unknown>][] = [];
+const rpc = (answer: Record<string, unknown>) => async (fn: string, args: Record<string, unknown>) => {
+  calls.push([fn, args]);
+  return { data: answer };
+};
+const OK = { r: "ok", code: "a1b2c3d4e5", founding: true, account: false };
+const who = (w: LiveWho) => async () => w;
+const SIGNER: LiveWho = { ok: { userId: "22222222-2222-4222-8222-000000000001", method: "google" } };
+
+test("a join: only a person on this site's page, the trap, a guest, an account, a bad sign-in", async () => {
+  const deps = { key: "k", limit: () => true };
+  assert.equal((await postJoin(page({}), { ...deps, key: null })).status, 503);
+  calls.length = 0;
+  const NOT_A_PERSON: Record<string, string>[] = [{ "user-agent": "Googlebot/2.1" }, { "sec-fetch-site": "cross-site" }, { purpose: "prefetch" }];
+  for (const h of NOT_A_PERSON) assert.equal((await postJoin(page({ platform: "ios", name: "Dev", email: "dev@example.test" }, h), { ...deps, rpc: rpc(OK) })).status, 204);
+  assert.equal(calls.length, 0, "nothing stored for a bot, another site or a prefetch");
+  const trap = await postJoin(page({ platform: "ios", website: "http://spam.example" }), { ...deps, rpc: rpc(OK) });
+  assert.deepEqual([trap.status, (await trap.json()).ok, calls.length], [200, true, 0], "the trap is told all is well and nothing is kept");
+  const bad = await postJoin(page({ platform: "ios", name: "D", email: "x" }), { ...deps, rpc: rpc(OK) });
+  assert.deepEqual([bad.status, await bad.json()], [400, { ok: false, error: "bad", fields: ["name", "email"] }]);
+  const guest = await postJoin(page({ platform: "ios", name: "Dev Patel", email: "Dev@Example.test", via: "toss" }), { ...deps, rpc: rpc(OK) });
+  assert.deepEqual([guest.status, await guest.json()], [200, { ok: true, code: "a1b2c3d4e5", founding: true, account: false, platform: "ios" }]);
+  assert.deepEqual(calls.pop(), ["app_waitlist_join", { p_user_id: null, p_name: "Dev Patel", p_email: "dev@example.test", p_platform: "ios", p_ref: null, p_via: "toss", p_source: null, p_utm: null }]);
+  assert.equal(guest.headers.get("cache-control"), "private, no-store");
+  // Signed in: the account from the sign-in, and nothing typed is sent on.
+  const acct = await postJoin(page({ platform: "android", name: "Else", email: "else@example.test" }, { authorization: "Bearer t" }), { ...deps, who: who(SIGNER), rpc: rpc({ ...OK, account: true }) });
+  assert.equal((await acct.json()).account, true);
+  assert.deepEqual(calls.pop()?.[1], { p_user_id: "22222222-2222-4222-8222-000000000001", p_name: null, p_email: null, p_platform: "android", p_ref: null, p_via: null, p_source: null, p_utm: null });
+  // A sign-in that was sent and is no good is never quietly a guest's join.
+  const login = await postJoin(page({ platform: "ios", name: "Dev Patel", email: "dev@example.test" }, { authorization: "Bearer bad" }), { ...deps, who: who({ invalid: true }), rpc: rpc(OK) });
+  assert.deepEqual([login.status, (await login.json()).error, calls.length], [401, "login", 0]);
+  assert.equal((await postJoin(page({ platform: "ios" }, { authorization: "Bearer t" }), { ...deps, who: who({ unavailable: true }), rpc: rpc(OK) })).status, 503);
+  assert.equal((await postJoin(page({ platform: "ios", name: "Dev Patel", email: "dev@example.test" }), { ...deps, limit: () => false, rpc: rpc(OK) })).status, 429);
+  assert.equal((await postJoin(page({ platform: "ios", name: "Dev Patel", email: "dev@example.test" }), { ...deps, rpc: rpc({ r: "capped" }) })).status, 429);
+  assert.equal((await postJoin(page({ platform: "ios", name: "Dev Patel", email: "dev@example.test" }), { ...deps, rpc: async () => ({ missing: true as const }) })).status, 503, "before the migration");
+});
+
+test("mine, a step's count, and the stop link", async () => {
+  const deps = { key: "k", limit: () => true };
+  const get = (url: string, headers: Record<string, string> = {}) => new Request(url, { headers });
+  assert.deepEqual(await (await getMine(get("https://www.tapturf.in/api/app-waitlist/me"), deps)).json(), { joined: false });
+  calls.length = 0;
+  const mine = await getMine(get("https://www.tapturf.in/api/app-waitlist/me?code=a1b2c3d4e5"), { ...deps, rpc: rpc({ r: "ok", joined: true, code: "a1b2c3d4e5", platform: "ios", founding: true, account: false, referred: 2 }) });
+  assert.equal((await mine.json()).referred, 2);
+  assert.deepEqual(calls.pop(), ["app_waitlist_mine", { p_user_id: null, p_code: "a1b2c3d4e5" }]);
+  await getMine(get("https://www.tapturf.in/api/app-waitlist/me?code=ffffffffff", { authorization: "Bearer t" }), { ...deps, who: who(SIGNER), rpc: rpc({ r: "ok", joined: false }) });
+  assert.deepEqual(calls.pop()?.[1], { p_user_id: "22222222-2222-4222-8222-000000000001", p_code: null }, "signed in: the account, never a code from the address");
+  assert.equal((await getMine(get("https://www.tapturf.in/api/app-waitlist/me", { authorization: "Bearer x" }), { ...deps, who: who({ invalid: true }) })).status, 401);
+
+  const ev = (step: unknown, h: Record<string, string> = {}) => page({ step }, h, "https://www.tapturf.in/api/app-waitlist/event");
+  assert.equal((await postEvent(ev("view"), { ...deps, rpc: rpc({ r: "ok" }) })).status, 204);
+  assert.deepEqual(calls.pop(), ["app_waitlist_count", { p_step: "view" }]);
+  assert.equal((await postEvent(ev("joined"), { ...deps, rpc: rpc({ r: "ok" }) })).status, 400);
+  calls.length = 0;
+  await postEvent(ev("view", { "user-agent": "bingbot" }), { ...deps, rpc: rpc({ r: "ok" }) });
+  await postEvent(ev("view"), { ...deps, limit: () => false, rpc: rpc({ r: "ok" }) });
+  assert.equal(calls.length, 0, "a bot is not counted, and past the limit the count is not taken");
+
+  const T = "ab".repeat(32);
+  const ask = offPage({ state: "ask", token: T });
+  assert.equal(ask.status, 200);
+  assert.match(ask.html, new RegExp(`action="/app/off\\?t=${T}"`));
+  assert.doesNotMatch(ask.html, /<script|<img|http:/i, "no script, no image");
+  assert.equal(offPage({ state: "gone" }).status, 404);
+  assert.equal((await getOff(get("https://www.tapturf.in/app/off?t=nope"), deps)).status, 404);
+  const look = await getOff(get(`https://www.tapturf.in/app/off?t=${T}`), { ...deps, rpc: rpc({ r: "ok", off: false }) });
+  assert.match(await look.text(), /Stop these emails/);
+  assert.deepEqual(calls.pop(), ["app_waitlist_off", { p_token: T, p_apply: false }], "looking changes nothing");
+  assert.match(look.headers.get("x-robots-tag") ?? "", /noindex/);
+  const one = await postOff(new Request(`https://www.tapturf.in/app/off?t=${T}`, { method: "POST", body: "List-Unsubscribe=One-Click", headers: { "content-type": "application/x-www-form-urlencoded" } }), { ...deps, rpc: rpc({ r: "ok", off: true }) });
+  assert.deepEqual([one.status, await one.text()], [200, "Unsubscribed."]);
+  assert.deepEqual(calls.pop(), ["app_waitlist_off", { p_token: T, p_apply: true }]);
+  const button = await postOff(new Request("https://www.tapturf.in/app/off", { method: "POST", body: `t=${T}`, headers: { "content-type": "application/x-www-form-urlencoded" } }), { ...deps, rpc: rpc({ r: "ok", off: true }) });
+  assert.match(await button.text(), /Done/);
+  assert.equal((await postOff(new Request("https://www.tapturf.in/app/off?t=zz", { method: "POST" }), deps)).status, 404);
+});
+
+// ── The launch email ──
+
+test("the launch email: only the store's link and the stop link, a typed name escaped", () => {
+  assert.ok(storeUrlOk("ios", "https://apps.apple.com/in/app/tapturf/id1"));
+  assert.ok(storeUrlOk("android", "https://play.google.com/store/apps/details?id=in.tapturf.app"));
+  for (const u of ["http://apps.apple.com/x", "https://apps.apple.com.evil.test/x", "https://play.google.com/x y", "javascript:alert(1)"]) assert.ok(!storeUrlOk("ios", u) || u.startsWith("https://apps.apple.com/"), u);
+  assert.ok(!storeUrlOk("ios", "https://play.google.com/store/apps/details?id=x"));
+  const T = "cd".repeat(32);
+  const m = launchMail({ platform: "ios", to: "dev@example.test", name: '<img src=x onerror="1"> Patel', storeUrl: "https://apps.apple.com/in/app/tapturf/id1", site: "https://www.tapturf.in", token: T });
+  assert.equal(m.subject, "The TapTurf app is here for iPhone");
+  assert.equal(m.offUrl, offUrlOf("https://www.tapturf.in", T));
+  assert.doesNotMatch(m.html, /<img|<script|onerror="1"/, "no image, no pixel, no script, and a typed name is never markup");
+  assert.match(m.text, /^Hi there,/, "a name that is no name is not used");
+  const links = [...m.html.matchAll(/href="([^"]+)"/g)].map((x) => x[1].replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c))));
+  assert.deepEqual([...new Set(links)].sort(), ["https://apps.apple.com/in/app/tapturf/id1", m.offUrl].sort(), "two links, no tracked one");
+  assert.equal(bannedCopy(m.text), null);
+  assert.match(launchMail({ platform: "android", to: "a@b.test", name: "Asha Rao", storeUrl: "https://play.google.com/store/apps/details?id=in.tapturf.app", site: "https://www.tapturf.in", token: T }).text, /^Hi Asha,[\s\S]*Google Play/);
+  const body = resendBody({ apiKey: "k", base: "b", from: "TapTurf <hello@tapturf.in>", replyTo: "info@tapturf.in" }, m, "ios");
+  assert.deepEqual(body.headers, { "List-Unsubscribe": `<${m.offUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
+  assert.deepEqual(body.to, ["dev@example.test"]);
+});
+
+// ── The admin ──
+
+test("the admin's totals, rows, CSV and what it may send", () => {
+  assert.equal(toTotals(null), null);
+  const t = toTotals({ total: 7, today: 1, d7: 5, d30: 7, accounts: 3, guests: 4, stopped: 1, founding: 3, referred: 1, platforms: { ios: 5, android: 1, both: 1 }, days: [{ day: "2026-12-11", n: 1, accounts: 0 }, { day: "bad", n: 9 }], sources: [{ k: "whatsapp", n: 1 }], placements: [], utm: [{ source: "ig", medium: null, campaign: "c", n: 1 }], referrers: [{ code: "a1b2c3d4e5", name: "Dev", n: 1 }], funnel: { d7: { view: 40, cta: 9, "<x>": 1 }, d30: {}, all: {} }, sends: { ios: { wants: 6, waiting: 5, sent: 0, last: null } }, sent_today: 0, settings: { announce: true, counter_min: 100, founding_until: null, send_daily_max: 0, ios_url: null, android_url: null } });
+  assert.ok(t);
+  assert.deepEqual([t.days.length, t.funnel.d7, t.sends.android.wants, t.settings.sendDailyMax, t.settings.counterMin], [1, { view: 40, cta: 9 }, 0, 0, 100]);
+  assert.equal(foldLine(t), "7 on the list · 1 today");
+  assert.deepEqual([conversion(5, 40), conversion(1, 400), conversion(5, 19)], ["13%", "0.3%", null]);
+  const rows = toRows({ total: 1, rows: [{ id: "x1", at: "2026-12-11T10:35:00Z", name: '=HYPERLINK("http://x")', email: "dev@example.test", username: null, account: false, platform: "ios", code: "a1b2c3d4e5", via: "toss", source: "whatsapp", referred: 2, founding: false, stopped: true }, { id: "", at: "" }] });
+  assert.equal(rows?.rows.length, 1);
+  const csv = csvOf(rows?.rows ?? []);
+  assert.equal(csv.split("\r\n")[0], CSV_HEADER.join(","));
+  assert.match(csv.split("\r\n")[1], /^"11 Dec, 4:05 pm","'=HYPERLINK\(""http:\/\/x""\)",dev@example\.test,,no,ios,no,a1b2c3d4e5,,2,toss,whatsapp,,,,yes,,$/);
+  assert.deepEqual([csvCell("+1"), csvCell("a,b"), csvCell(null), csvCell("@x")], ["'+1", '"a,b"', "", "'@x"]);
+  assert.equal(whenWords("2026-12-11T18:30:00Z"), "12 Dec, 12:00 am");
+  assert.deepEqual(parseSetBody({ name: "announce", value: false }), { name: "announce", value: false });
+  assert.deepEqual(parseSetBody({ name: "ios_url", value: "https://apps.apple.com/in/app/tapturf/id1" }), { name: "ios_url", value: "https://apps.apple.com/in/app/tapturf/id1" });
+  for (const b of [{ name: "announce", value: "yes" }, { name: "counter_min", value: 0 }, { name: "send_daily_max", value: 91 }, { name: "ios_url", value: "https://example.com" }, { name: "android_url", value: "https://play.google.com/store/apps/details?id=x&y=<s>" }, { name: "founding_until", value: "soon" }, { name: "other", value: 1 }, null]) assert.equal(parseSetBody(b), null, JSON.stringify(b));
+  assert.deepEqual(parseSendBody({ platform: "ios", confirm: "SEND" }), { platform: "ios", retry: false });
+  for (const b of [{ platform: "ios" }, { platform: "ios", confirm: "send" }, { platform: "both", confirm: "SEND" }]) assert.equal(parseSendBody(b), null);
+  assert.match(errorWords("no_url"), /store link/);
+});
+
+// ── The policy, and the rule about pictures ──
+
+test("the privacy page says what the waitlist keeps, and the form links to it", () => {
+  const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8");
+  const page = read("app/privacy/page.tsx");
+  const at = page.indexOf('<p id="app-waitlist"');
+  assert.ok(at >= 0, "the policy has #app-waitlist");
+  const para = page.slice(at, page.indexOf("</p>", at)).replace(/\s+/g, " ");
+  for (const w of [/name and email address you type/, /no account is made/, /a referral code of your own/, /never who/, /no IP address and no device identifier/, /to tell you when the app is out on your platform/, /a link that stops them/, /Founding Player badge shows on your public profile/, /email info@tapturf\.in/]) assert.match(para, w);
+  assert.match(read("components/app/WaitlistForm.tsx"), /href="\/privacy#app-waitlist"/);
+  // The table keeps what the policy says and no more.
+  const sql = read("supabase/migrations/20270108_app_waitlist.sql");
+  const table = sql.slice(sql.indexOf("create table if not exists private.app_waitlist ("), sql.indexOf("create unique index if not exists app_waitlist_user_idx"));
+  assert.doesNotMatch(table, /ip_|network|device|agent|phone/i);
+});
+
+test("no screenshot of the app is on the site: the page's pictures are drawings", () => {
+  const dir = path.join(process.cwd(), "public", "app");
+  assert.ok(!fs.existsSync(dir), "public/app holds no picture");
+  for (const f of ["components/app/AppArt.tsx", "components/app/AppPageView.tsx", "components/app/FoundingBadge.tsx"]) {
+    const code = fs.readFileSync(path.join(process.cwd(), f), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+    assert.doesNotMatch(code, /<img|next\/image|\.(png|jpe?g|webp|avif)\b/i, `${f} draws, it shows no picture file`);
+  }
+});

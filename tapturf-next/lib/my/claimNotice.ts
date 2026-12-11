@@ -125,6 +125,13 @@ export const LIVE_NOW_PUBLIC = "live_now_public";
 export const LISTING_REQUEST_NEW = "listing_request_new";
 
 /**
+ * Someone on the app's waitlist is told the app is out for their phone (20270108_app_waitlist.sql,
+ * public.admin_app_waitlist_send_claim, only when the site owner presses Send): it opens the app's page, which by
+ * then carries the store's own link.
+ */
+export const APP_LAUNCH = "app_launch";
+
+/**
  * The site owner's own accounts are told when an office asks for a turf for a corporate match
  * (20270101_corporate_requests.sql, public.corporate_request_add; lib/admin/corporateRequests.ts): it opens the admin's list.
  */
@@ -177,6 +184,7 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   // The tournament's page, asked for this phone's access as it opens.
   if (type === TOURNAMENT_HELPER_ADDED) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}?manage=1`, label: "Open the tournament" } : null;
   if (type === LISTING_REQUEST_NEW) return { href: "/admin#turfs-sent-in", label: "Open Turfs sent in" };
+  if (type === APP_LAUNCH) return { href: "/app?from=notice", label: "Get the app" };
   if (type === CORPORATE_REQUEST_NEW) return { href: "/admin#corporate-requests", label: "Open Corporate requests" };
   // The way to make it private is the tournament's own settings, or the scorer that scored the match.
   if (type === LIVE_NOW_PUBLIC) {

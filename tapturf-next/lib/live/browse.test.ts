@@ -292,5 +292,5 @@ test("the privacy page says what is listed, the default, and how to make it priv
   assert.match(page, /with its name, venue, format, progress, when it was set up and last changed, and its matches being scored live, never who organises it\./);
   assert.match(page, /it is on neither that page nor its turf&rsquo;s page: only people you send the link to can open it\. This also applies to a tournament started before then: if yours is one that is listed, we sent you a notice in the app\./);
   assert.match(page, /whether you picked Public or Private for a live link, when turning it on sends you to sign in first\./);
-  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-10";/);
+  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-11";/);
 });

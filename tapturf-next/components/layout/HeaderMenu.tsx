@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, MapPin, Heart, Gamepad2, PlusCircle, Calculator, BookOpen, LocateFixed, Store, Cookie, Radio, Gavel } from "lucide-react";
+import { Menu, X, MapPin, Heart, Gamepad2, PlusCircle, Calculator, BookOpen, LocateFixed, Store, Cookie, Radio, Gavel, Smartphone } from "lucide-react";
 import { CityMenuRow } from "@/components/city/CityMenuRow";
 import { openCookieSettings } from "@/lib/consent";
 import { PreferredSourceBadge } from "@/components/ui/PreferredSourceBadge";
@@ -22,6 +22,8 @@ const LINKS = [
   { href: "/tools", label: "Free sports tools", icon: Calculator },
   { href: "/blog", label: "Blog", icon: BookOpen },
   { href: "/my", label: "myTapturf for turf owners", icon: Store },
+  // The app's coming-soon page and waitlist (lib/appWaitlist/waitlist.ts).
+  { href: "/app?from=menu", label: "The TapTurf app (coming soon)", icon: Smartphone },
 ];
 
 /**

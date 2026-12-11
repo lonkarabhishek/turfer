@@ -14,6 +14,7 @@
     "check:blog": "tsc -p tsconfig.check-blog.json && node .test-out/check-blog/scripts/check-blog.js",
     "test:names": "tsc -p tsconfig.test-names.json && node --test .test-out/names/lib/ai/names.test.js",
     "test:verified": "tsc -p tsconfig.test-verified.json && node --test .test-out/verified/lib/account/verified.test.js",
+    "test:app": "tsc -p tsconfig.test-app.json && node --test .test-out/app/lib/appWaitlist/waitlist.test.js",
     "test:corporate": "tsc -p tsconfig.test-corporate.json && node --test .test-out/corporate/lib/corporate/corporate.test.js",
     "test:auction": "tsc -p tsconfig.test-auction.json && node --test .test-out/auction/lib/auction/auction.test.js .test-out/auction/lib/auction/sheet.test.js .test-out/auction/lib/auction/when.test.js .test-out/auction/lib/auction/home.test.js .test-out/auction/lib/auction/quota.test.js .test-out/auction/lib/auction/quiet.test.js .test-out/auction/lib/auction/startConfirm.test.js .test-out/auction/lib/auction/browse.test.js",
     "test:arcade": "tsc -p tsconfig.test-arcade.json && node --test .test-out/arcade/lib/arcade/smash.test.js",

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { AlarmClock, AtSign, BarChart3, Bell, Building2, CalendarCheck, CalendarClock, CalendarPlus, CalendarX, Check, ChevronRight, Gavel, Hourglass, Info, MapPin, MailOpen, Megaphone, Stamp, Store, Trophy, UserCheck, UserMinus, UserPlus, Users, XCircle } from "lucide-react";
+import { AlarmClock, AtSign, BarChart3, Bell, Building2, CalendarCheck, CalendarClock, CalendarPlus, CalendarX, Check, ChevronRight, Gavel, Hourglass, Info, MapPin, MailOpen, Megaphone, Smartphone, Stamp, Store, Trophy, UserCheck, UserMinus, UserPlus, Users, XCircle } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { quietToken } from "@/lib/account/client";
 import { getUserNotifications, markAsRead, markAllAsRead } from "@/lib/queries/notifications";
@@ -10,7 +10,7 @@ import { answerTag } from "@/lib/queries/games";
 import { tagButtons } from "@/lib/games/confirmed";
 import { answerInvite } from "@/lib/ready/client";
 import { INVITE_COPY, answerText } from "@/lib/ready/invites";
-import { AUCTION_NOW_LISTED, CLAIM_APPROVED, CLAIM_REJECTED, CORPORATE_REQUEST_NEW, INVITE_TO_PLAYER, LISTING_REQUEST_NEW, TAG_PLAYED_ASK, STATS_ADDED, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, notificationLink } from "@/lib/my/claimNotice";
+import { APP_LAUNCH, AUCTION_NOW_LISTED, CLAIM_APPROVED, CLAIM_REJECTED, CORPORATE_REQUEST_NEW, INVITE_TO_PLAYER, LISTING_REQUEST_NEW, TAG_PLAYED_ASK, STATS_ADDED, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, notificationLink } from "@/lib/my/claimNotice";
 import { ALERTS_MAX, ALERTS_PAGE, alertsLimit, alertsMerge, alertsNext, alertsPage, unreadLess } from "@/lib/dashboard/alerts";
 import type { Notification } from "@/types/notification";
 
@@ -49,6 +49,8 @@ const ICON_MAP: Record<string, typeof Bell> = {
   // 20270104_auctions_all_notice.sql: an organiser's auction from before the Auctions page now shows on it.
   [AUCTION_NOW_LISTED]: Gavel,
   [LISTING_REQUEST_NEW]: Store,
+  // 20270108_app_waitlist.sql: the app is out for this person's phone (they joined its waitlist); it links to the app's page.
+  [APP_LAUNCH]: Smartphone,
   // 20270101_corporate_requests.sql: an office asked for a turf for a corporate match; it links to the admin's list.
   [CORPORATE_REQUEST_NEW]: Building2,
   // 20261128_usernames_assigned.sql: TapTurf gave this account a username; it links to the card that keeps or changes it.

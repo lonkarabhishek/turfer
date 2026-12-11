@@ -148,6 +148,13 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "monthly" as const,
       priority: 0.7,
     },
+    // The TapTurf app's coming-soon page and waitlist (lib/appWaitlist/waitlist.ts).
+    {
+      url: `${BASE}/app`,
+      lastModified: new Date("2026-12-11"),
+      changeFrequency: "weekly" as const,
+      priority: 0.8,
+    },
     // Live player auctions: the front door only (an auction's own pages are user-made and never listed).
     {
       url: `${BASE}/auction`,
