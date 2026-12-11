@@ -104,6 +104,8 @@ export type Row = {
   at: string;
   name: string | null;
   email: string | null;
+  /** The address is one the account typed for its launch email (not checked by a code or a link). */
+  typed: boolean;
   username: string | null;
   account: boolean;
   platform: string;
@@ -133,6 +135,7 @@ export function toRows(data: unknown): RowList | null {
         at: str(o.at, 40) ?? "",
         name: str(o.name, 80),
         email: str(o.email, 254),
+        typed: o.typed === true,
         username: str(o.username, 40),
         account: o.account === true,
         platform: str(o.platform, 10) ?? "",
@@ -188,7 +191,7 @@ export const dayWords = (day: string): string => `${Number(day.slice(8, 10))} ${
 // ---------------------------------------------------------------------------
 // CSV
 
-export const CSV_HEADER = ["joined_at_ist", "name", "email", "username", "has_account", "platform", "founding_player", "referral_code", "referred_by", "referred_count", "placement", "source", "utm_source", "utm_medium", "utm_campaign", "stopped_emails", "ios_email", "android_email"] as const;
+export const CSV_HEADER = ["joined_at_ist", "name", "email", "username", "has_account", "platform", "founding_player", "referral_code", "referred_by", "referred_count", "placement", "source", "utm_source", "utm_medium", "utm_campaign", "stopped_emails", "ios_email", "android_email", "email_typed_by_account"] as const;
 
 /** One cell: quoted when it must be, and never read as a formula by a spreadsheet (a leading = + - @ gets a quote mark first). */
 export function csvCell(x: unknown): string {
@@ -201,7 +204,7 @@ export function csvOf(rows: Row[]): string {
   const lines = [CSV_HEADER.join(",")];
   for (const r of rows) {
     lines.push(
-      [whenWords(r.at), r.name, r.email, r.username, r.account ? "yes" : "no", r.platform, r.founding ? "yes" : "no", r.code, r.ref, r.referred, r.via, r.source, r.utmSource, r.utmMedium, r.utmCampaign, r.stopped ? "yes" : "no", r.ios, r.android]
+      [whenWords(r.at), r.name, r.email, r.username, r.account ? "yes" : "no", r.platform, r.founding ? "yes" : "no", r.code, r.ref, r.referred, r.via, r.source, r.utmSource, r.utmMedium, r.utmCampaign, r.stopped ? "yes" : "no", r.ios, r.android, r.typed ? "yes" : "no"]
         .map(csvCell)
         .join(","),
     );

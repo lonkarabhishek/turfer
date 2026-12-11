@@ -61,14 +61,19 @@ export const APP_COPY = {
   formLine: "Tell us where to find you. We'll tell you when the app is out.",
   nameLabel: "Your name",
   emailLabel: "Email",
+  /** Under the email field, for a guest and for an account that types one: the address is not checked by a code or a link. */
+  emailHint: "We'll send the launch email here. We don't check this address, so make sure it's the right one.",
   platformLabel: "Your phone",
   submit: "Join the waitlist",
   submitAccount: "Join with my TapTurf account",
   sending: "Adding you",
   consent: "By joining you ask us to email you when the TapTurf app is out on your platform. That's the only email this list sends, and every one has a link to stop it.",
   consentAccount: "By joining you ask us to tell you when the TapTurf app is out: in the app, and by email if your account has a confirmed one. That's the only message this list sends.",
+  consentAccountEmail: "By joining you ask us to tell you when the TapTurf app is out: in the app, and by email at this address. That's the only message this list sends, and every email has a link to stop it.",
   privacy: "How we handle this",
   signedIn: (name: string) => `Signed in as ${name}. One tap and you're on the list.`,
+  /** An account with no confirmed address (a phone sign-in): it types one. */
+  signedInEmail: (name: string) => `Signed in as ${name}. Add your email and you're on the list.`,
   notMe: "Join with a different email",
   doneTitle: "You're on the team.",
   doneLine: "You're officially on the TapTurf app waitlist. We'll let you know when it's time to play.",
@@ -80,9 +85,16 @@ export const APP_COPY = {
   copy: "Copy my link",
   copied: "Link copied",
   changePlatform: "Change my phone",
+  /** On the confirmation, for an account already on the list whose row has no address to send to. */
+  addEmailTitle: "Where should we email you?",
+  addEmailLine: "Your account has no email, so we have nowhere to send the launch email yet.",
+  addEmailSave: "Save email",
+  addEmailSaving: "Saving",
+  addEmailDone: "Saved. The launch email will come to that address.",
   errors: {
     name: "Type your name, letters only.",
     email: "That doesn't look like an email address.",
+    emailNeeded: "Add your email, so we know where to send the launch email.",
     busy: "That's a lot of tries from here. Give it a few minutes.",
     unavailable: "The waitlist can't take names right now. Try again in a little while.",
     login: "Your sign-in has run out. Sign in again, or join with your email.",
@@ -137,9 +149,10 @@ export function emailOk(email: string): boolean {
 
 /**
  * What the form sent, checked the way the database checks it again. With
- * `account` the join is for the signed-in caller: no name or address is
- * read from the body at all. "trap": the field no person sees was filled
- * in. null: not a join.
+ * `account` the join is for the signed-in caller: no name is read from
+ * the body, and the address only when one was typed (an account with no
+ * confirmed address types one; the database says when it is needed).
+ * "trap": the field no person sees was filled in. null: not a join.
  */
 export function parseJoin(raw: unknown, account: boolean): JoinCheck {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -153,7 +166,7 @@ export function parseJoin(raw: unknown, account: boolean): JoinCheck {
   if (!account) {
     if (!nameOk(name)) errors.push("name");
     if (!emailOk(email)) errors.push("email");
-  }
+  } else if (email && !emailOk(email)) errors.push("email");
   if (errors.length || !platform) return { errors };
   const u = b.utm && typeof b.utm === "object" && !Array.isArray(b.utm) ? (b.utm as Record<string, unknown>) : null;
   const utm: Utm = {};
@@ -164,7 +177,7 @@ export function parseJoin(raw: unknown, account: boolean): JoinCheck {
   return {
     join: {
       name: account ? null : name,
-      email: account ? null : email,
+      email: account ? email || null : email,
       platform,
       ref: codeOf(b.ref),
       via: labelOf(b.via, 24),
@@ -300,6 +313,24 @@ export function statsShown(s: AppState): Stat[] {
 /** 4316 -> "4,316", India's grouping. */
 export const countWords = (n: number): string => Math.floor(n).toLocaleString("en-IN");
 
+/** How long one figure takes to count up, and how much later each next one starts, in milliseconds. */
+export const COUNT_MS = 1800;
+export const COUNT_STAGGER_MS = 120;
+/** How often the page asks for the numbers again while they are on screen. */
+export const STATS_AGAIN_MS = 60_000;
+
+/**
+ * What a counting figure shows a fraction `t` (0 to 1) of the way from
+ * `from` to `to`: quick at first, settling at the end. Always a whole
+ * number between the two, and exactly `to` at the end, so the figure
+ * that stays on screen is the counted one and nothing else.
+ */
+export function countAt(from: number, to: number, t: number): number {
+  if (!(t > 0)) return Math.round(from);
+  if (t >= 1) return to;
+  return Math.round(from + (to - from) * (1 - Math.pow(1 - t, 3)));
+}
+
 // ---------------------------------------------------------------------------
 // What this device remembers (first-party, no identifier but the person's own referral code)
 
@@ -413,7 +444,8 @@ export const stepOf = (x: unknown): Step | null => ((STEPS as readonly unknown[]
 export type JoinReply =
   | { ok: true; code: string; founding: boolean; account: boolean; platform: Platform }
   | { ok: false; error: "bad" | "busy" | "unavailable" | "login"; fields?: JoinField[] };
-export type MineReply = { joined: boolean; code?: string; platform?: Platform; founding?: boolean; account?: boolean; referred?: number };
+/** `email`: for an account only, whether its row has an address to send the launch email to (absent when the database does not say). */
+export type MineReply = { joined: boolean; code?: string; platform?: Platform; founding?: boolean; account?: boolean; referred?: number; email?: boolean };
 
 export function toMine(data: unknown): MineReply | null {
   if (!data || typeof data !== "object") return null;
@@ -423,5 +455,5 @@ export function toMine(data: unknown): MineReply | null {
   const code = codeOf(d.code);
   const platform = platformOf(d.platform);
   if (!code || !platform) return null;
-  return { joined: true, code, platform, founding: d.founding === true, account: d.account === true, referred: whole(d.referred) ?? 0 };
+  return { joined: true, code, platform, founding: d.founding === true, account: d.account === true, referred: whole(d.referred) ?? 0, ...(typeof d.email === "boolean" ? { email: d.email } : {}) };
 }

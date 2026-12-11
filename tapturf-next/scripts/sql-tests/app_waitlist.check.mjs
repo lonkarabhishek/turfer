@@ -41,7 +41,8 @@ eq([...MADE].sort(), [
   "public.admin_app_waitlist", "public.admin_app_waitlist_rows", "public.admin_app_waitlist_send_claim", "public.admin_app_waitlist_send_done", "public.admin_app_waitlist_set",
   "public.app_founding", "public.app_waitlist_count", "public.app_waitlist_join", "public.app_waitlist_mine", "public.app_waitlist_off", "public.app_waitlist_state",
 ], "exactly these functions");
-const FILES = fs.readdirSync(M).filter((f) => f.endsWith(".sql") && f !== NAME);
+// Files from before this one: a later file may make some of these again (20270110_app_waitlist_contact.sql does).
+const FILES = fs.readdirSync(M).filter((f) => f.endsWith(".sql") && f < NAME);
 for (const fn of MADE) {
   const [s, f] = fn.split(".");
   const re = new RegExp(`function\\s+${s}\\.${f}\\s*\\(`, "i");

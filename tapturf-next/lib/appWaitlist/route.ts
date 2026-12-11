@@ -10,9 +10,12 @@ import { APP_COPY, codeOf, parseJoin, stepOf, toMine, type JoinField, type JoinR
  * join is; 20270108_app_waitlist.sql keeps it, with the same checks again).
  *
  * POST /api/app-waitlist: a join. With a sign-in (Authorization: Bearer,
- * verified as every account route's is) it is that account's own, one tap,
- * and the body's name and email are never read; without one it is the
- * name and email typed. No account is ever made by it. The same
+ * verified as every account route's is) it is that account's own: the
+ * body's name is never read, and its email only when one was typed (an
+ * account with no confirmed address, a phone sign-in, must type one: the
+ * database answers "email" and this route says which field; the address is
+ * kept as typed, not checked by a code or a link). Without a sign-in it is
+ * the name and email typed. No account is ever made by it. The same
  * protections as /api/listing-request: only a person in a browser, from
  * this site's own page (a bot, a prefetch or another site's page gets 204
  * and nothing is stored); the field no person sees answers as if all went
@@ -89,6 +92,8 @@ export async function postJoin(req: Request, deps: WaitlistDeps = {}): Promise<R
   // Before the migration, or a database that is down: said plainly.
   if (!("data" in res)) return json({ ok: false, error: "unavailable" }, 503);
   if (res.data.r === "bad") return json({ ok: false, error: "bad" }, 400);
+  // An account with no confirmed address that typed none (or something that is no address).
+  if (res.data.r === "email") return json({ ok: false, error: "bad", fields: ["email"] }, 400);
   if (res.data.r === "capped") return json({ ok: false, error: "busy" }, 429);
   const code = codeOf(res.data.code);
   if (res.data.r !== "ok" || !code) return json({ ok: false, error: "unavailable" }, 503);

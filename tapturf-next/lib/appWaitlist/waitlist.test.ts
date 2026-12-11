@@ -8,7 +8,7 @@ import { bannedCopy } from "../seo/defaults";
 import type { LiveWho } from "../live/gate";
 import {
   ANNOUNCE_COPY, APP_COPY, APP_PREPAINT_JS, CHAPTERS, CLOSED_FOR_MS, DEVICE_KEY, FOUNDING_MEANING, NO_DEVICE, NO_STATE, OFF_FOR_MS, QUIET_ATTR, STAT_FLOORS, appHref, barHidden, codeOf, countWords, deviceQuiet, emailOk, labelOf, mergeArrival, nameOk,
-  parseJoin, placeOf, readArrival, referralUrl, referredWords, shareText, stateFromJson, stateOn, statsShown, stepOf, toArrival, toDevice, toMine, toState, whatsappUrl, type AppState,
+  COUNT_MS, COUNT_STAGGER_MS, STATS_AGAIN_MS, countAt, parseJoin, placeOf, readArrival, referralUrl, referredWords, shareText, stateFromJson, stateOn, statsShown, stepOf, toArrival, toDevice, toMine, toState, whatsappUrl, type AppState,
 } from "./waitlist";
 import { CSV_HEADER, conversion, csvCell, csvOf, errorWords, foldLine, parseSendBody, parseSetBody, toRows, toTotals, whenWords } from "./admin";
 import { launchMail, offUrlOf, resendBody, storeUrlOk } from "./mail";
@@ -72,8 +72,11 @@ test("parseJoin: a guest's fields, an account's none, the trap, the labels", () 
   assert.deepEqual(parseJoin({ platform: "both", name: "  Dev   Patel ", email: " Dev@Example.TEST ", ref: "a1b2c3d4e5", via: "Toss", source: "whatsapp", utm: { source: "IG", medium: "story", campaign: "bad value", x: "y" } }, false), {
     join: { name: "Dev Patel", email: "dev@example.test", platform: "both", ref: "a1b2c3d4e5", via: "toss", source: "whatsapp", utm: { source: "ig", medium: "story" } },
   });
-  // Signed in: whatever the body says of a name or an address is never read.
-  assert.deepEqual(parseJoin({ platform: "android", name: "Someone Else", email: "else@example.test", ref: "nope" }, true), { join: { name: null, email: null, platform: "android", ref: null, via: null, source: null, utm: null } });
+  // Signed in: whatever the body says of a name is never read; an address is, when one was typed (a phone sign-in types one).
+  assert.deepEqual(parseJoin({ platform: "android", name: "Someone Else", email: " Else@Example.TEST ", ref: "nope" }, true), { join: { name: null, email: "else@example.test", platform: "android", ref: null, via: null, source: null, utm: null } });
+  assert.deepEqual(parseJoin({ platform: "android", name: "Someone Else" }, true), { join: { name: null, email: null, platform: "android", ref: null, via: null, source: null, utm: null } });
+  assert.deepEqual(parseJoin({ platform: "android", email: "   " }, true), { join: { name: null, email: null, platform: "android", ref: null, via: null, source: null, utm: null } });
+  assert.deepEqual(parseJoin({ platform: "android", name: "D", email: "nope" }, true), { errors: ["email"] });
   assert.equal(codeOf("A1B2C3D4E5"), null);
   assert.equal(labelOf("a b", 24), null);
   assert.equal(labelOf("x".repeat(25), 24), null);
@@ -202,6 +205,31 @@ test("mine", () => {
   assert.deepEqual(toMine({ r: "ok", joined: false }), { joined: false });
   assert.deepEqual(toMine({ r: "ok", joined: true, code: "a1b2c3d4e5", platform: "both", founding: true, account: true, referred: 3 }), { joined: true, code: "a1b2c3d4e5", platform: "both", founding: true, account: true, referred: 3 });
   assert.equal(toMine({ r: "ok", joined: true, code: "nope", platform: "both" }), null);
+  // Whether the account's row has an address to send to: only when the database says, and only a yes or a no.
+  assert.equal(toMine({ r: "ok", joined: true, code: "a1b2c3d4e5", platform: "ios", account: true, email: false })?.email, false);
+  assert.equal(toMine({ r: "ok", joined: true, code: "a1b2c3d4e5", platform: "ios", account: true, email: true })?.email, true);
+  assert.equal("email" in (toMine({ r: "ok", joined: true, code: "a1b2c3d4e5", platform: "ios", account: true, email: "no" }) ?? {}), false);
+});
+
+test("a counting figure: whole numbers, never past its number, ending exactly on it", () => {
+  assert.equal(countAt(0, 1301, 0), 0);
+  assert.equal(countAt(0, 1301, -1), 0);
+  assert.equal(countAt(0, 1301, Number.NaN), 0);
+  assert.equal(countAt(0, 1301, 1), 1301);
+  assert.equal(countAt(0, 1301, 7), 1301);
+  assert.equal(countAt(1298, 1301, 1), 1301);
+  let last = 0;
+  for (let i = 0; i <= 100; i++) {
+    const n = countAt(0, 4316, i / 100);
+    assert.ok(Number.isInteger(n) && n >= last && n <= 4316, `${i}: ${n}`);
+    last = n;
+  }
+  assert.equal(last, 4316);
+  // Quick first, settling at the end: past half of the way in the first quarter of the time.
+  assert.ok(countAt(0, 1000, 0.25) > 500 && countAt(0, 1000, 0.9) < 1000);
+  // A figure that went down (an account closed) counts down to it.
+  assert.ok(countAt(1301, 1298, 0.5) <= 1301 && countAt(1301, 1298, 0.5) >= 1298);
+  assert.ok(COUNT_MS >= 1000 && COUNT_MS <= 2500 && COUNT_STAGGER_MS * 6 < COUNT_MS && STATS_AGAIN_MS >= 30_000);
 });
 
 // ── The routes ──
@@ -232,10 +260,20 @@ test("a join: only a person on this site's page, the trap, a guest, an account, 
   assert.deepEqual([guest.status, await guest.json()], [200, { ok: true, code: "a1b2c3d4e5", founding: true, account: false, platform: "ios" }]);
   assert.deepEqual(calls.pop(), ["app_waitlist_join", { p_user_id: null, p_name: "Dev Patel", p_email: "dev@example.test", p_platform: "ios", p_ref: null, p_via: "toss", p_source: null, p_utm: null }]);
   assert.equal(guest.headers.get("cache-control"), "private, no-store");
-  // Signed in: the account from the sign-in, and nothing typed is sent on.
-  const acct = await postJoin(page({ platform: "android", name: "Else", email: "else@example.test" }, { authorization: "Bearer t" }), { ...deps, who: who(SIGNER), rpc: rpc({ ...OK, account: true }) });
+  // Signed in: the account from the sign-in; the name typed is never sent on, the address only when one was typed.
+  const acct = await postJoin(page({ platform: "android", name: "Else" }, { authorization: "Bearer t" }), { ...deps, who: who(SIGNER), rpc: rpc({ ...OK, account: true }) });
   assert.equal((await acct.json()).account, true);
   assert.deepEqual(calls.pop()?.[1], { p_user_id: "22222222-2222-4222-8222-000000000001", p_name: null, p_email: null, p_platform: "android", p_ref: null, p_via: null, p_source: null, p_utm: null });
+  const typed = await postJoin(page({ platform: "android", name: "Else", email: " Else@Example.test " }, { authorization: "Bearer t" }), { ...deps, who: who(SIGNER), rpc: rpc({ ...OK, account: true }) });
+  assert.equal(typed.status, 200);
+  assert.deepEqual(calls.pop()?.[1], { p_user_id: "22222222-2222-4222-8222-000000000001", p_name: null, p_email: "else@example.test", p_platform: "android", p_ref: null, p_via: null, p_source: null, p_utm: null });
+  // An account with no confirmed address that typed none: the database asks for one, and the page is told which field.
+  const need = await postJoin(page({ platform: "android" }, { authorization: "Bearer t" }), { ...deps, who: who(SIGNER), rpc: rpc({ r: "email" }) });
+  assert.deepEqual([need.status, await need.json()], [400, { ok: false, error: "bad", fields: ["email"] }]);
+  calls.pop();
+  // Something typed that is no address never reaches the database.
+  const notOne = await postJoin(page({ platform: "android", email: "nope" }, { authorization: "Bearer t" }), { ...deps, who: who(SIGNER), rpc: rpc({ ...OK, account: true }) });
+  assert.deepEqual([notOne.status, await notOne.json(), calls.length], [400, { ok: false, error: "bad", fields: ["email"] }, 0]);
   // A sign-in that was sent and is no good is never quietly a guest's join.
   const login = await postJoin(page({ platform: "ios", name: "Dev Patel", email: "dev@example.test" }, { authorization: "Bearer bad" }), { ...deps, who: who({ invalid: true }), rpc: rpc(OK) });
   assert.deepEqual([login.status, (await login.json()).error, calls.length], [401, "login", 0]);
@@ -318,9 +356,13 @@ test("the admin's totals, rows, CSV and what it may send", () => {
   assert.deepEqual([conversion(5, 40), conversion(1, 400), conversion(5, 19)], ["13%", "0.3%", null]);
   const rows = toRows({ total: 1, rows: [{ id: "x1", at: "2026-12-11T10:35:00Z", name: '=HYPERLINK("http://x")', email: "dev@example.test", username: null, account: false, platform: "ios", code: "a1b2c3d4e5", via: "toss", source: "whatsapp", referred: 2, founding: false, stopped: true }, { id: "", at: "" }] });
   assert.equal(rows?.rows.length, 1);
+  assert.equal(rows?.rows[0].typed, false);
+  const typedRow = toRows({ total: 1, rows: [{ id: "x2", at: "2026-12-11T10:35:00Z", name: "Rohan", email: "rohan@example.test", typed: true, account: true, platform: "android", code: "b1b2c3d4e5" }] });
+  assert.equal(typedRow?.rows[0].typed, true);
+  assert.match(csvOf(typedRow?.rows ?? []).split("\r\n")[1], /,yes$/, "the CSV's last column says the address was typed by the account");
   const csv = csvOf(rows?.rows ?? []);
   assert.equal(csv.split("\r\n")[0], CSV_HEADER.join(","));
-  assert.match(csv.split("\r\n")[1], /^"11 Dec, 4:05 pm","'=HYPERLINK\(""http:\/\/x""\)",dev@example\.test,,no,ios,no,a1b2c3d4e5,,2,toss,whatsapp,,,,yes,,$/);
+  assert.match(csv.split("\r\n")[1], /^"11 Dec, 4:05 pm","'=HYPERLINK\(""http:\/\/x""\)",dev@example\.test,,no,ios,no,a1b2c3d4e5,,2,toss,whatsapp,,,,yes,,,no$/);
   assert.deepEqual([csvCell("+1"), csvCell("a,b"), csvCell(null), csvCell("@x")], ["'+1", '"a,b"', "", "'@x"]);
   assert.equal(whenWords("2026-12-11T18:30:00Z"), "12 Dec, 12:00 am");
   assert.deepEqual(parseSetBody({ name: "announce", value: false }), { name: "announce", value: false });
@@ -339,12 +381,17 @@ test("the privacy page says what the waitlist keeps, and the form links to it", 
   const at = page.indexOf('<p id="app-waitlist"');
   assert.ok(at >= 0, "the policy has #app-waitlist");
   const para = page.slice(at, page.indexOf("</p>", at)).replace(/\s+/g, " ");
-  for (const w of [/name and email address you type/, /no account is made/, /a referral code of your own/, /never who/, /no IP address and no device identifier/, /to tell you when the app is out on your platform/, /a link that stops them/, /Founding Player badge shows on your public profile/, /email info@tapturf\.in/]) assert.match(para, w);
+  for (const w of [/name and email address you type/, /no confirmed email \(you signed in with your phone number\)/, /keep the one you type with your place on the list/, /do not check that address with a code or a link/, /no account is made/, /a referral code of your own/, /never who/, /no IP address and no device identifier/, /to tell you when the app is out on your platform/, /a link that stops them/, /Founding Player badge shows on your public profile/, /email info@tapturf\.in/]) assert.match(para, w);
   assert.match(read("components/app/WaitlistForm.tsx"), /href="\/privacy#app-waitlist"/);
   // The table keeps what the policy says and no more.
   const sql = read("supabase/migrations/20270108_app_waitlist.sql");
   const table = sql.slice(sql.indexOf("create table if not exists private.app_waitlist ("), sql.indexOf("create unique index if not exists app_waitlist_user_idx"));
   assert.doesNotMatch(table, /ip_|network|device|agent|phone/i);
+  // The one column added since is the typed address the policy names; the form says under the field that it is not checked.
+  const added = read("supabase/migrations/20270110_app_waitlist_contact.sql").replace(/^\s*--.*$/gm, "");
+  assert.deepEqual([...added.matchAll(/add column if not exists (\w+)/g)].map((m) => m[1]), ["contact_email"]);
+  assert.match(APP_COPY.emailHint, /We don't check this address/);
+  assert.match(read("components/app/WaitlistForm.tsx"), /APP_COPY\.emailHint/);
 });
 
 test("no screenshot of the app is on the site: the page's pictures are drawings", () => {

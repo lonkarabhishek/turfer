@@ -222,7 +222,10 @@ const SECTIONS: LegalSection[] = [
           <strong>If you join the TapTurf app waitlist.</strong> On the app&rsquo;s page you can ask to be told
           when the TapTurf app is out. Signed in, one tap puts your account on the list with the phone you
           picked (iPhone, Android or both); we read your name and email from your account when we need them
-          and copy nothing. Without an account we keep the name and email address you type and the phone you
+          and copy nothing. If your account has no confirmed email (you signed in with your phone number), we
+          ask for an email address when you join and keep the one you type with your place on the list. We do
+          not check that address with a code or a link, so the launch email goes to it exactly as typed. Without
+          an account we keep the name and email address you type and the phone you
           picked; no account is made. With either we keep when you joined, a referral code of your own (the
           link you can share carries it, and you can see how many people joined with it, never who), whose
           link you came by if any, and how you reached the page: which link on TapTurf you tapped, the kind of

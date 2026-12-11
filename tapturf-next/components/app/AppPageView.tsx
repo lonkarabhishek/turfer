@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Smartphone } from "lucide-react";
-import { APP_COPY, CHAPTERS, countWords, statsShown, type AppState } from "@/lib/appWaitlist/waitlist";
+import { APP_COPY, CHAPTERS, statsShown, type AppState } from "@/lib/appWaitlist/waitlist";
 import { ChapterArt, HeroArt, Phone } from "./AppArt";
 import { FoundingBadge } from "./FoundingBadge";
 import { HeroCtas } from "./HeroCtas";
+import { LiveStats } from "./LiveStats";
 import { Reveal } from "./Reveal";
 import { WaitlistForm } from "./WaitlistForm";
 
@@ -140,21 +141,14 @@ export function AppPageView({ state }: { state: AppState }) {
         <p className="mx-auto max-w-2xl px-5 pb-4 text-center text-[13px] leading-relaxed text-white/45 sm:px-8">{APP_COPY.storyNote}</p>
       </section>
 
-      {/* ── Already on TapTurf: counted, never typed in ── */}
+      {/* ── Already on TapTurf: counted, never typed in; the figures count up to the database's own (LiveStats) ── */}
       {stats.length >= 2 && (
         <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8 md:py-24" data-app-proof>
           <Reveal>
             <p className={KICKER}>{APP_COPY.proofKicker}</p>
             <h2 className="mt-4 font-display text-[clamp(32px,7.6vw,56px)] leading-[1.03] tracking-[-0.03em]">{APP_COPY.proofTitle}</h2>
           </Reveal>
-          <dl className="mt-10 grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-3 lg:flex lg:justify-between">
-            {stats.map((s, i) => (
-              <Reveal key={s.key} delay={i * 70}>
-                <dd className="font-display tabular text-[clamp(40px,11vw,72px)] leading-none tracking-[-0.04em] text-white">{countWords(s.n)}</dd>
-                <dt className="mt-2 text-[14px] text-white/55">{s.label}</dt>
-              </Reveal>
-            ))}
-          </dl>
+          <LiveStats stats={stats} />
         </section>
       )}
 

@@ -49,6 +49,39 @@ async function listed(): Promise<{ turfs: number | null; cities: number | null }
   }
 }
 
+/** How long the page's live numbers are shared, in seconds. */
+export const APP_STATS_FRESH_S = 30;
+
+let live: { at: number; state: AppState } | null = null;
+let liveAsk: Promise<AppState | null> | null = null;
+
+/**
+ * The same state for the page's counting figures (GET /api/app-waitlist/stats),
+ * as the database has it now: one read in thirty seconds per instance at
+ * most, shared by everyone asking meanwhile, and never Next's data cache
+ * (which hands back an old copy while it fetches a new one, however long
+ * nobody asked). null: it could not be read, and nothing is kept.
+ */
+export async function readLiveState(): Promise<AppState | null> {
+  if (live && Date.now() - live.at < APP_STATS_FRESH_S * 1000) return live.state;
+  liveAsk ??= (async () => {
+    try {
+      const res = await accountRpcIfThere("app_waitlist_state", {});
+      const s = "data" in res ? toState(res.data) : null;
+      if (!s) return null;
+      const lists = await listed();
+      const state: AppState = { ...s, stats: { ...s.stats, turfs: lists.turfs, cities: lists.cities } };
+      live = { at: Date.now(), state };
+      return state;
+    } catch {
+      return null;
+    } finally {
+      liveAsk = null;
+    }
+  })();
+  return liveAsk;
+}
+
 /** The state, never throwing: what could not be read is simply absent (no announcement, no number). */
 export async function readAppState(): Promise<AppState> {
   const lists = await listed();

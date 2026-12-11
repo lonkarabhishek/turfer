@@ -344,7 +344,10 @@ export function AppWaitlist() {
                     {r.name ?? "No name"}
                     {r.username ? <span className="font-normal text-primary-500"> · @{r.username}</span> : null}
                   </p>
-                  <p className="text-primary-700 break-all">{r.email ?? "No email on the account"}</p>
+                  <p className="text-primary-700 break-all">
+                    {r.email ?? "No email on the account"}
+                    {r.typed && <span className="ml-1.5 whitespace-nowrap text-[12px] text-primary-500">(typed, not confirmed)</span>}
+                  </p>
                   <p className="mt-1 text-primary-500">
                     {whenWords(r.at)} · {PLATFORM_LABEL[r.platform] ?? r.platform} · {r.account ? "TapTurf account" : "New, by email"}
                     {r.founding ? " · Founding Player" : ""}
