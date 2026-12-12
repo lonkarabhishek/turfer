@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Smartphone } from "lucide-react";
 import { APP_COPY, CHAPTERS, statsShown, type AppState } from "@/lib/appWaitlist/waitlist";
-import { ChapterArt, HeroArt, Phone } from "./AppArt";
+import { hasShots, shotOf } from "@/lib/appWaitlist/shots";
+import { Phone, Screen } from "./AppArt";
 import { FoundingBadge } from "./FoundingBadge";
 import { HeroCtas } from "./HeroCtas";
 import { LiveStats } from "./LiveStats";
@@ -76,26 +77,26 @@ export function AppPageView({ state }: { state: AppState }) {
             </ul>
           </div>
 
-          {/* Three phones, drawn. Not the app's screens. */}
+          {/* Three phones: a real screen of the iPhone build where there is one (lib/appWaitlist/shots.ts), else a drawing. Decoration here: the chapters below name each screen. */}
           <div aria-hidden className="relative mx-auto h-[118vw] max-h-[620px] w-full max-w-[520px] md:h-[620px]">
             <div className="absolute left-[2%] top-[16%] w-[38%] -rotate-[9deg] opacity-80">
               <div className="app-float-slow">
                 <Phone>
-                  <ChapterArt art="auction" />
+                  <Screen at="auction" />
                 </Phone>
               </div>
             </div>
             <div className="absolute right-[2%] top-[20%] w-[38%] rotate-[9deg] opacity-80">
               <div className="app-float-slow">
                 <Phone>
-                  <ChapterArt art="live" />
+                  <Screen at="live" />
                 </Phone>
               </div>
             </div>
             <div className="absolute left-1/2 top-0 w-[52%] -translate-x-1/2">
               <div className="app-float">
                 <Phone tone="glow">
-                  <HeroArt />
+                  <Screen at="hero" />
                 </Phone>
               </div>
             </div>
@@ -115,8 +116,8 @@ export function AppPageView({ state }: { state: AppState }) {
           {CHAPTERS.map((c, i) => (
             <li key={c.id} className="grid items-center gap-8 border-b border-white/[0.07] py-14 last:border-b-0 md:grid-cols-2 md:gap-16 md:py-24" data-app-chapter={c.id}>
               <Reveal className={`mx-auto w-[56vw] max-w-[250px] md:w-[270px] md:max-w-none ${i % 2 === 1 ? "md:order-2" : ""}`}>
-                <Phone tone="glow">
-                  <ChapterArt art={c.art} />
+                <Phone tone="glow" label={shotOf(c.art)?.alt}>
+                  <Screen at={c.art} />
                 </Phone>
               </Reveal>
               <Reveal delay={90}>
@@ -138,7 +139,7 @@ export function AppPageView({ state }: { state: AppState }) {
             </li>
           ))}
         </ol>
-        <p className="mx-auto max-w-2xl px-5 pb-4 text-center text-[13px] leading-relaxed text-white/45 sm:px-8">{APP_COPY.storyNote}</p>
+        <p className="mx-auto max-w-2xl px-5 pb-4 text-center text-[13px] leading-relaxed text-white/45 sm:px-8">{hasShots() ? APP_COPY.storyNoteShots : APP_COPY.storyNote}</p>
       </section>
 
       {/* ── Already on TapTurf: counted, never typed in; the figures count up to the database's own (LiveStats) ── */}

@@ -1,21 +1,24 @@
 import type { ReactNode } from "react";
 import { CircleDollarSign, Coins, Gavel, MapPin, Radio, Trophy, Users, Wrench } from "lucide-react";
 import type { Chapter } from "@/lib/appWaitlist/waitlist";
+import { shotOf, type ShotKey } from "@/lib/appWaitlist/shots";
 
 /**
- * The pictures on the app's page: a phone's outline with a drawing inside.
- * Drawings only, on purpose: the app is still being built and none of its
- * screens is shown anywhere (lib/appWaitlist/waitlist.ts). Each is a small
- * poster for one chapter of the story (a pitch and a pin, a circle of
- * players, a ball by ball over, a bracket, a gavel), made of CSS and SVG:
- * no image file, so nothing to download and nothing blurred on any screen.
- * Decorative (aria-hidden): the words beside each one say what it means.
+ * The pictures on the app's page: a phone's outline with, inside it, a real
+ * screen of the iPhone build where the site owner supplied one
+ * (lib/appWaitlist/shots.ts names each; Screen below shows it), and a
+ * drawing everywhere else. Each drawing is a small poster for one chapter of
+ * the story (a pitch and a pin, a circle of players, a ball by ball over, a
+ * bracket, a gavel), made of CSS and SVG: no image file, so nothing to
+ * download and nothing blurred on any screen. A drawing is decorative
+ * (aria-hidden): the words beside it say what it means. A real screen is
+ * named to a screen reader by its own words (Phone's `label`).
  */
 
-/** A phone's outline. `children` is what is drawn where its screen is. */
-export function Phone({ children, className = "", tone = "dark" }: { children: ReactNode; className?: string; tone?: "dark" | "glow" }) {
+/** A phone's outline. `children` is what is shown where its screen is; `label` names a real screen, and without it the phone is decoration. */
+export function Phone({ children, className = "", tone = "dark", label }: { children: ReactNode; className?: string; tone?: "dark" | "glow"; label?: string }) {
   return (
-    <div aria-hidden className={`relative aspect-[9/19] [container-type:inline-size] rounded-[13%/6.2%] p-[2.6%] bg-gradient-to-b from-[#3a3f3c] via-[#141816] to-[#2b302d] shadow-[0_40px_90px_-30px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.08)_inset] ${tone === "glow" ? "app-phone-glow" : ""} ${className}`}>
+    <div {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} className={`relative aspect-[9/19] [container-type:inline-size] rounded-[13%/6.2%] p-[2.6%] bg-gradient-to-b from-[#3a3f3c] via-[#141816] to-[#2b302d] shadow-[0_40px_90px_-30px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.08)_inset] ${tone === "glow" ? "app-phone-glow" : ""} ${className}`}>
       <div className="relative h-full w-full overflow-hidden rounded-[11.5%/5.4%] bg-[#050806] text-[11cqw] leading-tight">
         {children}
         <span className="absolute left-1/2 top-[2.2%] h-[2.9%] w-[30%] -translate-x-1/2 rounded-full bg-black" />
@@ -233,4 +236,19 @@ const ART: Record<Chapter["art"], () => ReactNode> = { turfs: Turfs, games: Game
 export function ChapterArt({ art }: { art: Chapter["art"] }) {
   const Draw = ART[art];
   return <Draw />;
+}
+
+/**
+ * What goes inside a phone: the real screen for that place when there is
+ * one, else its drawing. The picture fills the frame from the top (an
+ * iPhone screen is a little taller than the frame, so its last few points
+ * are cut, never its top), is named by the frame's own label, and is
+ * fetched only as it nears the screen, but for the hero's, which is in view
+ * from the start.
+ */
+export function Screen({ at }: { at: ShotKey }) {
+  const shot = shotOf(at);
+  if (!shot) return at === "hero" ? <HeroArt /> : <ChapterArt art={at} />;
+  // eslint-disable-next-line @next/next/no-img-element -- a fixed local file in a frame of its own size; nothing for the image optimiser to do, and the page stays free of its script.
+  return <img src={shot.src} alt="" loading={at === "hero" ? "eager" : "lazy"} decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover object-top" data-app-shot={at} />;
 }

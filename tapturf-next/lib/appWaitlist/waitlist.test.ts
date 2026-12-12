@@ -10,6 +10,7 @@ import {
   ANNOUNCE_COPY, APP_COPY, APP_PREPAINT_JS, CHAPTERS, CLOSED_FOR_MS, DEVICE_KEY, FOUNDING_MEANING, NO_DEVICE, NO_STATE, OFF_FOR_MS, QUIET_ATTR, STAT_FLOORS, appHref, barHidden, codeOf, countWords, deviceQuiet, emailOk, labelOf, mergeArrival, nameOk,
   COUNT_MS, COUNT_STAGGER_MS, STATS_AGAIN_MS, countAt, parseJoin, placeOf, readArrival, referralUrl, referredWords, shareText, stateFromJson, stateOn, statsShown, stepOf, toArrival, toDevice, toMine, toState, whatsappUrl, type AppState,
 } from "./waitlist";
+import { APP_SHOTS, SHOTS_DIR, hasShots, shotOf, type ShotKey } from "./shots";
 import { CSV_HEADER, conversion, csvCell, csvOf, errorWords, foldLine, parseSendBody, parseSetBody, toRows, toTotals, whenWords } from "./admin";
 import { launchMail, offUrlOf, resendBody, storeUrlOk } from "./mail";
 import { getMine, getOff, offPage, postEvent, postJoin, postOff } from "./route";
@@ -394,11 +395,36 @@ test("the privacy page says what the waitlist keeps, and the form links to it", 
   assert.match(read("components/app/WaitlistForm.tsx"), /APP_COPY\.emailHint/);
 });
 
-test("no screenshot of the app is on the site: the page's pictures are drawings", () => {
+test("a screen of the app is on the page only through the list of supplied pictures", () => {
+  // The site owner, 11 Dec 2026: no screenshot at all. 12 Dec 2026: real ones from the iPhone build may be shown.
+  // So: every picture is named in lib/appWaitlist/shots.ts, has its file and its words, and nothing else is in the folder.
   const dir = path.join(process.cwd(), "public", "app");
-  assert.ok(!fs.existsSync(dir), "public/app holds no picture");
-  for (const f of ["components/app/AppArt.tsx", "components/app/AppPageView.tsx", "components/app/FoundingBadge.tsx"]) {
-    const code = fs.readFileSync(path.join(process.cwd(), f), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-    assert.doesNotMatch(code, /<img|next\/image|\.(png|jpe?g|webp|avif)\b/i, `${f} draws, it shows no picture file`);
+  const shotsDir = path.join(dir, "shots");
+  const files = fs.existsSync(shotsDir) ? fs.readdirSync(shotsDir).sort() : [];
+  const listed = Object.entries(APP_SHOTS);
+  const places = new Set<string>(["hero", ...CHAPTERS.map((c) => c.art)]);
+  for (const [k, s] of listed) {
+    assert.ok(places.has(k), `${k} is a place on the page`);
+    assert.match(s.src, new RegExp(`^${SHOTS_DIR}/[a-z0-9-]+\\.(webp|png|jpg)$`), s.src);
+    assert.ok(fs.existsSync(path.join(process.cwd(), "public", s.src)), `${s.src} is in public`);
+    assert.ok(s.alt.length >= 12 && s.alt.length <= 140 && !s.alt.includes("!"), `${k}: words for the picture`);
+    assert.equal(bannedCopy(s.alt), null, s.alt);
   }
+  assert.deepEqual(files, listed.map(([, s]) => path.basename(s.src)).sort(), "every file in public/app/shots is one the list names");
+  if (fs.existsSync(dir)) assert.deepEqual(fs.readdirSync(dir), ["shots"], "public/app holds the supplied screens and nothing else");
+  assert.equal(hasShots(), listed.length > 0);
+  for (const k of places) assert.equal(shotOf(k as ShotKey), APP_SHOTS[k as ShotKey] ?? null);
+  // No component names a picture file itself: the one <img> is Screen's, fed by the list.
+  for (const f of ["components/app/AppPageView.tsx", "components/app/FoundingBadge.tsx", "components/app/LiveStats.tsx", "components/app/WaitlistForm.tsx"]) {
+    const code = fs.readFileSync(path.join(process.cwd(), f), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+    assert.doesNotMatch(code, /<img|next\/image|\.(png|jpe?g|webp|avif)\b/i, `${f} shows no picture file of its own`);
+  }
+  const art = fs.readFileSync(path.join(process.cwd(), "components/app/AppArt.tsx"), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+  assert.equal((art.match(/<img\b/g) ?? []).length, 1, "one <img>, in Screen");
+  assert.match(art, /<img src=\{shot\.src\}/);
+  assert.doesNotMatch(art, /next\/image|\.(png|jpe?g|webp|avif)\b/i);
+  // The small print says which it is: under wraps with no picture, from the iPhone build with one.
+  assert.match(APP_COPY.storyNote, /under wraps/);
+  assert.match(APP_COPY.storyNoteShots, /from the iPhone build/);
+  assert.match(fs.readFileSync(path.join(process.cwd(), "components/app/AppPageView.tsx"), "utf8"), /hasShots\(\) \? APP_COPY\.storyNoteShots : APP_COPY\.storyNote/);
 });

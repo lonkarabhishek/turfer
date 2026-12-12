@@ -43,6 +43,8 @@ export const APP_COPY = {
   storyKicker: "WHAT'S COMING",
   storyTitle: "One app for your whole game.",
   storyNote: "The app is still being built, so its screens stay under wraps for now. This is what's planned for the first release, and it can change before launch.",
+  /** The same small print once a real screen is on the page (lib/appWaitlist/shots.ts). */
+  storyNoteShots: "The screens here are from the iPhone build. The app is still being built, so what you see can change before launch.",
   owners: "Run a turf? myTapturf stays on tapturf.in for now.",
   ownersLink: "Open myTapturf",
   foundingKicker: "FOUNDING PLAYERS",
