@@ -10,7 +10,7 @@ import {
   ANNOUNCE_COPY, APP_COPY, APP_PREPAINT_JS, CHAPTERS, CLOSED_FOR_MS, DEVICE_KEY, FOUNDING_MEANING, NO_DEVICE, NO_STATE, OFF_FOR_MS, QUIET_ATTR, STAT_FLOORS, appHref, barHidden, codeOf, countWords, deviceQuiet, emailOk, labelOf, mergeArrival, nameOk,
   COUNT_MS, COUNT_STAGGER_MS, STATS_AGAIN_MS, countAt, parseJoin, placeOf, readArrival, referralUrl, referredWords, shareText, stateFromJson, stateOn, statsShown, stepOf, toArrival, toDevice, toMine, toState, whatsappUrl, type AppState,
 } from "./waitlist";
-import { APP_SHOTS, SHOTS_DIR, hasShots, shotOf, type ShotKey } from "./shots";
+import { APP_SHOTS, SHOTS_DIR, SIDE_ART, hasShots, shotOf, type ShotKey } from "./shots";
 import { CSV_HEADER, conversion, csvCell, csvOf, errorWords, foldLine, parseSendBody, parseSetBody, toRows, toTotals, whenWords } from "./admin";
 import { launchMail, offUrlOf, resendBody, storeUrlOk } from "./mail";
 import { getMine, getOff, offPage, postEvent, postJoin, postOff } from "./route";
@@ -402,7 +402,7 @@ test("a screen of the app is on the page only through the list of supplied pictu
   const shotsDir = path.join(dir, "shots");
   const files = fs.existsSync(shotsDir) ? fs.readdirSync(shotsDir).sort() : [];
   const listed = Object.entries(APP_SHOTS);
-  const places = new Set<string>(["hero", ...CHAPTERS.map((c) => c.art)]);
+  const places = new Set<string>(["hero", "hero-left", "hero-right", ...CHAPTERS.map((c) => c.art)]);
   for (const [k, s] of listed) {
     assert.ok(places.has(k), `${k} is a place on the page`);
     assert.match(s.src, new RegExp(`^${SHOTS_DIR}/[a-z0-9-]+\\.(webp|png|jpg)$`), s.src);
@@ -410,7 +410,18 @@ test("a screen of the app is on the page only through the list of supplied pictu
     assert.ok(s.alt.length >= 12 && s.alt.length <= 140 && !s.alt.includes("!"), `${k}: words for the picture`);
     assert.equal(bannedCopy(s.alt), null, s.alt);
   }
-  assert.deepEqual(files, listed.map(([, s]) => path.basename(s.src)).sort(), "every file in public/app/shots is one the list names");
+  // One file may stand in more than one place (a hero side and its chapter), so the folder is compared with the names once each.
+  assert.deepEqual(files, [...new Set(listed.map(([, s]) => path.basename(s.src)))].sort(), "every file in public/app/shots is one the list names");
+  // A picture is the owner's screenshot made smaller and nothing heavier: webp, 780 px wide, a phone's shape, under 200 KB.
+  for (const f of files) {
+    assert.match(f, /^[a-z0-9-]+\.webp$/, f);
+    const b = fs.readFileSync(path.join(shotsDir, f));
+    assert.ok(b.length < 200 * 1024, `${f} is ${b.length} bytes`);
+    assert.equal(b.toString("latin1", 0, 4) + b.toString("latin1", 8, 12), "RIFFWEBP", f);
+    assert.equal(b.includes(Buffer.from("EXIF")) || b.includes(Buffer.from("XMP ")), false, `${f} carries no metadata`);
+  }
+  // The hero's sides fall back to the drawings they always had.
+  assert.deepEqual(SIDE_ART, { "hero-left": "auction", "hero-right": "live" });
   if (fs.existsSync(dir)) assert.deepEqual(fs.readdirSync(dir), ["shots"], "public/app holds the supplied screens and nothing else");
   assert.equal(hasShots(), listed.length > 0);
   for (const k of places) assert.equal(shotOf(k as ShotKey), APP_SHOTS[k as ShotKey] ?? null);

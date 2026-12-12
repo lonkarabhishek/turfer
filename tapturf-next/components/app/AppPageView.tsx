@@ -82,14 +82,14 @@ export function AppPageView({ state }: { state: AppState }) {
             <div className="absolute left-[2%] top-[16%] w-[38%] -rotate-[9deg] opacity-80">
               <div className="app-float-slow">
                 <Phone>
-                  <Screen at="auction" />
+                  <Screen at="hero-left" />
                 </Phone>
               </div>
             </div>
             <div className="absolute right-[2%] top-[20%] w-[38%] rotate-[9deg] opacity-80">
               <div className="app-float-slow">
                 <Phone>
-                  <Screen at="live" />
+                  <Screen at="hero-right" />
                 </Phone>
               </div>
             </div>

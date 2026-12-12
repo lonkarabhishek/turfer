@@ -22,14 +22,45 @@ import type { Chapter } from "./waitlist";
  * Pure, relative imports only.
  */
 
-/** Where a picture can stand: the hero's middle phone, or one chapter's phone. */
-export type ShotKey = Chapter["art"] | "hero";
+/**
+ * Where a picture can stand: the hero's three phones (the middle one, and
+ * the two leaning at its sides), or one chapter's phone. A hero side with
+ * no picture keeps the drawing it always had (SIDE_ART).
+ */
+export type ShotKey = Chapter["art"] | "hero" | "hero-left" | "hero-right";
 export type Shot = { src: string; alt: string };
 
 /** The folder the pictures are served from, under public/. */
 export const SHOTS_DIR = "/app/shots";
 
-export const APP_SHOTS: Partial<Record<ShotKey, Shot>> = {};
+/** The drawing each hero side falls back to. */
+export const SIDE_ART: Record<"hero-left" | "hero-right", Chapter["art"]> = { "hero-left": "auction", "hero-right": "live" };
+
+/**
+ * The screens he sent on 12 Dec 2026, from the iPhone build: Home in dark
+ * and in light, Games, Turfs (the list) and Tools. Each file is his
+ * screenshot made 780 px wide, with no metadata, and with one thing painted
+ * out in the screen's own background colour: the development build's round
+ * blue settings button, which floats over every screen of a test build and
+ * is no part of the app. Nothing else in a picture is changed. Left out, and
+ * why: the Turfs map (it shows where the phone was), the Me tab (it shows
+ * the admin's own turf count), and three where that button sat over a real
+ * control. Live scores, tournaments and auctions have no screenshot yet, so
+ * those chapters keep their drawings.
+ */
+const HOME: Shot = { src: `${SHOTS_DIR}/home.webp`, alt: "The app's Home screen: the game you are hosting, quick actions, your streak, and your games, Turfers and medals." };
+const GAMES: Shot = { src: `${SHOTS_DIR}/games.webp`, alt: "The app's Games screen: pickup games day by day, each with its time, turf, spots left and price." };
+const TURFS: Shot = { src: `${SHOTS_DIR}/turfs.webp`, alt: "The app's Turfs screen: turfs near you, each with a photo, its distance, area, rating and price per hour." };
+
+export const APP_SHOTS: Partial<Record<ShotKey, Shot>> = {
+  hero: HOME,
+  "hero-left": GAMES,
+  "hero-right": TURFS,
+  turfs: TURFS,
+  games: GAMES,
+  players: { src: `${SHOTS_DIR}/players.webp`, alt: "The app's Home screen in light mode: a weekly streak, and counts of games, Turfers and medals." },
+  tools: { src: `${SHOTS_DIR}/tools.webp`, alt: "The app's Tools screen: Score a match, and favourites such as Player auctions, Host a tournament and Cricket scorer." },
+};
 
 export const shotOf = (k: ShotKey): Shot | null => APP_SHOTS[k] ?? null;
 /** Whether the page shows any real screen at all (its small print under the story says so). */

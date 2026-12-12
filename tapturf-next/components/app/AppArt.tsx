@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { CircleDollarSign, Coins, Gavel, MapPin, Radio, Trophy, Users, Wrench } from "lucide-react";
 import type { Chapter } from "@/lib/appWaitlist/waitlist";
-import { shotOf, type ShotKey } from "@/lib/appWaitlist/shots";
+import { SIDE_ART, shotOf, type ShotKey } from "@/lib/appWaitlist/shots";
 
 /**
  * The pictures on the app's page: a phone's outline with, inside it, a real
@@ -243,12 +243,12 @@ export function ChapterArt({ art }: { art: Chapter["art"] }) {
  * one, else its drawing. The picture fills the frame from the top (an
  * iPhone screen is a little taller than the frame, so its last few points
  * are cut, never its top), is named by the frame's own label, and is
- * fetched only as it nears the screen, but for the hero's, which is in view
- * from the start.
+ * fetched only as it nears the screen, but for the hero's three, which are
+ * in view from the start.
  */
 export function Screen({ at }: { at: ShotKey }) {
   const shot = shotOf(at);
-  if (!shot) return at === "hero" ? <HeroArt /> : <ChapterArt art={at} />;
+  if (!shot) return at === "hero" ? <HeroArt /> : <ChapterArt art={at === "hero-left" || at === "hero-right" ? SIDE_ART[at] : at} />;
   // eslint-disable-next-line @next/next/no-img-element -- a fixed local file in a frame of its own size; nothing for the image optimiser to do, and the page stays free of its script.
-  return <img src={shot.src} alt="" loading={at === "hero" ? "eager" : "lazy"} decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover object-top" data-app-shot={at} />;
+  return <img src={shot.src} alt="" loading={at.startsWith("hero") ? "eager" : "lazy"} decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover object-top" data-app-shot={at} />;
 }
