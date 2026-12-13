@@ -474,6 +474,18 @@ const SECTIONS: LegalSection[] = [
           encrypted so the service cannot read it. Turn the switch off, or log out on that phone, and we stop
           sending there; if someone else signs in to TapTurf on that phone, it stops for you too.
         </p>
+        <p id="app-push" className="scroll-mt-24">
+          <strong>Notifications from the TapTurf app.</strong> If you allow notifications in the TapTurf phone
+          app, the app gives us a push token for that phone, made by Expo, the service the app&rsquo;s
+          notifications go through. We keep it with your account, with whether the phone is an iPhone or an
+          Android phone (nothing else about it), when a notification last reached it and whether sending to it
+          has failed. You can have them on up to 10 phones. Each notification goes from us to Expo&rsquo;s push
+          service, which hands it to Apple or Google to show on your phone. Unlike the website&rsquo;s
+          notifications, these are not encrypted end to end: Expo and Apple or Google handle the
+          notification&rsquo;s title, its words and the page it opens. Turn notifications off in the app, or log
+          out there, and we stop sending to that phone; if someone else signs in to the app on that phone, it
+          stops for you too.
+        </p>
         <p id="emails" className="scroll-mt-24">
           <strong>Emails we send you.</strong> If your account has an email Google confirmed, we email you about
           your account and your games: a welcome when you make your account; when someone asks to join a game
@@ -697,6 +709,11 @@ const SECTIONS: LegalSection[] = [
             Apple, Google, Mozilla and Microsoft, whose push services carry notifications to your phone, encrypted
             so they cannot read them, only if you turn them on (&ldquo;Notifications on your phone&rdquo; above).
           </li>
+          <li>
+            Expo (650 Industries, Inc.), whose push service carries the TapTurf app&rsquo;s notifications to Apple
+            or Google and on to your phone, only if you allow them in the app (&ldquo;Notifications from the
+            TapTurf app&rdquo; above).
+          </li>
           <li>Google Analytics, for usage statistics, only if you accept cookies (section 5).</li>
           <li>Google Maps, for the maps on turf and game pages, only if you accept cookies or tap &ldquo;Show map&rdquo; (section 5).</li>
           <li>Resend, which sends our emails.</li>
@@ -918,7 +935,8 @@ const SECTIONS: LegalSection[] = [
         <li>
           A phone&rsquo;s push address and keys stay with your account, marked off once you turn notifications
           off there, log out there, or its push service says it has ended; we never send to it again unless you
-          turn them on there again. They go with your account, or sooner if you ask.
+          turn them on there again. The TapTurf app&rsquo;s push token for a phone is kept the same way. They go
+          with your account, or sooner if you ask.
         </li>
         <li>Emails you send us are kept as long as needed to deal with your request.</li>
       </ul>

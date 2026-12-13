@@ -56,6 +56,7 @@ const removals = [...ERASE.matchAll(/delete from ([\w.]+) (\w+)\s+where ([^;]+);
 eq(removals.length, (ERASE.match(/delete from/g) ?? []).length, "every row removal has a where");
 for (const [, table, , where] of removals) ok(/p_user_id|v_keys|v_uids/.test(where), `${table}: its where names the account`);
 ok(removals.length >= 55, `row removals: ${removals.length}`);
+ok(/if to_regclass\('private\.expo_push_tokens'\) is not null then\s+delete from private\.expo_push_sends s where s\.user_id = p_user_id;\s+delete from private\.expo_push_tokens t where t\.user_id = p_user_id;\s+end if;/.test(ERASE), "the phone app's push rows go too, only where that file has run");
 // The list is worked out from the account: each v_ list is assigned from p_user_id.
 for (const v of ["v_keys", "v_names", "v_uids", "v_kept", "v_kept_series", "v_touched"]) ok(new RegExp(`${v} := [^;]*(p_user_id|v_kept)`).test(ERASE), `${v} comes from the account`);
 const MADE = [...NEW.matchAll(/create or replace function (\w+)\.(\w+)\(/gi)].map((m) => `${m[1]}.${m[2]}`);
@@ -627,10 +628,20 @@ await db.exec(`insert into public.games (creator_id, sport, status, date, start_
   insert into public.game_participants (game_id, user_id) select id, creator_id from public.games where creator_id = '${SOLO}';`);
 for (const id of [SOLO, GONLY, LINK]) eq((await rpc("public.account_close_request", KEY, id, "web")).state, "waiting", "asked");
 await db.exec(`update private.account_closures set due_at = now() - interval '1 second' where state = 'waiting'`);
+// Until here the phone app's push tables were not there (20270111_expo_push.sql not applied) and the erase above ran all the
+// same. From here they are, shaped as that file makes them, and an erased account's rows leave both.
+await db.exec(`
+  create table private.expo_push_tokens (id uuid primary key default gen_random_uuid(), user_id uuid not null, token text not null unique, platform text not null, status text not null default 'active');
+  create table private.expo_push_sends (id uuid primary key default gen_random_uuid(), notification_id uuid not null, user_id uuid not null, targets integer not null default 0);
+  insert into private.expo_push_tokens (user_id, token, platform) values ('${SOLO}', 'ExponentPushToken[solo-phone-1]', 'ios'), ('${SOLO}', 'ExponentPushToken[solo-phone-2]', 'android'), ('${B}', 'ExponentPushToken[b-phone-1]', 'ios');
+  insert into private.expo_push_sends (notification_id, user_id, targets) values (gen_random_uuid(), '${SOLO}', 2), (gen_random_uuid(), '${B}', 1);
+`);
 {
   const b = await snapshot();
   eq(await val(`select private.account_close_run() j`), { r: "ok", erased: 3, failed: 0 }, "three more are due and erased");
   const a = await snapshot();
+  eq(await rows(`select user_id, token from private.expo_push_tokens`), [{ user_id: B, token: "ExponentPushToken[b-phone-1]" }], "its phones' push tokens are gone; somebody else's phone stays");
+  eq(await rows(`select user_id, targets from private.expo_push_sends`), [{ user_id: B, targets: 1 }], "and what was sent to its phones; somebody else's stays");
   eq((await rows(`select id from public.users where id = any($1)`, [[SOLO, GONLY, LINK]])).length, 0, "their profile rows are gone");
   eq(await val(`select count(*)::int n from public.games where host_name = 'Solo Sam'`), 0, "a game only its host was in went with the host");
   eq(await rows(`select user_id, state, shell, todo from private.account_closures where user_id = any($1) order by user_id`, [[SOLO, GONLY, LINK]]), [

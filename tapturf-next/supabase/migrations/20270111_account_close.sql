@@ -556,6 +556,11 @@ begin
   delete from public.notifications n where n.user_id = p_user_id;
   delete from private.push_sends s where s.user_id = p_user_id;
   delete from private.push_subscriptions s where s.user_id = p_user_id;
+  -- The phone app's push (20270111_expo_push.sql): only once that file has run.
+  if to_regclass('private.expo_push_tokens') is not null then
+    delete from private.expo_push_sends s where s.user_id = p_user_id;
+    delete from private.expo_push_tokens t where t.user_id = p_user_id;
+  end if;
   delete from private.email_outbox o where o.user_id = p_user_id;
   delete from private.email_prefs e where e.user_id = p_user_id;
   delete from private.tool_use_log l where l.user_id = p_user_id;

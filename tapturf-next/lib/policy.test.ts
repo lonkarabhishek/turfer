@@ -222,6 +222,22 @@ test("policy: notifications on your phone say what is kept, who carries them and
   assert.match(page, /push address and keys stay with your account, marked off/, "and how long they are kept");
 });
 
+test("policy: notifications from the phone app say what is kept, who carries them and that they are not encrypted end to end", () => {
+  const at = privacyPage.indexOf('id="app-push"');
+  assert.ok(at >= 0, "the policy has #app-push");
+  const push = privacyPage.slice(at, privacyPage.indexOf("</p>", at)).replace(/\s+/g, " ");
+  assert.match(push, /a push token for that phone, made by Expo/);
+  assert.match(push, /whether the phone is an iPhone or an Android phone \(nothing else about it\)/);
+  assert.match(push, /up to 10 phones/);
+  assert.match(push, /Expo&rsquo;s push service, which hands it to Apple or Google/);
+  assert.match(push, /not encrypted end to end/, "never the web push's promise: Expo and Apple or Google can read these");
+  assert.doesNotMatch(push, /cannot read/);
+  assert.match(push, /Turn notifications off in the app, or log out there, and we stop sending to that phone/);
+  const page = privacyPage.replace(/\s+/g, " ");
+  assert.match(page, /Expo \(650 Industries, Inc\.\), whose push service carries the TapTurf app&rsquo;s notifications/, "Expo, in the list of who handles data");
+  assert.match(page, /The TapTurf app&rsquo;s push token for a phone is kept the same way\. They go with your account/, "and how long it is kept");
+});
+
 test("policy: asking whether you got a slot after a Call or WhatsApp tap, and what is kept", () => {
   const page = privacyPage.replace(/\s+/g, " ");
   const at = page.indexOf("<strong>Things you do on TapTurf.</strong>");

@@ -22,6 +22,8 @@ const eq = (a, b, w) => { assert.deepEqual(a, b, w); passed++; };
 
 ok(!/drop|delete|truncate/i.test(sql), "written without the three destructive words");
 ok(!/[—–]/.test(sql), "no em or en dashes");
+ok(!sql.includes(String.fromCharCode(92)), "no backslash anywhere in the file (the apply tool loses them)");
+ok(/private\.account_erase/.test(sql) && !/by hand/.test(sql), "says the account erase function takes an erased account's rows");
 ok(/^set local lock_timeout = '5s';$/m.test(sql), "waits 5 s at most for a lock");
 ok(!/alter\s+(table|policy)/i.test(sql), "alters no table or policy");
 ok(!/create or replace function (public|private)\.push_/i.test(sql), "replaces no web push function");
@@ -76,6 +78,12 @@ for (const role of ["anon", "authenticated"]) {
 eq(await rpc("expo_push_register", ["wrong", ASHA, tok("a1"), "ios"]), { r: "unavailable" }, "a wrong key is refused");
 eq(await rpc("expo_push_register", [KEY, ASHA, "ExponentPushToken[short]", "ios"]), { r: "bad" }, "a malformed token is refused");
 eq(await rpc("expo_push_register", [KEY, ASHA, tok("a1"), "web"]), { r: "bad" }, "a platform that is not ios or android is refused");
+// The brackets are written as bracket lists, not escapes: both must still be asked for, one each, at the ends.
+for (const t of ["ExponentPushToken" + "a".repeat(24), "ExponentPushToken[" + "a".repeat(22), "ExponentPushToken" + "a".repeat(22) + "]", "ExponentPushToken[[" + "a".repeat(22) + "]]",
+  "ExponentPushToken(" + "a".repeat(22) + ")", "xExponentPushToken[" + "a".repeat(22) + "]", "ExponentPushToken[" + "a".repeat(22) + "]x", "ExponentPushToken[" + "a".repeat(11) + " " + "a".repeat(11) + "]", "OtherToken[" + "a".repeat(22) + "]"]) {
+  eq(await rpc("expo_push_register", [KEY, ASHA, t, "ios"]), { r: "bad" }, `refused: ${t}`);
+}
+eq((await one(`select count(*)::int n from private.expo_push_tokens`)).n, await (async () => (await one(`select count(*)::int n from private.expo_push_tokens where token ~ '^(ExponentPushToken|ExpoPushToken)[[][A-Za-z0-9_-]{10,200}[]]$'`)).n)(), "every token kept has the full shape");
 eq(await rpc("expo_push_register", [KEY, ASHA, tok("a1"), "ios"]), { r: "ok", devices: 1 }, "a token saved");
 eq(await rpc("expo_push_register", [KEY, ASHA, tok("a1"), "ios"]), { r: "ok", devices: 1 }, "the same token again is one device");
 eq(await rpc("expo_push_register", [KEY, RAVI, tok("a1"), "ios"]), { r: "ok", devices: 1 }, "another account on that phone takes the token");

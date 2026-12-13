@@ -45,7 +45,7 @@ set local lock_timeout = '5s';
 create table if not exists private.expo_push_tokens (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,
-  token text not null unique check (token ~ '^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$'),
+  token text not null unique check (token ~ '^(ExponentPushToken|ExpoPushToken)[[][A-Za-z0-9_-]{10,200}[]]$'),
   platform text not null check (platform in ('ios', 'android')),
   status text not null default 'active' check (status in ('active', 'gone')),
   gone_reason text check (gone_reason in ('off', 'expired', 'failing', 'replaced')),
@@ -59,7 +59,7 @@ create table if not exists private.expo_push_tokens (
 create index if not exists expo_push_tokens_user_idx on private.expo_push_tokens (user_id, status, updated_at desc);
 revoke all on private.expo_push_tokens from public, anon, authenticated;
 comment on table private.expo_push_tokens is
-  'Phone app push: one Expo push token per row, the account signed in on that phone, ios or android. No foreign key: on an account erasure, clear its rows by hand.';
+  'Phone app push: one Expo push token per row, the account signed in on that phone, ios or android. No foreign key: when an account is erased, private.account_erase (20270111_account_close.sql) takes its rows from here and from private.expo_push_sends.';
 
 create table if not exists private.expo_push_sends (
   id uuid primary key default gen_random_uuid(),
@@ -93,7 +93,7 @@ begin
     return jsonb_build_object('r', 'unavailable');
   end if;
   if p_user_id is null or p_token is null or p_platform not in ('ios', 'android')
-     or p_token !~ '^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$' then
+     or p_token !~ '^(ExponentPushToken|ExpoPushToken)[[][A-Za-z0-9_-]{10,200}[]]$' then
     return jsonb_build_object('r', 'bad');
   end if;
   insert into private.expo_push_tokens (user_id, token, platform)
