@@ -129,7 +129,24 @@ const ADMIN_GIVEN = "20261202_admin_usernames_given.sql";
 // them; what this file checks below is 20261128 as it was applied.
 const PUBLIC_RULE = ["20261219_usernames_public.sql", "20261220_usernames_public_existing.sql"];
 for (const file of PUBLIC_RULE) ok(TEXT.has(file), `${file} is in the repo`);
-for (const file of FILES.filter((f) => f !== NAME && f !== ADMIN_GIVEN && !PUBLIC_RULE.includes(f))) ok(!/username_assigned|username_ensure|username_choose|username_check_all|username_from_name|username_is_free/.test(TEXT.get(file)), `${file} knows nothing of the given names: no earlier or later function can read one`);
+// And one file removes a given name with its account (the site owner, 13 Dec 2026, people can close their own account):
+// private.account_erase takes the one account's row out, and uses the name only to untag that account in auctions.
+// It hands the name to nobody: it is named only inside that one function's body, which answers no name.
+// scripts/sql-tests/account_close.check.mjs runs it.
+const ERASES = "20270111_account_close.sql";
+{
+  const text = TEXT.get(ERASES) ?? "";
+  ok(text.length > 0, `${ERASES} is in the repo`);
+  const at = text.indexOf("create or replace function private.account_erase(");
+  const from = text.indexOf("as $$", at), to = text.indexOf("$$;", from);
+  const rest = text.slice(0, from) + text.slice(to);
+  ok(at > 0 && !/username_assigned|username_ensure|username_choose|username_check_all|username_from_name|username_is_free/.test(rest), `${ERASES}: the given names are named only inside the erase function`);
+  const body = text.slice(from, to);
+  eq((body.match(/private\.username_assigned/g) ?? []).length, 2, "there twice: once to know the names the account had, once to take its row out");
+  ok(/from private\.username_assigned a where a\.user_id = p_user_id/.test(body), "both for the one account");
+  ok(!/return[^;]*v_names|'names'|'username'/.test(body), "and the function answers no name");
+}
+for (const file of FILES.filter((f) => f !== NAME && f !== ADMIN_GIVEN && f !== ERASES && !PUBLIC_RULE.includes(f))) ok(!/username_assigned|username_ensure|username_choose|username_check_all|username_from_name|username_is_free/.test(TEXT.get(file)), `${file} knows nothing of the given names: no earlier or later function can read one`);
 {
   const given = (TEXT.get(ADMIN_GIVEN) ?? "").replace(/^[ \t]*--.*$/gm, "");
   ok(given.length > 0, `${ADMIN_GIVEN} is in the repo`);
@@ -175,6 +192,10 @@ const READERS = {
   // 20270109_admin_ready_players.sql: his list of who is ready to play shows it too, and whether that profile is public.
   // Site owner only; any row, as his other lists.
   "public.admin_app_waitlist_rows": "admin", "public.admin_ready_players": "admin",
+  // 20270111_account_close.sql: an account that asks to be closed has its own switch turned off (and back on if it
+  // keeps the account), and erasing takes its own username row out. The account's own row each time, and no name
+  // is answered.
+  "public.account_close_request": "write", "public.account_close_keep": "write", "private.account_erase": "write",
 };
 {
   const all = new Set();
