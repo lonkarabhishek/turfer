@@ -9,6 +9,7 @@ import { saveSignupContext } from "@/lib/analytics/visitor";
 import type { AccountProfile } from "@/lib/account/types";
 import { cancelGoogleLink, errorOf, firebaseToken, getMe, postMe, profileOf, setSignInToken, supabaseToken, type TokenCheck } from "@/lib/account/client";
 import { loginErrorText } from "@/lib/auth/callback";
+import { ENDED_TEXT, sessionEnded } from "@/lib/auth/ended";
 import { clearAllDrafts } from "@/lib/reviews/draft";
 import { forgetToolDevice } from "@/lib/analytics/tools";
 import { pushSignOut } from "@/lib/push/client";
@@ -399,6 +400,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [supabase, setSource, setProfileFresh, rehydratePhone, showNotice]);
 
   /**
+   * The server refused this device's Google sign-in. If Supabase says its
+   * session is over (a sign-out everywhere from another device: lib/auth/
+   * ended.ts), the library removes it from this device and fires SIGNED_OUT,
+   * so nobody sits half signed in for the hour the old token would last.
+   * Asked at most once in 30 s; a network failure changes nothing.
+   */
+  const endedAskedAt = useRef(0);
+  const confirmGoogleEnded = useCallback(async () => {
+    if (sourceRef.current !== "oauth") return;
+    if (Date.now() - endedAskedAt.current < 30_000) return;
+    endedAskedAt.current = Date.now();
+    try {
+      // Nothing to ask about if another part of the page has cleared it already.
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) return;
+      const { error } = await supabase.auth.getUser();
+      if (!error || !sessionEnded(error)) return;
+      // The login page says it in its own line.
+      if (window.location.pathname !== "/login") showNotice(ENDED_TEXT);
+    } catch {
+      /* ignore: try again on the next refusal */
+    }
+  }, [supabase, showNotice]);
+
+  /**
    * Google: the account from the server, made if there is none. A user is
    * published at once only from this device's last server copy for this
    * sign-in; without one, nothing is shown until the server answers (at
@@ -460,7 +486,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await refuseGoogle(e);
         return "refused";
       }
-      return a.status === 401 ? "stop" : "retry";
+      if (a.status !== 401) return "retry";
+      // The server refuses this Google sign-in. Ask Supabase itself: when the session was ended from
+      // another device, the library drops it here and SIGNED_OUT (below) signs this device out too.
+      await confirmGoogleEnded();
+      return "stop";
     };
 
     const stillLoading = "Couldn't load your TapTurf account. Check your connection; we'll keep trying.";
@@ -483,7 +513,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (published) return;
     await Promise.race([running, sleep(GOOGLE_FIRST_WAIT_MS)]);
     if (!published && mine()) showNotice(stillLoading);
-  }, [showWelcome, showNotice, setSource, setProfileFresh, refuseGoogle]);
+  }, [showWelcome, showNotice, setSource, setProfileFresh, refuseGoogle, confirmGoogleEnded]);
 
   /**
    * End this device's phone sign-in: its Firebase session is gone, or the

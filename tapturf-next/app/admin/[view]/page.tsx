@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ExternalLink } from "lucide-react";
-import { isAdmin } from "@/lib/admin/auth";
+import { adminAccess } from "@/lib/admin/auth";
 import { AdminGate } from "@/components/admin/AdminGate";
 import { labelFor, isCity } from "@/lib/city";
 import {
@@ -151,8 +151,10 @@ export default async function AdminDetailPage({
   params: Promise<{ view: string }>;
   searchParams: Promise<{ f?: string; city?: string }>;
 }) {
-  if (!(await isAdmin())) return <AdminGate />;
+  const access = await adminAccess();
   const { view } = await params;
+  // Back to this view after logging in again, only when it is one of ours.
+  if (!access.allowed) return <AdminGate ended={access.ended} next={view in VIEWS ? `/admin/${view}` : "/admin"} />;
   if (!(view in VIEWS)) notFound();
   const v = view as View;
   const { f, city: cityRaw } = await searchParams;

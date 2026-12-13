@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { isAdmin } from "@/lib/admin/auth";
+import { adminAccess } from "@/lib/admin/auth";
 import { AdminGate } from "@/components/admin/AdminGate";
 import { AdminSection } from "@/components/admin/AdminSection";
 import {
@@ -85,8 +85,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   // Owner-only guard. Non-admins end on a "Page not found" screen;
   // AdminGate first lets a phone-OTP owner hand over their Firebase token.
   // Also the render's one session refresh (lib/admin/auth.ts).
-  const allowed = await isAdmin();
-  if (!allowed) return <AdminGate />;
+  const access = await adminAccess();
+  if (!access.allowed) return <AdminGate ended={access.ended} next="/admin" />;
   const sp = await searchParams;
 
   return (
