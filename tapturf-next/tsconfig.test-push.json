@@ -12,5 +12,5 @@
     "types": ["node"],
     "paths": { "@/*": ["./*"] }
   },
-  "files": ["lib/push/payload.test.ts", "lib/push/routes.test.ts", "lib/push/sw.test.ts", "lib/cache/secret.ts"]
+  "files": ["lib/push/payload.test.ts", "lib/push/routes.test.ts", "lib/push/sw.test.ts", "lib/push/expo.test.ts", "lib/cache/secret.ts"]
 }
