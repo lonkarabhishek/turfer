@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { AUCTION_NOW_LISTED, BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, CORPORATE_REQUEST_NEW, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, STATS_ADDED, TAG_PLAYED_ASK, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_NOTE, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
+import { AUCTION_ALERTS, AUCTION_NOW_LISTED, BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, CORPORATE_REQUEST_NEW, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, STATS_ADDED, TAG_PLAYED_ASK, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_NOTE, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
 import { BOOKINGS_LINE, claimCopyProblem } from "../turfPage/claimPrompts";
 
 test("approved: their turf is on myTapturf now", () => {
@@ -194,4 +194,15 @@ test("notificationLink: an organiser told their auction now shows on the Auction
   assert.ok(sql.includes(`'${AUCTION_NOW_LISTED}',`));
   assert.match(sql, /To keep an auction to people with its link, open its desk, tap Share and pick Private\./);
   assert.match(sql, /where q\.user_id = x\.user_id and q\.type = 'auction_now_listed'/);
+});
+
+test("an auction's alerts open the auction, and each type is one the database writes", () => {
+  for (const t of AUCTION_ALERTS) {
+    assert.deepEqual(notificationLink(t, { auction: "abcdef123456" }), { href: "/auction/abcdef123456", label: "Open the auction" });
+    assert.equal(notificationLink(t, { auction: "../evil" }), null);
+    assert.equal(notificationLink(t, {}), null);
+  }
+  const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20270106_auction_alerts.sql"), "utf8");
+  const written = [...new Set([...sql.matchAll(/'(auction_(?:outbid|won|sale|paused|resumed|finished))'/g)].map((m) => m[1]))].sort();
+  assert.deepEqual(written, [...AUCTION_ALERTS].sort());
 });

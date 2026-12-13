@@ -420,6 +420,42 @@ export async function ownerLinkFor(code: string, userId: string, now = Date.now(
   }
 }
 
+/**
+ * Notify me on an auction (20270106_auction_alerts.sql), for the verified caller: on, off, or how it stands. The
+ * notifications themselves are written by the database as the desk's changes happen. "off": the database has no
+ * function yet (asked again after a minute per instance).
+ */
+let followOffUntil = 0;
+export type FollowRead = { following: boolean; until: string | null };
+export async function auctionFollow(code: string, userId: string, on: boolean | null, now = Date.now()): Promise<FollowRead | { error: AuctionError | "off" }> {
+  const key = auctionKey();
+  if (!key) return { error: "unavailable" };
+  if (now < followOffUntil) return { error: "off" };
+  try {
+    const { data, error } =
+      on === null
+        ? await createReadOnlyClient().rpc("auction_follow_state", { p_key: key, p_code: code, p_user_id: userId })
+        : await liveWriteClient().rpc("auction_follow", { p_key: key, p_code: code, p_user_id: userId, p_on: on });
+    if (error) {
+      if (missingFn(error.code)) {
+        followOffUntil = now + 60_000;
+        return { error: "off" };
+      }
+      console.warn("auction: follow failed", code, error.code, error.message);
+      return { error: "unavailable" };
+    }
+    const d = (data ?? {}) as { r?: unknown; following?: unknown; until?: unknown };
+    if (d.r === "ok") return { following: d.following === true, until: typeof d.until === "string" ? d.until : null };
+    if (d.r === "gone") return { error: "gone" };
+    if (d.r === "limit") return { error: "limit" };
+    if (d.r === "bad") return { error: "bad" };
+    return { error: "unavailable" };
+  } catch (e) {
+    console.warn("auction: follow threw", code, e);
+    return { error: "unavailable" };
+  }
+}
+
 /** Per instance: a settle for this auction asked a moment ago is not asked again. */
 const settled = new Map<string, { at: number; rev: number | null }>();
 const SETTLE_GAP_MS = 400;

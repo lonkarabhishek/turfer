@@ -16,6 +16,7 @@ import { PlayerRow, SquadList } from "./Lists";
 import { PlayerCards } from "./PlayerCard";
 import { Results } from "./Results";
 import { SoundButton } from "./SoundButton";
+import { NotifyButton } from "./NotifyButton";
 import { Stage, useStageSounds } from "./Stage";
 import { TeamsRail } from "./TeamsRail";
 import { useSound } from "./sound";
@@ -147,6 +148,7 @@ export function Watch({ initial, serverNow, host = null }: { initial: Auction; s
               </Link>
             )}
             <SoundButton on={sound.on} toggle={sound.toggle} />
+            <NotifyButton code={auction.code} done={done} />
             <button type="button" onClick={share} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 text-[13px] font-semibold text-white/90 hover:bg-white/10">
               <Share2 className="h-4 w-4" aria-hidden />
               {shared ? "Link copied" : "Share"}

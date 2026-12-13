@@ -451,7 +451,11 @@ const SECTIONS: LegalSection[] = [
           pages, only while the profile is public (turning off &ldquo;Let others find and tag me&rdquo; takes it
           away). A tag also lets that person bid for the team from their own TapTurf account while signed in, as
           the team&rsquo;s link does, so tag only the team&rsquo;s real owner; taking the tag off or making a new link
-          for the team takes it away at once. An auction you run, one
+          for the team takes it away at once. A tagged owner is also told, as an in-app notification (which reaches the
+          TapTurf app and browsers where notifications are on), when their team is outbid (at most once a minute) and
+          when it buys a player. If you tap Notify me on an auction while signed in, we keep that your account follows
+          that auction for 12 hours, and tell you the same way of its sales (at most one every 2 minutes), when it
+          pauses or is back on, and when it finishes; tap it again to stop. An auction you run, one
           where you are tagged as a team&rsquo;s owner, and one where a player on the list carries your username,
           shows on your own home page and Me tab, to you alone, with your team or what became of you in it. To limit misuse we also keep a one-way hash of the network a new auction or a
           registration came from for up to 48 hours. A photo is a picture of a person: add

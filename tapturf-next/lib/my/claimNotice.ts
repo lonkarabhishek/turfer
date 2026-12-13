@@ -157,6 +157,9 @@ export const INVITE_TO_PLAYER = ["game_invite", "game_squad_invite", "game_squad
 export const INVITE_TO_HOST_FILL = ["game_invite_no", "game_fill_nudge"] as const;
 
 /** Where tapping a notification goes, and what its small link says: a game (by its id: the page 308s to its readable URL, lib/utils/gamePath.ts), a claim decision's turf, or a booking request. Null: nowhere (it marks read). */
+/** The auction notifications (20270106_auction_alerts.sql); metadata.auction is the auction's code. */
+export const AUCTION_ALERTS = ["auction_outbid", "auction_won", "auction_sale", "auction_paused", "auction_resumed", "auction_finished"] as const;
+
 export function notificationLink(type: string, metadata: unknown): { href: string; label: string | null } | null {
   const m = metadata && typeof metadata === "object" && !Array.isArray(metadata) ? (metadata as Record<string, unknown>) : {};
   const id = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v.toLowerCase() : null);
@@ -183,6 +186,8 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   if (type === TOURNAMENT_NOTE) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}`, label: "Open the tournament" } : null;
   // The tournament's page, asked for this phone's access as it opens.
   if (type === TOURNAMENT_HELPER_ADDED) return typeof m.code === "string" && /^[a-z0-9]{12}$/.test(m.code) ? { href: `/tournament/${m.code}?manage=1`, label: "Open the tournament" } : null;
+  // An auction's alerts (20270106_auction_alerts.sql): outbid, won a player, a sale, paused, back on, finished.
+  if ((AUCTION_ALERTS as readonly string[]).includes(type)) return typeof m.auction === "string" && /^[a-z0-9]{12}$/.test(m.auction) ? { href: `/auction/${m.auction}`, label: "Open the auction" } : null;
   if (type === LISTING_REQUEST_NEW) return { href: "/admin#turfs-sent-in", label: "Open Turfs sent in" };
   if (type === APP_LAUNCH) return { href: "/app?from=notice", label: "Get the app" };
   if (type === CORPORATE_REQUEST_NEW) return { href: "/admin#corporate-requests", label: "Open Corporate requests" };

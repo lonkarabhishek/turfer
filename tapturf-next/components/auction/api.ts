@@ -119,6 +119,18 @@ export async function myTeamLink(code: string): Promise<{ team: number; token: s
   return r.status === 200 && typeof b.team === "number" && typeof b.token === "string" && /^[0-9a-f]{32}$/.test(b.token) ? { team: b.team, token: b.token } : null;
 }
 
+/** Notify me (GET /api/auction/<code>/follow): how it stands, then on or off. null: signed out or it could not be said. */
+export type FollowAnswer = { following: boolean; until: string | null } | { error: AuctionError | "off" };
+export async function followAuction(code: string, on: boolean | null): Promise<FollowAnswer> {
+  if (hasSignIn() === null) await signInKnown(3000);
+  const t = hasSignIn() ? await token() : null;
+  if (!t) return { error: "login" };
+  const r = await call<{ following?: unknown; until?: unknown }>(`/api/auction/${code}/follow`, { method: on === null ? "GET" : on ? "POST" : "DELETE" }, t);
+  const b = r.body as { following?: unknown; until?: unknown; error?: unknown };
+  if (r.status === 200 && typeof b.following === "boolean") return { following: b.following, until: typeof b.until === "string" ? b.until : null };
+  return { error: (typeof b.error === "string" ? b.error : "unavailable") as AuctionError };
+}
+
 /** Ask the server to do what the clock owes. */
 export async function settle(code: string): Promise<{ rev: number | null; moved: boolean }> {
   const r = await call<{ rev: number | null; moved: boolean }>(`/api/auction/${code}/settle`, { method: "POST" });
