@@ -45,8 +45,13 @@ export const SIDE_ART: Record<"hero-left" | "hero-right", Chapter["art"]> = { "h
  * is no part of the app. Nothing else in a picture is changed. Left out, and
  * why: the Turfs map (it shows where the phone was), the Me tab (it shows
  * the admin's own turf count), and three where that button sat over a real
- * control. Live scores, tournaments and auctions have no screenshot yet, so
- * those chapters keep their drawings.
+ * control. On 13 Dec he sent seven more: the cricket scorer is on the Live
+ * scores chapter. The tournament and auction screens show other real
+ * people, so he was asked, and answered "Tournament yes, auction no": his
+ * own Tri-Series screen (names, no faces) is on the Tournaments chapter;
+ * the auction screens (names with face photos of another league's
+ * players) are not used, and that chapter keeps its drawing. The Intellinum
+ * final and two more scorer screens were not needed.
  */
 const HOME: Shot = { src: `${SHOTS_DIR}/home.webp`, alt: "The app's Home screen: the game you are hosting, quick actions, your streak, and your games, Turfers and medals." };
 const GAMES: Shot = { src: `${SHOTS_DIR}/games.webp`, alt: "The app's Games screen: pickup games day by day, each with its time, turf, spots left and price." };
@@ -58,6 +63,10 @@ export const APP_SHOTS: Partial<Record<ShotKey, Shot>> = {
   "hero-right": TURFS,
   turfs: TURFS,
   games: GAMES,
+  // 13 Dec 2026, his second batch: the cricket scorer in play (sample teams and nicknames; the same button painted out).
+  live: { src: `${SHOTS_DIR}/live.webp`, alt: "The app's cricket scorer: the score, both batters, the bowler, this over's balls, and one tap for each run or a wicket." },
+  // His own Tri-Series, on his word for the people named on it ("Tournament yes, auction no", 13 Dec 2026).
+  tournament: { src: `${SHOTS_DIR}/tournament.webp`, alt: "The app's tournament screen: a tri-series with its champions, and its awards for the MVP and the leading batter, bowler and fielder." },
   players: { src: `${SHOTS_DIR}/players.webp`, alt: "The app's Home screen in light mode: a weekly streak, and counts of games, Turfers and medals." },
   tools: { src: `${SHOTS_DIR}/tools.webp`, alt: "The app's Tools screen: Score a match, and favourites such as Player auctions, Host a tournament and Cricket scorer." },
 };
