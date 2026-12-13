@@ -9,6 +9,7 @@ import { money, totals } from "@/lib/auction/rules";
 import { loadStore } from "@/lib/auction/store";
 import type { AuctionStatus, Team } from "@/lib/auction/types";
 import { myAuctions, readAuction } from "./api";
+import { AuctionNight } from "./AuctionNight";
 import { Arena, BigAmount, ClockRing, LiveDot, RoleBadge, TeamMark } from "./ui";
 
 /**
@@ -300,6 +301,8 @@ export function AuctionHome() {
       </Arena>
 
       <YourAuctions />
+
+      <AuctionNight />
 
       <section aria-labelledby="au-features" className="bg-white">
         <div className={`${WRAP} py-12 sm:py-16`}>

@@ -51,6 +51,33 @@ export const AUCTION_LEAGUE = {
   after: "When the hammer comes down for the last time, every squad is final. Share the squads and posters, download the reports, then",
 } as const;
 
+/**
+ * Clips from a real auction night, on the page right under the hero (the
+ * site owner, 13 Dec 2026, of two videos from his phone: "Can we add these
+ * videos to our auction page as a testimonial?", and of the real people in
+ * them, "Show them as they are"). The league ran its auction on TapTurf on
+ * 10 Dec 2026 (its row in production says so). Nobody in them speaks about
+ * TapTurf, so the words say what the clips are and never quote anyone. The
+ * files are public/auction/clips/<key>.mp4 with a still of the same name
+ * (.webp), re-encoded with the phone's own tags taken off; the test checks
+ * each is there, small, and that the folder holds nothing else. Only clips
+ * the site owner supplies go here, and only on his word about who is in them.
+ */
+export const AUCTION_CLIPS_DIR = "/auction/clips";
+export const AUCTION_NIGHT = {
+  eyebrow: "From a real auction",
+  title: "Auction night at Yuva Girls Cricket Premier League 3.0",
+  line: "The league ran its player auction on TapTurf in December 2026, with the big screen up in the hall. Two short clips from the night, with the room's sound.",
+  clips: [
+    { key: "yuva-hall", caption: "The hall, as the next player comes up", seconds: 19 },
+    { key: "yuva-big-screen", caption: "The big screen, as the bids come in", seconds: 9 },
+  ],
+} as const;
+export type AuctionClip = (typeof AUCTION_NIGHT.clips)[number];
+export const clipFiles = (c: AuctionClip) => ({ video: `${AUCTION_CLIPS_DIR}/${c.key}.mp4`, still: `${AUCTION_CLIPS_DIR}/${c.key}.webp` });
+/** "0:19": how long a clip runs, on its still. */
+export const clipLength = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
 /** The page's structured data: where it sits, what it is (a free web application) and the questions the page itself answers. */
 export function auctionJsonLd(): object[] {
   return [

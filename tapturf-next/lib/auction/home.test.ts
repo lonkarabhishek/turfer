@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AUCTION_DESCRIPTION, AUCTION_FAQ, AUCTION_LEAGUE, AUCTION_NAME, AUCTION_TITLE, AUCTION_URL, auctionJsonLd } from "./home";
+import { readdirSync, statSync } from "node:fs";
+import { AUCTION_CLIPS_DIR, AUCTION_DESCRIPTION, AUCTION_FAQ, AUCTION_LEAGUE, AUCTION_NAME, AUCTION_NIGHT, AUCTION_TITLE, AUCTION_URL, auctionJsonLd, clipFiles, clipLength } from "./home";
 import { MAX_PLAYERS, MAX_SQUAD, MAX_TEAMS } from "./types";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
@@ -16,7 +17,7 @@ test("the auction page's head: a title and a description that fit, and say what 
 });
 
 test("the words keep the house's rules: nothing paid, no hurry, no invented numbers", () => {
-  const all = [AUCTION_TITLE, AUCTION_DESCRIPTION, AUCTION_NAME, AUCTION_LEAGUE.eyebrow, AUCTION_LEAGUE.title, ...AUCTION_LEAGUE.paras, AUCTION_LEAGUE.after, ...AUCTION_FAQ.flatMap((f) => [f.q, f.a])];
+  const all = [AUCTION_NIGHT.eyebrow, AUCTION_NIGHT.title, AUCTION_NIGHT.line, ...AUCTION_NIGHT.clips.map((c) => c.caption), AUCTION_TITLE, AUCTION_DESCRIPTION, AUCTION_NAME, AUCTION_LEAGUE.eyebrow, AUCTION_LEAGUE.title, ...AUCTION_LEAGUE.paras, AUCTION_LEAGUE.after, ...AUCTION_FAQ.flatMap((f) => [f.q, f.a])];
   for (const s of all) {
     assert.doesNotMatch(s, /book/i, `never "book": ${s}`);
     assert.doesNotMatch(s, /!/, `no exclamation mark: ${s}`);
@@ -56,4 +57,44 @@ test("the page uses these words, is indexable, and the site links to it", () => 
   for (const f of ["components/layout/Footer.tsx", "app/tools/page.tsx", "app/tools/cricket-tournament-scorer/page.tsx"]) assert.ok(read(f).includes('href="/auction"'), `${f} links to it`);
   // An auction's own pages stay out of search.
   assert.match(read("lib/auction/page.tsx"), /index: false/);
+});
+
+test("the clips from a real auction night: each has its file and its still, small and with no phone tags, and the words quote nobody", () => {
+  const dir = join(process.cwd(), "public", AUCTION_CLIPS_DIR);
+  const want: string[] = [];
+  for (const c of AUCTION_NIGHT.clips) {
+    const f = clipFiles(c);
+    assert.equal(f.video, `/auction/clips/${c.key}.mp4`);
+    assert.equal(f.still, `/auction/clips/${c.key}.webp`);
+    want.push(`${c.key}.mp4`, `${c.key}.webp`);
+    const video = readFileSync(join(process.cwd(), "public", f.video));
+    assert.ok(video.length < 3_000_000, `${f.video} is under 3 MB (${video.length})`);
+    assert.equal(video.subarray(4, 8).toString("latin1"), "ftyp", `${f.video} is an mp4`);
+    // Ready to play from its first bytes: the index comes before the pictures.
+    assert.ok(video.indexOf("moov") > 0 && video.indexOf("moov") < video.indexOf("mdat"), `${f.video} starts with its index`);
+    // Nothing the phone wrote: where it was filmed, when, on what.
+    for (const tag of ["com.apple.quicktime", "\u00a9xyz", "location", "Apple", "iPhone"]) assert.equal(video.indexOf(tag), -1, `${f.video} carries no "${tag}"`);
+    const still = readFileSync(join(process.cwd(), "public", f.still));
+    assert.ok(still.length < 200_000, `${f.still} is under 200 KB`);
+    assert.equal(still.subarray(8, 12).toString("latin1"), "WEBP");
+    for (const tag of ["EXIF", "XMP "]) assert.equal(still.indexOf(tag), -1, `${f.still} carries no ${tag}`);
+    assert.ok(c.seconds > 0 && c.seconds < 60 && c.caption.length <= 60, c.key);
+    assert.ok(statSync(join(dir, `${c.key}.mp4`)).isFile());
+  }
+  assert.deepEqual(readdirSync(dir).sort(), want.sort(), "the folder holds the listed clips and nothing else");
+  assert.equal(new Set(AUCTION_NIGHT.clips.map((c) => c.key)).size, AUCTION_NIGHT.clips.length);
+  assert.equal(clipLength(19), "0:19");
+  assert.equal(clipLength(9), "0:09");
+  assert.equal(clipLength(75), "1:15");
+  // Nobody in the clips says anything about TapTurf, so nothing here is put in anyone's mouth.
+  for (const s of [AUCTION_NIGHT.eyebrow, AUCTION_NIGHT.title, AUCTION_NIGHT.line, ...AUCTION_NIGHT.clips.map((c) => c.caption)]) {
+    assert.doesNotMatch(s, /["\u201c\u201d]|\b(said|says|loved|testimonial|review)\b/i, s);
+  }
+  assert.match(AUCTION_NIGHT.line, /Two short clips/, "two, as counted");
+  assert.equal(AUCTION_NIGHT.clips.length, 2);
+  // Body only: the page's head and structured data do not name the league or the clips.
+  assert.doesNotMatch(JSON.stringify(auctionJsonLd()) + AUCTION_TITLE + AUCTION_DESCRIPTION, /Yuva|clip|video/i);
+  const page = read("components/auction/AuctionNight.tsx");
+  assert.match(page, /preload="none"/, "a clip is fetched only when someone plays it");
+  assert.doesNotMatch(page, /autoPlay|autoplay/, "and never starts by itself");
 });
