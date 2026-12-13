@@ -396,3 +396,21 @@ test("emailProblem: empty is fine, a missing @ gets a hint", () => {
   assert.match(emailProblem("rahul") ?? "", /after @/);
   assert.match(emailProblem("rahul@gmail") ?? "", /doesn't look right/);
 });
+
+test("the app's sign-in start sends on only to this project's Google or Apple sign-in, back into the app", async () => {
+  const { appSignInTarget } = await import("./appSignIn");
+  const S = "https://abcdefghijklmnop.supabase.co";
+  const ok = `${S}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent("exp://u.expo.dev/x?y=1/--/auth")}&code_challenge=abc&code_challenge_method=s256`;
+  assert.equal(appSignInTarget(ok, S), new URL(ok).toString());
+  assert.ok(appSignInTarget(`${S}/auth/v1/authorize?provider=apple&redirect_to=tapturf%3A%2F%2Fauth`, S));
+  assert.equal(appSignInTarget(`https://evil.example/auth/v1/authorize?provider=google&redirect_to=tapturf%3A%2F%2Fauth`, S), null, "another site");
+  assert.equal(appSignInTarget(`${S}/auth/v1/token?provider=google&redirect_to=tapturf%3A%2F%2Fauth`, S), null, "another path");
+  assert.equal(appSignInTarget(`${S}/auth/v1/authorize?provider=github&redirect_to=tapturf%3A%2F%2Fauth`, S), null, "another provider");
+  assert.equal(appSignInTarget(`${S}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent("https://evil.example/")}`, S), null, "a return address that isn't the app");
+  assert.equal(appSignInTarget(`${S}/auth/v1/authorize?provider=google`, S), null, "no return address");
+  assert.equal(appSignInTarget(`http://abcdefghijklmnop.supabase.co/auth/v1/authorize?provider=google&redirect_to=tapturf%3A%2F%2Fauth`, S), null, "not https");
+  assert.equal(appSignInTarget(`https://x:y@abcdefghijklmnop.supabase.co/auth/v1/authorize?provider=google&redirect_to=tapturf%3A%2F%2Fauth`, S), null, "no credentials in it");
+  assert.equal(appSignInTarget(null, S), null);
+  assert.equal(appSignInTarget(ok, undefined), null);
+  assert.equal(appSignInTarget("not a url", S), null);
+});
