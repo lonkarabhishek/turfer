@@ -46,6 +46,7 @@ import { ReviewFlags } from "@/components/admin/ReviewFlags";
 import { EmailsCard } from "@/components/admin/EmailsCard";
 import { OwnerOutreach } from "@/components/admin/OwnerOutreach";
 import { OutcomeTotals } from "@/components/admin/OutcomeTotals";
+import { AccountClosures } from "@/components/admin/AccountClosures";
 import { ListingRequests } from "@/components/admin/ListingRequests";
 import { LISTING_ADMIN_COPY, LISTING_FOLD_ID, LISTING_FOLD_LINE, LISTING_FOLD_TITLE } from "@/lib/admin/listingRequests";
 import { CORPORATE_ADMIN_COPY, CORPORATE_FOLD_ID, CORPORATE_FOLD_LINE, CORPORATE_FOLD_TITLE } from "@/lib/admin/corporateRequests";
@@ -183,6 +184,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           After a Call or WhatsApp tap, a player who comes back to TapTurf is asked once whether they got a slot. These are the answers for every turf. Nothing here says who answered.
         </p>
         <OutcomeTotals />
+      </Fold>
+
+      {/* People who asked for their own account to be deleted (20270111_account_close.sql): waiting, erased, and what is left to finish by hand. */}
+      <Fold id="account-closures" title="Accounts being deleted" line="People who deleted their own account: waiting 7 days, erased, and anything left to do by hand">
+        <p className="text-[13px] text-primary-500 mb-3">
+          Someone who deletes their account on the website or in the app waits 7 days, then the database erases it by itself. Nothing here needs doing unless a row says so.
+        </p>
+        <AccountClosures />
       </Fold>
 
       {/* myTapturf owner photos (read in the browser: the panel fills in the line and how many are kept off). */}

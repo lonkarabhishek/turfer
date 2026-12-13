@@ -1,3 +1,5 @@
+import { toClosing, type DeletionResponse } from "./close";
+import { noteClosing } from "./closing";
 import { CITY_SRC_KEY } from "../city";
 import type { EmailPrefsResponse } from "../email/types";
 import { CITY_SRC_HEADER } from "./city";
@@ -178,11 +180,26 @@ async function call<T>(token: string, path: string, init: RequestInit = {}): Pro
   }
 }
 
-export const getMe = (token: string) => call<MeResponse>(token, "/api/account/me");
+/**
+ * Every profile read also says whether the account waits to be deleted (closing; lib/account/close.ts). Noted
+ * for the Keep my account screen (lib/account/closing.ts): set while it waits, cleared when the server says it
+ * does not. A read that failed says nothing either way.
+ */
+function seeClosing(a: Answer<MeResponse>): Answer<MeResponse> {
+  if (a.status === 200 && a.body && "profile" in a.body) noteClosing(toClosing(a.body.closing)?.due ?? null);
+  return a;
+}
+
+export const getMe = (token: string) => call<MeResponse>(token, "/api/account/me").then(seeClosing);
 
 /** Sign in, making the account if needed. A phone sign-up sends its name. */
 export const postMe = (token: string, name?: string) =>
-  call<MeResponse>(token, "/api/account/me", { method: "POST", body: JSON.stringify(name ? { name } : {}) });
+  call<MeResponse>(token, "/api/account/me", { method: "POST", body: JSON.stringify(name ? { name } : {}) }).then(seeClosing);
+
+/** Deleting your own account (lib/account/close.ts): what it would do, asking, and keeping the account after all. */
+export const getDeletion = (token: string) => call<DeletionResponse>(token, "/api/account/deletion");
+export const askDeletion = (token: string) => call<DeletionResponse>(token, "/api/account/deletion", { method: "POST", body: JSON.stringify({ via: "web" }) });
+export const keepAccount = (token: string) => call<DeletionResponse>(token, "/api/account/deletion", { method: "DELETE" });
 
 export type MePatch = {
   name?: string;

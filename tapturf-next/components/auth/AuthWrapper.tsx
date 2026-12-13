@@ -8,6 +8,7 @@ import { MobileNav } from "@/components/layout/MobileNav";
 import { UsernamePrompt } from "@/components/account/UsernamePrompt";
 import { EmailPrompt } from "@/components/account/EmailPrompt";
 import { PhonePrompt } from "@/components/account/PhonePrompt";
+import { ClosingGate } from "@/components/account/ClosingGate";
 import { PolicyNotice } from "@/components/legal/PolicyNotice";
 import { ViewerSignal } from "@/components/profile/ViewerSignal";
 import { WhatsNew } from "@/components/whatsnew/WhatsNew";
@@ -35,6 +36,7 @@ export function AuthWrapper({ children }: { children: ReactNode }) {
       <PolicyNotice />
       <WhatsNew />
       <ViewerSignal />
+      <ClosingGate />
     </AuthProvider>
   );
 }

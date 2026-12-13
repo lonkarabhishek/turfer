@@ -26,6 +26,10 @@
  *                                              -> PhotoChangeResponse (refused with problem: the check said no)
  *   PATCH  /api/account/photo  { preset } | { google: true } -> PhotoChangeResponse
  *   DELETE /api/account/photo                 -> PhotoChangeResponse (back to initials)
+ * Deleting your own account (lib/account/close.ts; the same for the website and the app):
+ *   GET    /api/account/deletion              -> DeletionResponse (what it would do, or the date it waits for)
+ *   POST   /api/account/deletion  { via? }    -> DeletionResponse (asked: erased 7 days on unless kept)
+ *   DELETE /api/account/deletion              -> DeletionResponse (kept)
  * Adding a number to a Google account (Bearer: the Supabase token of a Google sign-in in the last 10 minutes):
  *   POST   /api/account/phone                 { proof }         -> PhoneSetResponse
  *   DELETE /api/account/phone                                   -> ProfileResponse
@@ -125,7 +129,8 @@ export type AccountError =
   | "unchecked";
 
 export type MeResponse =
-  | { profile: AccountProfile; created?: boolean; fresh?: boolean; error?: AccountError }
+  /** closing: the account asked to be deleted and waits until `due` (lib/account/close.ts); the sign-in shows Keep my account. */
+  | { profile: AccountProfile; created?: boolean; fresh?: boolean; error?: AccountError; closing?: { due: string } }
   /** wasUsed (with new or name): this number opened another account lately. */
   | { error: AccountError; wasUsed?: boolean };
 

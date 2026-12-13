@@ -8,7 +8,8 @@ import { AUCTIONS_A_MONTH, moreExample } from "@/lib/auction/quota";
 
 // Booking requests (held for the site owner's OK): moves to the day the new section goes live.
 // 2026-12-11: the Player auctions section (2 a month, more by email, what it may cost and why).
-const UPDATED = "2026-12-11";
+// 2026-12-13: deleting your account yourself (the Delete your account page and the app), erased 7 days on.
+const UPDATED = "2026-12-13";
 const PAGE_URL = "https://www.tapturf.in/terms";
 
 export const metadata: Metadata = {
@@ -90,7 +91,11 @@ const SECTIONS: LegalSection[] = [
         </li>
         <li>You must be 18 or older, or have a parent or guardian&rsquo;s permission. Under-18s may not host games and should keep &ldquo;Let others find and tag me&rdquo; off.</li>
         <li>You are responsible for what happens under your account. Tell us at <Email /> if you think someone else is using it.</li>
-        <li>You can stop using TapTurf at any time and ask us to delete your account.</li>
+        <li>
+          You can stop using TapTurf at any time and delete your account yourself on the{" "}
+          <Link href="/delete-account">Delete your account</Link> page or in the app. It is erased 7 days after
+          you ask; our <Link href="/privacy#delete-account">privacy policy</Link> says what goes and what stays.
+        </li>
       </ul>
     ),
   },

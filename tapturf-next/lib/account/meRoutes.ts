@@ -3,6 +3,7 @@ import type { NextResponse } from "next/server";
 import { cityNote, uncuratedPick } from "./city";
 import type { Identity } from "./identity";
 import { accountError, accountReply, caller, later } from "./route";
+import { closingOf } from "./closeServer";
 import { createAccountLimiter, ensureUsername, noteCity, notePhoneChecked, readSmallJson, resolveAccount, setContactEmail, setUsername, updateName, type ResolveResult } from "./server";
 import type { AccountError, AccountProfile } from "./types";
 
@@ -59,7 +60,9 @@ export async function getMe(req: Request, isLive?: LiveCityCheck): Promise<NextR
   if ("r" in r) return refusal(r);
   noteCityLater(req, r.ok.id, isLive);
   notePhoneLater(who.id, r.ok.id);
-  return accountReply({ profile: r.ok });
+  // An account that asked to be deleted and still waits: the sign-in shows Keep my account (lib/account/close.ts).
+  const closing = await closingOf(r.ok.id);
+  return accountReply({ profile: r.ok, ...(closing ? { closing } : {}) });
 }
 
 /**
@@ -89,7 +92,8 @@ export async function postMe(req: Request, isLive?: LiveCityCheck): Promise<Next
   // So new means made in the last 15 minutes.
   const made = Date.parse(profile.created_at);
   const fresh = r.created || (Number.isFinite(made) && Date.now() - made >= -60_000 && Date.now() - made < 15 * 60_000);
-  return accountReply({ profile, created: r.created, fresh });
+  const closing = r.created ? null : await closingOf(profile.id);
+  return accountReply({ profile, created: r.created, fresh, ...(closing ? { closing } : {}) });
 }
 
 /**

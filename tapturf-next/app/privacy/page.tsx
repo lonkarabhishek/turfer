@@ -847,7 +847,7 @@ const SECTIONS: LegalSection[] = [
         and it is used for that page only. If you play a game in TapTurf Arcade, your browser keeps your best
         score, how many windows you have smashed, the ball and bat you picked and whether you turned its sound
         off, so they are there next time; none of it is sent to us. If you turn on notifications, the
-        browser keeps its push address for us and notes which account turned them on. If you join the TapTurf app waitlist, your browser notes that you joined, the phone you picked and your own referral code, so the page can show your link again and the site stops inviting you; if you close the bar that announces the app, it notes when, so the bar stays away, and it notes when we have that bar switched off. None of this is sent to us except the sign-in
+        browser keeps its push address for us and notes which account turned them on. If you ask for your account to be deleted, your browser notes the date it is set for, so it can offer to keep the account each time you open TapTurf, until you keep it or log out. If you join the TapTurf app waitlist, your browser notes that you joined, the phone you picked and your own referral code, so the page can show your link again and the site stops inviting you; if you close the bar that announces the app, it notes when, so the bar stays away, and it notes when we have that bar switched off. None of this is sent to us except the sign-in
         token, which identifies you to our server, the city you picked and whether you picked it or let your
         location find it (for the city note described under &ldquo;Your city&rdquo;), that one summary when
         you create an account, the random tag with each use of a free tool, a match while its live link is on, a finished match if you are signed in (our server keeps only its scorecard), and the push address when you turn notifications on. Clearing site data in your browser removes all of it. A live link that was
@@ -861,7 +861,10 @@ const SECTIONS: LegalSection[] = [
     title: "How long we keep it",
     body: (
       <ul>
-        <li>Your account and the things you posted stay until you delete them or ask us to.</li>
+        <li>
+          Your account and the things you posted stay until you delete them or ask us to. If you delete your
+          account, it is erased 7 days after you ask (see &ldquo;Your choices and rights&rdquo;).
+        </li>
         <li>
           Your profile picture stays until you change or remove it. A photo uploaded on the Me tab that you
           replace or remove is deleted from our storage; the automatic check&rsquo;s answer for it stays with your
@@ -935,9 +938,35 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li>send you a copy of the personal information we hold about you;</li>
           <li>correct anything that is wrong;</li>
-          <li>delete your account and personal information, usually within 7 days. Games you hosted are
-            cancelled and your name is removed from games you joined.</li>
+          <li>delete your account for you, within 7 days of confirming it is yours, if you cannot do it yourself
+            as described below.</li>
         </ul>
+        <p id="delete-account" className="scroll-mt-24">
+          <strong>Deleting your account.</strong> You can delete your account yourself on the{" "}
+          <Link href="/delete-account">Delete your account</Link> page, which the Me tab links to under Profile,
+          or in the TapTurf app. The page first tells you what it will do. When you ask, you are logged out,
+          your profile and username are hidden so nobody can find or tag you, and the games you host that have
+          not started are called off, with their players told. For 7 days nothing more happens: log in again in
+          that time and you can keep your account (games already called off stay off). After 7 days we erase the
+          account: your profile, username and photos, your join requests, alerts and notification settings, your
+          medals, stats and match history, your reviews, your sign-in records with us, and the records of what
+          you used on TapTurf. Your name comes off the games you joined.
+        </p>
+        <p>
+          Some things stay, with nothing of you on them. A game you hosted that other people joined, asked to
+          join, or were tagged or invited to stays for them: its host shows as &ldquo;Former player&rdquo;, with
+          no number, picture, note or updates. A tournament or an auction you started stays up with no
+          organiser named, under the name you gave it, so take it down first if you want it gone. Taps on Call
+          or WhatsApp and the counts described in this policy stay as counts, with no account. A change you
+          made or suggested to a turf&rsquo;s listing stays as part of the listing. If you ran a turf on
+          myTapturf, your access to it ends, the turf shows as unclaimed again and the photos you added are
+          taken off its page. Notices already sent to other people stay with them. We keep a note that an
+          account was deleted and when, with no name, number or email on it. The record Google&rsquo;s
+          Firebase keeps for a phone sign-in is removed when you ask if your log-in is recent, and by us within
+          30 days otherwise; a profile photo uploaded before 30 October 2026 is removed by us within 30 days;
+          copies in routine backups go as those backups expire. TapTurf&rsquo;s own team accounts are not
+          deleted this way.
+        </p>
         <p>
           These rights follow India&rsquo;s Digital Personal Data Protection Act, 2023 and the Information
           Technology Act, 2000. If you are unhappy with how we handled a request, you may complain to the Data
@@ -998,7 +1027,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      intro="Short version: we collect what we need to run your account and the games you join, we don't sell it, and you can get it deleted by emailing us."
+      intro="Short version: we collect what we need to run your account and the games you join, we don't sell it, and you can delete your account yourself at any time."
       updated={UPDATED}
       sections={SECTIONS}
       sibling={{ href: "/terms", label: "Terms of Service" }}

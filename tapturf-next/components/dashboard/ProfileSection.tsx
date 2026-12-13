@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Camera, Save, Phone, Mail, AtSign, Loader2 } from "lucide-react";
+import { CLOSE_COPY, CLOSE_PATH } from "@/lib/account/close";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { errorOf, patchMe, profileOf } from "@/lib/account/client";
 import { AVAILABILITY_TEXT, useUsernameCheck, usernameSavable } from "@/components/account/useUsernameCheck";
@@ -422,6 +423,14 @@ export function ProfileSection({ user, onEditPhoto }: { user: AppUser; onEditPho
 
       {/* Emails: their own switches, saved as they are tapped (not by Save Changes) */}
       <EmailPrefs user={user} />
+
+      {/* Deleting the account: its own page says what it does before anything changes (lib/account/close.ts). */}
+      <div className="mt-8 border-t border-gray-100 pt-4" id="delete-account">
+        <Link href={CLOSE_PATH} prefetch={false} className="inline-flex min-h-11 items-center text-[13px] font-semibold text-hot-600 underline underline-offset-2">
+          {CLOSE_COPY.link}
+        </Link>
+        <p className="text-[12px] text-gray-500">{CLOSE_COPY.linkNote}</p>
+      </div>
     </div>
   );
 }
