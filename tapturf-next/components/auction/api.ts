@@ -103,6 +103,22 @@ export async function ownerTeam(code: string, ownerLinkToken: string): Promise<{
   return typeof b.team === "number" ? { team: b.team } : { error: (typeof b.error === "string" ? b.error : "unavailable") as AuctionError };
 }
 
+/**
+ * The bid link of the team this signed-in account is the tagged owner of (GET /api/auction/<code>/my-team,
+ * 20270105_auction_owner_link.sql), so a tagged owner bids without the organiser sending the link. null: not
+ * signed in, tagged on no team, or it could not be asked (the organiser's link still works as always).
+ */
+export async function myTeamLink(code: string): Promise<{ team: number; token: string } | null> {
+  // The page may ask before the sign-in is known: wait a moment for it, never for long.
+  if (hasSignIn() === null) await signInKnown(3000);
+  if (!hasSignIn()) return null;
+  const t = await token();
+  if (!t) return null;
+  const r = await call<{ team?: unknown; token?: unknown }>(`/api/auction/${code}/my-team`, {}, t);
+  const b = r.body as { team?: unknown; token?: unknown };
+  return r.status === 200 && typeof b.team === "number" && typeof b.token === "string" && /^[0-9a-f]{32}$/.test(b.token) ? { team: b.team, token: b.token } : null;
+}
+
 /** Ask the server to do what the clock owes. */
 export async function settle(code: string): Promise<{ rev: number | null; moved: boolean }> {
   const r = await call<{ rev: number | null; moved: boolean }>(`/api/auction/${code}/settle`, { method: "POST" });

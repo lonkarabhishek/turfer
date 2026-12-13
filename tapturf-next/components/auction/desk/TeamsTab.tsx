@@ -442,7 +442,7 @@ function TeamSheet({ desk, team, onClose }: { desk: DeskCtx; team: Team | null; 
             uid={uid}
             username={tag}
             label="Tag the owner's TapTurf profile"
-            hint="Their profile is linked from this team on the auction's page, and the auction shows on their own home. Bidding still needs the team's link. Only people who let others find them show up."
+            hint="Their profile is linked from this team on the auction's page, and the auction shows on their own home. Tagging them also lets them bid for this team from their own TapTurf account, signed in, without the link. Only people who let others find them show up."
             onPick={(hit) => {
               setTag(hit.u);
               setError(null);

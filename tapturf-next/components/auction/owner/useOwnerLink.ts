@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ownerToken, saveOwner, tokenFromHash } from "@/lib/auction/store";
-import { ownerTeam } from "../api";
+import { myTeamLink, ownerTeam } from "../api";
 
 /**
  * Which team this phone bids for. The organiser's link carries the team's
@@ -10,6 +10,10 @@ import { ownerTeam } from "../api";
  * it is kept on the phone and taken out of the address, so a screenshot or
  * a forwarded address does not carry it, and a reload still works. The
  * server says which team the token is for; nothing here decides that.
+ * With no link on this phone, or one that stopped working, a signed-in
+ * owner the organiser tagged gets their team's link from the server
+ * (myTeamLink, which checks the sign-in and the tag) and it is kept the
+ * same way.
  */
 
 export type OwnerLink =
@@ -46,10 +50,17 @@ export function useOwnerLink(code: string): { link: OwnerLink; lost: () => void;
         // The same page without the token; the router's own state is kept. Where the phone can't keep it (storage blocked), the address is all there is, so it stays for a reload.
         if (kept) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
       }
-      const token = held.current ?? ownerToken(code);
+      let token = held.current ?? ownerToken(code);
       if (!token) {
-        setLink({ state: "none" });
-        return;
+        // Tagged as this team's owner by the organiser: the server hands the link to the signed-in owner.
+        const mine = await myTeamLink(code);
+        if (off) return;
+        if (!mine) {
+          setLink({ state: "none" });
+          return;
+        }
+        saveOwner(code, mine.token);
+        token = mine.token;
       }
       held.current = token;
       let got = await ownerTeam(code, token);
@@ -73,6 +84,15 @@ export function useOwnerLink(code: string): { link: OwnerLink; lost: () => void;
         return;
       }
       if (got.error === "forbidden") {
+        // A new link was made since: a tagged owner gets the new one from the server.
+        const mine = await myTeamLink(code);
+        if (off) return;
+        if (mine && mine.token !== used) {
+          saveOwner(code, mine.token);
+          held.current = mine.token;
+          setLink({ state: "ok", token: mine.token, team: mine.team });
+          return;
+        }
         setLink({ state: "forbidden" });
         return;
       }

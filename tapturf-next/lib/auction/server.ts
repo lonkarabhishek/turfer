@@ -388,6 +388,38 @@ export async function ownerTeam(code: string, token: string): Promise<{ team: nu
   }
 }
 
+/**
+ * The bid link of the team whose owner tag is this account's username (20270105_auction_owner_link.sql): the
+ * tagged owner's own team, so they bid without the organiser sending the link. userId is the verified caller's,
+ * never a browser's word. null team: tagged on no team of this auction. "off": the database has no function yet
+ * (asked again after a minute per instance).
+ */
+let ownerLinkOffUntil = 0;
+export async function ownerLinkFor(code: string, userId: string, now = Date.now()): Promise<{ team: number; token: string } | { team: null } | { error: AuctionError | "off" }> {
+  const key = auctionKey();
+  if (!key) return { error: "unavailable" };
+  if (now < ownerLinkOffUntil) return { error: "off" };
+  try {
+    const { data, error } = await createReadOnlyClient().rpc("auction_owner_link_for", { p_key: key, p_code: code, p_user_id: userId });
+    if (error) {
+      if (missingFn(error.code)) {
+        ownerLinkOffUntil = now + 60_000;
+        return { error: "off" };
+      }
+      console.warn("auction: owner link read failed", code, error.code, error.message);
+      return { error: "unavailable" };
+    }
+    const d = (data ?? {}) as { r?: unknown; team?: unknown; token?: unknown };
+    if (d.r === "ok" && typeof d.team === "number" && typeof d.token === "string" && /^[0-9a-f]{32}$/.test(d.token)) return { team: d.team, token: d.token };
+    if (d.r === "none") return { team: null };
+    if (d.r === "gone") return { error: "gone" };
+    return { error: "unavailable" };
+  } catch (e) {
+    console.warn("auction: owner link read threw", code, e);
+    return { error: "unavailable" };
+  }
+}
+
 /** Per instance: a settle for this auction asked a moment ago is not asked again. */
 const settled = new Map<string, { at: number; rev: number | null }>();
 const SETTLE_GAP_MS = 400;

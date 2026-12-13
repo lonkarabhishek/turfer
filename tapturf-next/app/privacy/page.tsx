@@ -447,7 +447,9 @@ const SECTIONS: LegalSection[] = [
           which shows on its pages. The organiser can also tag a team&rsquo;s owner with a public TapTurf profile:
           the team then shows that username, linked to the profile, with its best medal, on the auction&rsquo;s
           pages, only while the profile is public (turning off &ldquo;Let others find and tag me&rdquo; takes it
-          away). A tag does not let anyone bid; that is still the team&rsquo;s own link. An auction you run, one
+          away). A tag also lets that person bid for the team from their own TapTurf account while signed in, as
+          the team&rsquo;s link does, so tag only the team&rsquo;s real owner; taking the tag off or making a new link
+          for the team takes it away at once. An auction you run, one
           where you are tagged as a team&rsquo;s owner, and one where a player on the list carries your username,
           shows on your own home page and Me tab, to you alone, with your team or what became of you in it. To limit misuse we also keep a one-way hash of the network a new auction or a
           registration came from for up to 48 hours. A photo is a picture of a person: add
