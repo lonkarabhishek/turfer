@@ -88,8 +88,15 @@ export function phoneIdentity(claims: FirebaseIdClaims): PhoneIdentity | null {
 const str = (x: unknown): string | null => (typeof x === "string" && x.trim() ? x.trim() : null);
 
 /**
- * A GoTrue user's identity: only a Google sign-in counts (not email, not
- * anonymous). Name and photo come from Google's profile, as before.
+ * A GoTrue user's identity: only a Google or an Apple sign-in counts (not
+ * email, not anonymous). Name and photo come from the profile, as before.
+ * Apple (the site owner, 13 Dec 2026, asked about it by name: "Yes to
+ * both") signs in from the TapTurf iPhone app (Supabase signInWithIdToken);
+ * the account is keyed by the Supabase user exactly as a Google one is, so
+ * it keeps kind "google" (a Supabase sign-in) and nothing downstream
+ * changes. Apple gives a name only the first time (the app keeps it as
+ * full_name) and often a private relay email; no photo.
+ * Google means Google or Apple here; email or anonymous never.
  * oauthAt is the amr oauth timestamp of that same session's access token
  * (oauthAmrAt); without one it is not a Google sign-in.
  */
@@ -101,7 +108,7 @@ export function googleIdentity(user: unknown, oauthAt: number | null): GoogleIde
   if (!uid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uid)) return null;
   if (u.is_anonymous === true) return null;
   const providers = (u.app_metadata as { providers?: unknown } | undefined)?.providers;
-  if (!Array.isArray(providers) || !providers.includes("google")) return null;
+  if (!Array.isArray(providers) || !(providers.includes("google") || providers.includes("apple"))) return null;
   const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
   return {
     kind: "google",

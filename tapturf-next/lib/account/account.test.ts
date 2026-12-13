@@ -146,6 +146,16 @@ test("googleIdentity: Google sign-ins only, never anonymous", () => {
   assert.equal(googleIdentity(GOOGLE_USER, null), null);
   // Google added to an email account still counts when this session came from Google: the email is Google's.
   assert.ok(googleIdentity({ ...GOOGLE_USER, app_metadata: { providers: ["email", "google"] } }, AT));
+  // Sign in with Apple from the iPhone app: the same Supabase sign-in, keyed by the Supabase user; no photo, a relay email.
+  assert.deepEqual(googleIdentity({ id: GOOGLE_USER.id, email: "x1y2@privaterelay.appleid.com", app_metadata: { providers: ["apple"] }, user_metadata: { full_name: "Some One" } }, AT), {
+    kind: "google",
+    uid: GOOGLE_USER.id,
+    email: "x1y2@privaterelay.appleid.com",
+    name: "Some One",
+    avatar: null,
+    oauthAt: AT,
+  });
+  assert.equal(googleIdentity({ id: GOOGLE_USER.id, email: "x@privaterelay.appleid.com", app_metadata: { providers: ["apple"] } }, null), null, "Apple, but not this session's sign-in: refused");
 });
 
 test("Firebase token: verified, phone kept, cached until checked again", async () => {

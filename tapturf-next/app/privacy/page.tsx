@@ -82,6 +82,12 @@ const SECTIONS: LegalSection[] = [
           we email you about your games at that address (see &ldquo;Emails we send you&rdquo; below). We
           don&rsquo;t receive your Google password or anything else from your Google account.
         </p>
+        <p>
+          <strong>When you sign in with Apple</strong> (in the TapTurf iPhone app). Apple shares your name (only the first
+          time you sign in) and an email address, which can be a private relay address Apple makes for you; it shares no
+          photo. Your account works as a Google one does. We don&rsquo;t email an Apple address, and we don&rsquo;t receive
+          your Apple password or anything else from your Apple account.
+        </p>
         <p id="photo" className="scroll-mt-24">
           <strong>Your profile picture, if you add one.</strong> Since 30 October 2026 a new account starts with
           your initials. On the Me tab you can upload a photo, pick one of our drawn sports avatars, or, if you
