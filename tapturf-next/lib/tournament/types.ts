@@ -124,7 +124,7 @@ export type Settings = {
   /** Matches with overs of their own, fixture id to overs a side (lib/tournament/overs.ts). Absent: every match has the tournament's. */
   fixtureOvers?: Record<string, number>;
   /** Each team's owner and whether the owner also plays, by team id (lib/tournament/owners.ts). Absent: no owner named. */
-  owners?: Record<string, { name: string; plays: boolean }>;
+  owners?: Record<string, { name: string; plays: boolean; u?: string }>;
   /**
    * The awards the tournament gives and the winners the organiser has named
    * (lib/tournament/awards.ts). Absent: set up before awards, or it gives none.

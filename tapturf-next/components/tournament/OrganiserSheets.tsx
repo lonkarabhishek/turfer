@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { LinkPlayer } from "@/components/auction/desk/players/PlayerSheet";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Loader2, Trash2, Unlink } from "lucide-react";
 import { Sheet } from "@/components/tools/scorer/ui";
 import { Field, NumberInput, OversInput, PrimaryButton, Segmented, SecondaryButton, TextInput } from "@/components/tools/inputs";
@@ -463,17 +464,20 @@ export function TeamSheet({ t, team, send, onClose }: { t: Tournament; team: Tea
   const ownerWas = ownerOf(t.settings, team.id);
   const [owner, setOwner] = useState(ownerWas?.name ?? "");
   const [plays, setPlays] = useState(ownerWas?.plays ?? false);
+  // The owner's TapTurf profile, picked from search (only people who let others find them show up).
+  const [tag, setTag] = useState<string | null>(ownerWas?.u ?? null);
+  const tagId = useId();
   const { busy, error, setError, run } = useSend(send, onClose);
   const save = () => {
     if (!name.trim()) return setError("A team needs a name.");
     const ownerName = readOwnerName(owner);
     if (owner.trim() && !ownerName) return setError(OWNER_COPY.badName);
-    if (plays && !ownerName) return setError(OWNER_COPY.needsName);
-    const changed = (ownerWas?.name ?? "") !== ownerName || (ownerWas?.plays ?? false) !== (ownerName ? plays : false);
+    if ((plays || tag) && !ownerName) return setError(OWNER_COPY.needsName);
+    const changed = (ownerWas?.name ?? "") !== ownerName || (ownerWas?.plays ?? false) !== (ownerName ? plays : false) || (ownerWas?.u ?? null) !== (ownerName ? tag : null);
     void (async () => {
       // The owner first (the settings hold it), then the team's own name and code.
       if (changed) {
-        const e = await send({ op: "settings", name: t.name, settings: withOwner(t.settings, team.id, ownerName ? { name: ownerName, plays } : null) });
+        const e = await send({ op: "settings", name: t.name, settings: withOwner(t.settings, team.id, ownerName ? { name: ownerName, plays, ...(tag ? { u: tag } : {}) } : null) });
         if (e) return setError(e);
       }
       await run({ op: "team", id: team.id, name: name.trim(), short: readShort(short) });
@@ -493,6 +497,20 @@ export function TeamSheet({ t, team, send, onClose }: { t: Tournament; team: Tea
         <Field label={`${OWNER_COPY.label} (${OWNER_COPY.optional})`} htmlFor="ts-owner">
           <TextInput id="ts-owner" value={owner} onChange={setOwner} maxLength={OWNER_NAME_MAX} />
         </Field>
+        <div data-owner-tag="">
+          <LinkPlayer
+            uid={tagId}
+            username={tag}
+            label="Tag the owner's TapTurf profile"
+            hint="Their profile is linked from this team on the tournament's page, while it is public. Only people who let others find them show up."
+            onPick={(hit) => {
+              setTag(hit.u);
+              setError(null);
+              if (!owner.trim()) setOwner(hit.name.slice(0, OWNER_NAME_MAX));
+            }}
+            onClear={() => setTag(null)}
+          />
+        </div>
         <label data-owner-plays-toggle="" className="flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border border-primary-200 px-3 py-2.5">
           <input type="checkbox" checked={plays} onChange={(e) => (setPlays(e.target.checked), setError(null))} className="mt-0.5 h-5 w-5 shrink-0 accent-accent-600" />
           <span className="min-w-0">

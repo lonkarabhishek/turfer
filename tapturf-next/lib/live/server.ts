@@ -10,7 +10,7 @@ import { isLiveBoard, sanitizeLive, type LiveMatch } from "./match";
 import { MAX_TRACKED, clientNetwork, windowCounter } from "../limits";
 import { bearerToken, identifyToken } from "../account/identity";
 import { resolveAccount } from "../account/server";
-import { checkLiveTags, createTagLookup } from "./tags";
+import { LIVE_TAGS_MAX, checkLiveTags, createTagLookup } from "./tags";
 import { createLiveWho, legacyRead, type LinkRead, type LiveSigner, type LiveWho } from "./gate";
 import { toViewCount, type ViewCount } from "./views";
 import {
@@ -115,6 +115,17 @@ const liveTagLookup = createTagLookup(async (names) => {
   }
   return d.tags.filter((t): t is { asked: string; u: string } => !!t && typeof t.asked === "string" && typeof t.u === "string");
 });
+
+/** Usernames as the tag check says they are now (old name to current); null when it cannot say. Never throws. */
+export async function currentUsernames(names: string[]): Promise<Map<string, string> | null> {
+  if (names.length === 0) return new Map();
+  if (names.length > LIVE_TAGS_MAX) return null;
+  try {
+    return await liveTagLookup(names);
+  } catch {
+    return null;
+  }
+}
 
 /** A match with its tags checked; never throws (a failed check removes them all). */
 export function liveTagsChecked<T>(match: T): Promise<T> {

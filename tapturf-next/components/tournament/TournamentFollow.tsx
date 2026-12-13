@@ -961,7 +961,17 @@ function TeamOwners({ t, className = "" }: { t: Tournament; className?: string }
             <TeamMark team={team} size="sm" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[15px] font-semibold text-primary-900">{team.name}</span>
-              <span className="block truncate text-[13px] text-primary-500">{owner!.name}</span>
+              <span className="block truncate text-[13px] text-primary-500">
+                {owner!.name}
+                {owner!.u && (
+                  <>
+                    {" · "}
+                    <Link href={`/u/${owner!.u}`} prefetch={false} className="font-semibold text-accent-700 underline-offset-2 hover:underline">
+                      @{owner!.u}
+                    </Link>
+                  </>
+                )}
+              </span>
             </span>
             {owner!.plays && <span className="shrink-0 rounded-full bg-accent-50 px-2 py-0.5 text-[11px] font-semibold text-accent-800">{OWNER_COPY.plays}</span>}
           </li>

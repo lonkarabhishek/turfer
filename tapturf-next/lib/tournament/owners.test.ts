@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OWNER_COPY, namesWithOwner, ownerLine, ownerOf, readOwnerName, readOwners, withOwner } from "./owners";
+import { OWNER_COPY, namesWithOwner, ownerLine, ownerOf, ownerTagNames, readOwnerName, readOwners, withOwner, withOwnerTags } from "./owners";
 import { readSettings } from "./payload";
 import type { Settings } from "./types";
 
@@ -48,4 +48,21 @@ test("the words, and the owner's name in a team's list when the owner plays", ()
   assert.deepEqual(namesWithOwner([], { name: "Asha", plays: true }), ["Asha"]);
   assert.deepEqual(namesWithOwner(["Ravi"], null), ["Ravi"]);
   for (const s of [...Object.values(OWNER_COPY), ownerLine({ name: "A", plays: true })]) assert.doesNotMatch(s, /\bbook|!/i);
+});
+
+test("an owner's TapTurf username: kept when well formed, and served only as the tag check says", () => {
+  assert.deepEqual(readOwners({ "1": { name: "Asha", plays: true, u: "asha_rao" } }), { "1": { name: "Asha", plays: true, u: "asha_rao" } });
+  assert.deepEqual(readOwners({ "1": { name: "Asha", plays: false, u: "Bad Name!" } }), { "1": { name: "Asha", plays: false } }, "a username that isn't one is left out");
+  assert.deepEqual(readOwners({ "1": { name: "Asha", plays: false, u: 42 } }), { "1": { name: "Asha", plays: false } });
+  const withTag = withOwner(S, 2, { name: "Meera", plays: false, u: "meera_k" });
+  assert.deepEqual(withTag.owners, { "2": { name: "Meera", plays: false, u: "meera_k" } });
+  assert.deepEqual(withOwner(withTag, 2, { name: "Meera", plays: false }).owners, { "2": { name: "Meera", plays: false } }, "saved again without one, the tag goes");
+  assert.deepEqual(readSettings({ ...S, owners: { "1": { name: "Asha", plays: true, u: "asha_rao" } } }, 4)?.owners, { "1": { name: "Asha", plays: true, u: "asha_rao" } }, "the save path keeps it");
+  const both = { ...S, owners: { "1": { name: "Asha", plays: true, u: "asha_rao" }, "2": { name: "Meera", plays: false, u: "meera_k" }, "3": { name: "Ravi", plays: false } } };
+  assert.deepEqual(ownerTagNames(both), ["asha_rao", "meera_k"]);
+  assert.deepEqual(ownerTagNames(S), []);
+  const checked = withOwnerTags(both, new Map([["asha_rao", "asha_r"]]));
+  assert.deepEqual(checked.owners, { "1": { name: "Asha", plays: true, u: "asha_r" }, "2": { name: "Meera", plays: false }, "3": { name: "Ravi", plays: false } }, "an old name becomes the current one, a private profile loses its tag, the name stays");
+  assert.deepEqual(withOwnerTags(both, new Map()).owners, { "1": { name: "Asha", plays: true }, "2": { name: "Meera", plays: false }, "3": { name: "Ravi", plays: false } }, "a failed check shows no tag at all");
+  assert.equal(withOwnerTags(S, new Map()), S, "no owners: the same settings");
 });

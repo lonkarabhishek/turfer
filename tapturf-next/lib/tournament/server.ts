@@ -2,7 +2,8 @@ import { cache } from "react";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { createReadOnlyClient } from "../supabase/server";
 import { derive } from "../cricket/scoring";
-import { getLive, liveWriteClient, liveWriteKey, type LiveRow } from "../live/server";
+import { currentUsernames, getLive, liveWriteClient, liveWriteKey, type LiveRow } from "../live/server";
+import { ownerTagNames, withOwnerTags } from "./owners";
 import { logoVersion } from "../logo/server";
 import { isLiveBoard, sanitizeLive } from "../live/match";
 import { liveIdleClosed } from "../live/types";
@@ -313,8 +314,12 @@ const LIVE_READS = 40;
  * null for none.
  */
 export async function tournamentView(code: string, fresh = false): Promise<TournamentGetResponse | null> {
-  const t = fresh ? await readTournament(code) : await getTournament(code);
-  if (!t) return null;
+  const read = fresh ? await readTournament(code) : await getTournament(code);
+  if (!read) return null;
+  // Owners' TapTurf usernames (lib/tournament/owners.ts) are checked on every read, outside the data cache, as live
+  // tags are: a profile that is no longer public loses its tag at once. A failed check shows no tag at all.
+  const tagNames = ownerTagNames(read.settings);
+  const t = tagNames.length ? { ...read, settings: withOwnerTags(read.settings, (await currentUsernames(tagNames)) ?? new Map()) } : read;
   const now = Date.now();
   const linked = t.fixtures.filter((f) => f.live && !f.result).slice(-LIVE_READS);
   // The organiser is read beside the live scorecards, only for a tournament that is on. It never rejects.

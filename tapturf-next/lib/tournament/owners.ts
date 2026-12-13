@@ -14,7 +14,15 @@ import { MAX_TEAMS, type Settings } from "./types";
  * A name is a name: no phone number, address or link (the awards' own
  * rule). Pure, relative imports only (npm run test:tournament).
  */
-export type TeamOwner = { name: string; plays: boolean };
+export type TeamOwner = { name: string; plays: boolean; u?: string };
+/**
+ * u: the owner's TapTurf username, picked by the organiser (the site owner, 13 Dec 2026, asked about it by name:
+ * "Go ahead with all"). Kept in the same settings, so still no new column. It is never shown as stored: every read
+ * the server serves goes through the live links' own tag check (lib/live/tags.ts, public.live_tags_check), which
+ * drops the username of anyone who turned "Let others find and tag me" off and turns an old username into the
+ * current one (ownerTagNames, withOwnerTags below).
+ */
+const USERNAME = /^[a-z][a-z0-9_]{2,19}$/;
 export const OWNER_NAME_MAX = 30;
 
 export const OWNER_COPY = {
@@ -41,7 +49,8 @@ export function readOwners(x: unknown): Record<string, TeamOwner> | null {
     if (!v || typeof v !== "object" || Array.isArray(v)) continue;
     const name = readOwnerName((v as Record<string, unknown>).name);
     if (!name) continue;
-    out[k] = { name, plays: (v as Record<string, unknown>).plays === true };
+    const u = (v as Record<string, unknown>).u;
+    out[k] = { name, plays: (v as Record<string, unknown>).plays === true, ...(typeof u === "string" && USERNAME.test(u) ? { u } : {}) };
   }
   return Object.keys(out).length ? out : null;
 }
@@ -56,9 +65,26 @@ export function withOwner(settings: Settings, team: number, owner: TeamOwner | n
   const { owners, ...rest } = settings;
   const next = { ...(owners ?? {}) };
   const name = owner ? readOwnerName(owner.name) : "";
-  if (name) next[String(team)] = { name, plays: owner?.plays === true };
+  if (name) next[String(team)] = { name, plays: owner?.plays === true, ...(owner?.u && USERNAME.test(owner.u) ? { u: owner.u } : {}) };
   else delete next[String(team)];
   return Object.keys(next).length ? { ...rest, owners: next } : rest;
+}
+
+/** Every owner's username, once each (for the server's tag check). */
+export function ownerTagNames(settings: Pick<Settings, "owners">): string[] {
+  return [...new Set(Object.values(settings.owners ?? {}).flatMap((o) => (o.u ? [o.u] : [])))];
+}
+
+/** The settings with each owner's username as the check says it is now: the current name, or none at all. */
+export function withOwnerTags<S extends Pick<Settings, "owners">>(settings: S, current: Map<string, string>): S {
+  if (!settings.owners) return settings;
+  const owners: Record<string, TeamOwner> = {};
+  for (const [k, o] of Object.entries(settings.owners)) {
+    const { u, ...rest } = o;
+    const now = u ? current.get(u) : undefined;
+    owners[k] = now ? { ...rest, u: now } : rest;
+  }
+  return { ...settings, owners };
 }
 
 /** "Owner: Asha, also plays" / "Owner: Asha". */
