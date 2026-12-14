@@ -125,6 +125,28 @@ const SECTIONS: LegalSection[] = [
           record the time and method of
           each sign-in to spot abuse and to see how many people use the site.
         </p>
+        <p id="blocks" className="scroll-mt-24">
+          <strong>Blocking and reporting a player.</strong> When you block someone, we keep that you blocked them and
+          when; neither of you can then send the other a join request or add the other to a game, and they are not
+          told. When you report someone, we keep who you reported, the reason you picked, any note you wrote, where
+          you reported them from and when, and the TapTurf team is told in the app; the person you reported is not
+          told who reported them. You can unblock someone any time in the app. Both are kept until you ask us to
+          erase your account.
+        </p>
+        <p id="waitlist" className="scroll-mt-24">
+          <strong>Waiting for a spot.</strong> When you join a full game&apos;s waitlist, we keep that you are waiting
+          and since when, so the line goes in order, and whether we told you a spot opened. The host and other players
+          see only how many are waiting, never who. You can leave the line any time; it ends when you ask to join or
+          the game is over.
+        </p>
+        <p id="weather" className="scroll-mt-24">
+          <strong>Weather on the app&apos;s Home.</strong> If you have already let the TapTurf app use your location, it may
+          show today&apos;s weather at the top of Home. For that, the app sends your phone&apos;s last known position, rounded to
+          about a kilometre, to tapturf.in, which asks MET Norway (the Norwegian Meteorological Institute) for its free
+          forecast for that square and shares the answer with everyone there for 30 minutes. Nothing about you goes with
+          it, TapTurf keeps none of it, and MET Norway sees only TapTurf asking.
+          Without location turned on, nothing is sent. Weather data from MET Norway.
+        </p>
         <p id="reports" className="scroll-mt-24">
           <strong>When you rate a turf.</strong> We store your stars, the parts you tapped, the sport and time
           of day you picked, whether you&rsquo;d play again, the rate you paid, your tip, and any private note

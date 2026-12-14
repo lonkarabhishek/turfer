@@ -519,6 +519,10 @@ export async function postGameRequest(req: Request, gameId: string): Promise<Nex
   const body = await readSmallJson(req, 2_000);
   const note = parseNote(body?.note);
   if (!body || "bad" in note) return accountReply({ field: "note" }, "bad");
+  // A block either way between the caller and the host (20270112_user_blocks.sql): said plainly, never who blocked whom.
+  // The database refuses the row anyway; before that file there is nothing to ask and the request goes on as before.
+  const blocked = await accountRpcIfThere("user_block_check", { p_user_id: w.userId, p_game_id: gameId.toLowerCase() });
+  if (!("missing" in blocked) && !("unavailable" in blocked) && blocked.data.blocked === true) return accountReply({ reason: "blocked" }, "not_allowed");
   return run("game_request_send", { p_user_id: w.userId, p_game_id: gameId.toLowerCase(), p_note: note.ok }, (d) => ({ r: "ok", request: d.request }));
 }
 
