@@ -139,6 +139,13 @@ const SECTIONS: LegalSection[] = [
           see only how many are waiting, never who. You can leave the line any time; it ends when you ask to join or
           the game is over.
         </p>
+        <p id="weather" className="scroll-mt-24">
+          <strong>Weather on the app&apos;s Home.</strong> If you have already let the TapTurf app use your location, it may
+          show today&apos;s weather at the top of Home. For that, the app sends your phone&apos;s last known position, rounded to
+          about a kilometre, straight to MET Norway (the Norwegian Meteorological Institute), whose free forecast it uses.
+          Nothing about you goes with it, and TapTurf keeps none of it: the answer is kept on your phone for 30 minutes.
+          Without location turned on, nothing is sent. Weather data from MET Norway.
+        </p>
         <p id="reports" className="scroll-mt-24">
           <strong>When you rate a turf.</strong> We store your stars, the parts you tapped, the sport and time
           of day you picked, whether you&rsquo;d play again, the rate you paid, your tip, and any private note
