@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { exchangeWhy, hasSessionCookie, loginErrorText, providerWhy, readWhy } from "./callback";
+import { ENDED_ERROR, ENDED_TEXT, endedLoginPath, sessionEnded } from "./ended";
 import { chromeIntent, inAppBrowser } from "./inApp";
 import { safeNext } from "./next";
 
@@ -73,4 +76,50 @@ test("inAppBrowser", () => {
 test("chromeIntent keeps the host fixed", () => {
   assert.equal(chromeIntent("/login?next=%2Fmy"), "intent://www.tapturf.in/login?next=%2Fmy#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=https%3A%2F%2Fwww.tapturf.in%2Flogin%3Fnext%3D%252Fmy;end");
   assert.ok(chromeIntent("//evil.com").startsWith("intent://www.tapturf.in/#Intent"));
+});
+
+test("a sign-in ended from another device: only Supabase's own 'this session is over' answers count", () => {
+  // What the library makes of the server's 403 session_not_found, and the codes themselves.
+  assert.equal(sessionEnded({ name: "AuthSessionMissingError", message: "Auth session missing!" }), true);
+  for (const code of ["session_not_found", "session_expired", "refresh_token_not_found", "refresh_token_already_used"]) {
+    assert.equal(sessionEnded({ name: "AuthApiError", code, status: 400 }), true, code);
+  }
+  // Never a slow network, a server fault, a wrong password or nothing at all: those must not sign anyone out.
+  for (const e of [null, undefined, "session_not_found", 403, {}, { name: "AuthRetryableFetchError", status: 0 }, { name: "AuthApiError", code: "over_request_rate_limit", status: 429 },
+    { name: "AuthApiError", code: "unexpected_failure", status: 500 }, { name: "TimeoutError" }, { name: "AuthApiError", code: "bad_jwt", status: 403 }, { code: 403 }]) {
+    assert.equal(sessionEnded(e), false, JSON.stringify(e));
+  }
+});
+
+test("where someone whose sign-in ended is sent, and what the login page says", () => {
+  assert.equal(endedLoginPath("/admin"), "/login?next=%2Fadmin&error=ended");
+  assert.equal(endedLoginPath("/admin/tools"), "/login?next=%2Fadmin%2Ftools&error=ended");
+  assert.equal(ENDED_ERROR, "ended");
+  assert.equal(loginErrorText("ended", null), ENDED_TEXT);
+  assert.equal(loginErrorText("ended", "lost"), ENDED_TEXT, "its own line, whatever else the address says");
+  assert.equal(ENDED_TEXT, "Your login on this device has ended. Log in again to carry on.");
+  assert.doesNotMatch(ENDED_TEXT, /!|book/i);
+  // The other reasons are as they were.
+  assert.match(loginErrorText("callback", "lost") ?? "", /lost the sign-in/);
+  assert.equal(loginErrorText("something", null), null);
+});
+
+test("the admin pages hand the gate the server's answer, and the gate clears the dead sign-in before the login page", () => {
+  const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+  for (const p of ["app/admin/page.tsx", "app/admin/tools/page.tsx", "app/admin/[view]/page.tsx"]) {
+    const s = read(p);
+    assert.match(s, /const access = await adminAccess\(\);/, p);
+    assert.match(s, /<AdminGate ended=\{access\.ended\} next=/, p);
+  }
+  const gate = read("components/admin/AdminGate.tsx");
+  // Only on the server's word, after the phone path had its turn; this device only; then a full page load.
+  assert.match(gate, /if \(!ended\) \{\s+setDenied\(true\);/);
+  assert.match(gate, /signOut\(\{ scope: "local" \}\)/);
+  assert.match(gate, /window\.location\.replace\(endedLoginPath\(next\)\)/);
+  assert.ok(gate.indexOf('signOut({ scope: "local" })') < gate.indexOf("window.location.replace"), "cleared first, so the login page does not bounce back");
+  const auth = read("lib/admin/auth.ts");
+  // "Ended" needs both: Supabase saying so, and a session cookie on the request. It never lets anyone in.
+  assert.match(auth, /sessionEnded\(error\) && \(await hadSession\(\)\)/);
+  assert.match(auth, /return \{ allowed: false, ended \};/);
+  assert.equal((auth.match(/allowed: true, ended: false/g) ?? []).length, 2);
 });

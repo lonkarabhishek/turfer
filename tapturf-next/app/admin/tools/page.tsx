@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft, ExternalLink, MapPin } from "lucide-react";
-import { isAdmin } from "@/lib/admin/auth";
+import { adminAccess } from "@/lib/admin/auth";
 import { AdminGate } from "@/components/admin/AdminGate";
 import { ago, istDateTime, tickedIds } from "@/lib/admin/people";
 import { getToolUsers, getToolWeeks, getTossFunnel, getTossPage } from "@/lib/queries/adminTools";
@@ -359,7 +359,8 @@ function WeeksTable({ weeks }: { weeks: readonly ToolWeek[] }) {
 }
 
 export default async function ToolUsersPage({ searchParams }: { searchParams: Promise<{ tool?: string; who?: string }> }) {
-  if (!(await isAdmin())) return <AdminGate />;
+  const access = await adminAccess();
+  if (!access.allowed) return <AdminGate ended={access.ended} next="/admin/tools" />;
   const sp = await searchParams;
   const tool = toolFilter(sp.tool);
   const who = whoFilter(sp.who);

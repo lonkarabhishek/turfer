@@ -5,6 +5,8 @@
  * Google button. Relative imports only (npm run test:account).
  */
 
+import { ENDED_ERROR, ENDED_TEXT } from "./ended";
+
 export type Why = "denied" | "again" | "google" | "lost" | "used" | "expired" | "slow" | "other" | "linking" | "replaced";
 
 const WHYS: readonly Why[] = ["denied", "again", "google", "lost", "used", "expired", "slow", "other", "linking", "replaced"];
@@ -60,6 +62,8 @@ const TEXT: Record<Why, string> = {
 
 /** The line /login shows for ?error= and ?why=, or null. */
 export function loginErrorText(error: string | null | undefined, why: string | null | undefined): string | null {
+  // A sign-in that was ended from another device (lib/auth/ended.ts): nothing went wrong with Google.
+  if (error === ENDED_ERROR) return ENDED_TEXT;
   if (error !== "oauth" && error !== "callback" && error !== "account") return null;
   return TEXT[readWhy(why) ?? (error === "oauth" ? "denied" : "other")];
 }

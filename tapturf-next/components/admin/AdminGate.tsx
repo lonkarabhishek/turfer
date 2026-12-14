@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getFirebaseAuth } from "@/lib/firebase/client";
+import { createClient } from "@/lib/supabase/client";
+import { endedLoginPath } from "@/lib/auth/ended";
 
 // Same name as ADMIN_TOKEN_COOKIE in lib/admin/auth.ts (server file).
 const COOKIE = "tt_fid";
@@ -19,8 +21,15 @@ function readCookie(): string | null {
  * the browser's Firebase ID token (short-lived, signed by Google) and
  * reloads once. The server verifies it; nothing here grants access.
  * Loads the Firebase SDK only on /admin.
+ *
+ * `ended`: the server saw this browser's Google session and Supabase says
+ * it is over (ended from another device, lib/auth/ended.ts). The browser
+ * still holds it and looks signed in, so "Sign in" would only bounce back
+ * here. Instead the dead session is cleared on this device and the person
+ * goes to the login page, to come back to `next` once logged in. A full
+ * page load, so no page acts on the old sign-in on the way.
  */
-export function AdminGate() {
+export function AdminGate({ ended = false, next = "/admin" }: { ended?: boolean; next?: string }) {
   const router = useRouter();
   const [denied, setDenied] = useState(false);
 
@@ -39,13 +48,23 @@ export function AdminGate() {
         document.cookie = `${COOKIE}=${encodeURIComponent(token)}; path=/; max-age=3600; SameSite=Lax${secure}`;
         if (!cancelled) router.refresh();
       } catch {
-        if (!cancelled) setDenied(true);
+        if (cancelled) return;
+        if (!ended) {
+          setDenied(true);
+          return;
+        }
+        try {
+          await createClient().auth.signOut({ scope: "local" });
+        } catch {
+          /* the login page signs in afresh either way */
+        }
+        if (!cancelled) window.location.replace(endedLoginPath(next));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, [router, ended, next]);
 
   return (
     <div className="max-w-md mx-auto px-6 py-24 text-center">
