@@ -133,6 +133,12 @@ const SECTIONS: LegalSection[] = [
           told who reported them. You can unblock someone any time in the app. Both are kept until you ask us to
           erase your account.
         </p>
+        <p id="waitlist" className="scroll-mt-24">
+          <strong>Waiting for a spot.</strong> When you join a full game&apos;s waitlist, we keep that you are waiting
+          and since when, so the line goes in order, and whether we told you a spot opened. The host and other players
+          see only how many are waiting, never who. You can leave the line any time; it ends when you ask to join or
+          the game is over.
+        </p>
         <p id="reports" className="scroll-mt-24">
           <strong>When you rate a turf.</strong> We store your stars, the parts you tapped, the sport and time
           of day you picked, whether you&rsquo;d play again, the rate you paid, your tip, and any private note
