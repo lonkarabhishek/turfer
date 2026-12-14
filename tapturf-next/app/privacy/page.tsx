@@ -125,6 +125,14 @@ const SECTIONS: LegalSection[] = [
           record the time and method of
           each sign-in to spot abuse and to see how many people use the site.
         </p>
+        <p id="blocks" className="scroll-mt-24">
+          <strong>Blocking and reporting a player.</strong> When you block someone, we keep that you blocked them and
+          when; neither of you can then send the other a join request or add the other to a game, and they are not
+          told. When you report someone, we keep who you reported, the reason you picked, any note you wrote, where
+          you reported them from and when, and the TapTurf team is told in the app; the person you reported is not
+          told who reported them. You can unblock someone any time in the app. Both are kept until you ask us to
+          erase your account.
+        </p>
         <p id="reports" className="scroll-mt-24">
           <strong>When you rate a turf.</strong> We store your stars, the parts you tapped, the sport and time
           of day you picked, whether you&rsquo;d play again, the rate you paid, your tip, and any private note
