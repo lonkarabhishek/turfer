@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { readdirSync, statSync } from "node:fs";
 import { AUCTION_CLIPS_DIR, AUCTION_DESCRIPTION, AUCTION_FAQ, AUCTION_LEAGUE, AUCTION_NAME, AUCTION_NIGHT, AUCTION_TITLE, AUCTION_URL, auctionJsonLd, clipFiles, clipLength } from "./home";
+import { REGISTRATION_SHARE_WARNING } from "./share";
 import { MAX_PLAYERS, MAX_SQUAD, MAX_TEAMS } from "./types";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
@@ -97,4 +98,16 @@ test("the clips from a real auction night: each has its file and its still, smal
   const page = read("components/auction/AuctionNight.tsx");
   assert.match(page, /preload="none"/, "a clip is fetched only when someone plays it");
   assert.doesNotMatch(page, /autoPlay|autoplay/, "and never starts by itself");
+});
+
+test("the Share tab warns the organiser before the registration link goes out, in the app's exact words", () => {
+  assert.equal(REGISTRATION_SHARE_WARNING, "Share it responsibly: anyone who has the link can apply.");
+  assert.doesNotMatch(REGISTRATION_SHARE_WARNING, /book|!|[—–]/i);
+  const tab = read("components/auction/desk/ShareTab.tsx");
+  assert.match(tab, /import \{ REGISTRATION_SHARE_WARNING \} from "@\/lib\/auction\/share"/);
+  // On the player registration card, once, and never typed out a second time.
+  const card = tab.slice(tab.indexOf('title="Player registration"'), tab.indexOf("Team owners"));
+  assert.equal(card.split("{REGISTRATION_SHARE_WARNING}").length - 1, 1, "on the registration card");
+  assert.equal(tab.split("REGISTRATION_SHARE_WARNING").length - 1, 2, "the import and the one use");
+  assert.doesNotMatch(tab, /Share it responsibly/, "the words live in lib/auction/share.ts only");
 });

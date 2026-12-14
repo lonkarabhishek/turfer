@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ArrowUpRight, Check, ChevronRight, ClipboardList, Copy, Eye, MonitorPlay, QrCode as QrIcon, Share2, Shield } from "lucide-react";
+import { ArrowUpRight, Check, ChevronRight, ClipboardList, Copy, Eye, MonitorPlay, QrCode as QrIcon, Share2, Shield, TriangleAlert } from "lucide-react";
+import { REGISTRATION_SHARE_WARNING } from "@/lib/auction/share";
 import { QrCode } from "../Lists";
 import { ListedChoice } from "./ListedChoice";
 import type { DeskCtx } from "./types";
@@ -184,7 +185,12 @@ export function ShareTab({ desk }: { desk: DeskCtx }) {
           shareText={`Put your name in for the ${auction.name} auction`}
           say={desk.say}
           extra={
-            <div className={`mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-[13px] ${open ? "bg-accent-50 text-accent-700" : "bg-amber-50 text-amber-900"}`}>
+            <>
+            <p data-share-warning className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-semibold leading-snug text-amber-900">
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span>{REGISTRATION_SHARE_WARNING}</span>
+            </p>
+            <div className={`mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-[13px] ${open ? "bg-accent-50 text-accent-700" : "bg-amber-50 text-amber-900"}`}>
               <span className="font-semibold">{open ? "Open now: players can put their names in." : auction.status === "done" ? "Closed: the auction is finished." : "Closed now: the link takes no new names."}</span>
               {auction.status !== "done" && (
                 <a data-same-page href="?tab=settings" className="inline-flex min-h-[32px] items-center font-semibold underline underline-offset-4">
@@ -197,6 +203,7 @@ export function ShareTab({ desk }: { desk: DeskCtx }) {
                 </a>
               )}
             </div>
+            </>
           }
         />
       </div>
