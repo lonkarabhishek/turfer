@@ -142,8 +142,9 @@ const SECTIONS: LegalSection[] = [
         <p id="weather" className="scroll-mt-24">
           <strong>Weather on the app&apos;s Home.</strong> If you have already let the TapTurf app use your location, it may
           show today&apos;s weather at the top of Home. For that, the app sends your phone&apos;s last known position, rounded to
-          about a kilometre, straight to MET Norway (the Norwegian Meteorological Institute), whose free forecast it uses.
-          Nothing about you goes with it, and TapTurf keeps none of it: the answer is kept on your phone for 30 minutes.
+          about a kilometre, to tapturf.in, which asks MET Norway (the Norwegian Meteorological Institute) for its free
+          forecast for that square and shares the answer with everyone there for 30 minutes. Nothing about you goes with
+          it, TapTurf keeps none of it, and MET Norway sees only TapTurf asking.
           Without location turned on, nothing is sent. Weather data from MET Norway.
         </p>
         <p id="reports" className="scroll-mt-24">

@@ -30,6 +30,7 @@
     "lib/account/usernameRoutes.test.ts",
     "lib/account/closeRoutes.test.ts",
     "lib/account/blocks.test.ts",
-    "lib/appLinks/aasa.test.ts"
+    "lib/appLinks/aasa.test.ts",
+    "lib/weather/met.test.ts"
   ]
 }
