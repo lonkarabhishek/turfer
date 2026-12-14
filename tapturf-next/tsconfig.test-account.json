@@ -29,6 +29,7 @@
     "lib/account/assigned.test.ts",
     "lib/account/usernameRoutes.test.ts",
     "lib/account/closeRoutes.test.ts",
-    "lib/account/blocks.test.ts"
+    "lib/account/blocks.test.ts",
+    "lib/appLinks/aasa.test.ts"
   ]
 }
