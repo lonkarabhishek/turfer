@@ -23,9 +23,12 @@ import {
  *   POST /api/account/merge/preview { proof }                       the two accounts, side by side
  *   POST /api/account/merge { proof, name, photo, username }        the merge
  *
- * Both ways in must be fresh: the Bearer is the caller's own sign-in from the
- * last few minutes (an OTP in 5, a Google or Apple sign-in in 10; else 403
- * reauth), and `proof` is the other way in, just as fresh: a Firebase token
+ * Both ways in must be fresh: the caller's own sign-in from the last few
+ * minutes (an OTP in 5, a Google or Apple sign-in in 10), either the Bearer
+ * itself or `self`, a fresh token of the same sign-in (the same number and
+ * Firebase user, or the same Google or Apple user), taken without changing
+ * the app's own sign-in; neither is 403 reauth. `proof` is the other way in,
+ * just as fresh: a Firebase token
  * of an OTP for the number, or the Supabase token of a Google or Apple
  * sign-in. The older account is kept; name, photo and username are each
  * "mine" (the caller's account) or "other". Nothing is remembered between
@@ -36,7 +39,8 @@ const allowPreview = createAccountLimiter(10);
 const allowMerge = createAccountLimiter(5);
 
 const MAX_PROOF = 8_000;
-const MAX_BODY = 9_000;
+/** proof and self, each at most MAX_PROOF, and the picks. */
+const MAX_BODY = 17_000;
 
 export type MergePick = "mine" | "other";
 
@@ -133,6 +137,25 @@ export function picksOf(
     : null;
 }
 
+/** The caller's own sign-in again, fresh: "ok", or the error to answer. */
+async function selfProof(
+  id: Identity,
+  self: unknown,
+  nowS: number,
+): Promise<"ok" | "reauth" | "proof" | "unavailable" | "bad"> {
+  if (self === undefined || self === null) return "reauth";
+  if (typeof self !== "string" || !self) return "bad";
+  if (self.length > MAX_PROOF) return "proof";
+  const s = await identifyToken(self);
+  if ("unavailable" in s) return "unavailable";
+  if ("invalid" in s || !isFresh(s.ok, nowS)) return "reauth";
+  const same =
+    id.kind === "phone"
+      ? s.ok.kind === "phone" && s.ok.phone === id.phone && s.ok.sub === id.sub
+      : s.ok.kind === "google" && s.ok.uid === id.uid;
+  return same ? "ok" : "proof";
+}
+
 type Pair = {
   mine: { id: string; side: MergeSide };
   other: { id: string; side: MergeSide };
@@ -151,8 +174,11 @@ async function pairFor(
   const who = await caller(req, allow);
   if ("reply" in who) return who;
   const now = nowSeconds();
-  if (!isFresh(who.id, now)) return { reply: accountError("reauth") };
   const body = await readSmallJson(req, MAX_BODY);
+  if (!isFresh(who.id, now)) {
+    const self = await selfProof(who.id, body?.self, now);
+    if (self !== "ok") return { reply: accountError(self) };
+  }
   if (!body || typeof body.proof !== "string" || !body.proof)
     return { reply: accountError("bad") };
   if (body.proof.length > MAX_PROOF) return { reply: accountError("proof") };

@@ -327,3 +327,66 @@ test("the pure parts", () => {
   );
   assert.equal(picksOf({ name: "mine", photo: "other" }), null);
 });
+
+test("self: an old sign-in made fresh by a new token of the same sign-in, never another one", async () => {
+  const old = phoneToken({ ageS: 3600, mintS: 3590 });
+  start();
+  let res = await previewMerge(
+    req("/api/account/merge/preview", {
+      method: "POST",
+      token: old,
+      body: { proof: googleSession(), self: phoneToken() },
+    }),
+  );
+  assert.equal(
+    res.status,
+    200,
+    "the same number and Firebase user, signed in just now",
+  );
+  start();
+  res = await previewMerge(
+    req("/api/account/merge/preview", {
+      method: "POST",
+      token: old,
+      body: {
+        proof: googleSession(),
+        self: phoneToken({ phone: "+919000000009", sub: "fb-someone" }),
+      },
+    }),
+  );
+  assert.deepEqual(
+    [res.status, await json(res)],
+    [422, { error: "proof" }],
+    "another number is not this sign-in",
+  );
+  start();
+  res = await previewMerge(
+    req("/api/account/merge/preview", {
+      method: "POST",
+      token: old,
+      body: {
+        proof: googleSession(),
+        self: phoneToken({ ageS: 3600, mintS: 3590 }),
+      },
+    }),
+  );
+  assert.deepEqual(
+    [res.status, await json(res)],
+    [403, { error: "reauth" }],
+    "an old self is no better",
+  );
+  start();
+  res = await previewMerge(
+    req("/api/account/merge/preview", {
+      method: "POST",
+      token: googleSession({ ageS: 3600 }),
+      body: { proof: phoneToken(), self: googleSession() },
+    }),
+  );
+  assert.equal(
+    res.status,
+    200,
+    "a Google caller: a new Google sign-in of the same user",
+  );
+  assert.equal(net.calls("account_merge").length, 0);
+});
