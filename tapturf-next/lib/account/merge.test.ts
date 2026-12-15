@@ -201,7 +201,14 @@ test("two of a kind, one account, or a way in with no account: nothing to merge"
 });
 
 test("the database's refusals are passed on by name; a database without the file is unavailable", async () => {
-  for (const why of ["recent", "owner", "closing", "merged", "shape"]) {
+  for (const why of [
+    "closed",
+    "recent",
+    "owner",
+    "closing",
+    "merged",
+    "shape",
+  ]) {
     start({ preview: () => ({ r: why }) });
     const res = await previewMerge(
       req("/api/account/merge/preview", {

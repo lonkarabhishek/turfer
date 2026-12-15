@@ -126,7 +126,16 @@ insert into private.user_blocks (blocker, blocked) values ('${G}', '${OTHER}'), 
 `);
 
 // The preview and the refusals.
+const merge0 = (k, x) => q(`select public.account_merge('k', $1, $2, $1, $1, $1) r`, [k, x]).then((r) => r[0].r);
 const prev = (a, b) => q(`select public.account_merge_preview('k', $1, $2) r`, [a, b]).then((r) => r[0].r);
+// Closed until the site owner opens it: only his own two accounts meanwhile.
+const A1 = "00000000-0000-0000-0000-0000000000a1", A2 = "00000000-0000-0000-0000-0000000000a2";
+await db.exec(`insert into public.users (id, name, phone) values ('${A1}', 'Owner', '+919800000009');
+insert into public.users (id, name, email) values ('${A2}', 'Owner', 'owner@example.com'); insert into auth.users (id) values ('${A2}');`);
+eq((await prev(P, G)).r, "closed", "not open yet: someone else's two accounts");
+eq((await prev(A1, A2)).r, "ok", "not open yet: the site owner's own two accounts");
+eq((await merge0(P, G)).r, "closed", "and the merge itself refuses, not only the preview");
+await db.exec(`update private.account_merge_settings set open = true`);
 eq((await prev(P, G)).r, "ok", "a phone and a Google account: ok");
 eq([(await prev(P, G)).a.way, (await prev(P, G)).b.way, (await prev(P, G)).b.played, (await prev(P, G)).b.hosted], ["phone", "google", 2, 2], "each side's way in and counts");
 eq((await q(`select public.account_merge_preview('bad', $1, $2) r`, [P, G]))[0].r.r, "unavailable", "the server key is checked");
@@ -136,7 +145,6 @@ eq((await prev(G, G2)).r, "shape", "two Google accounts");
 await db.exec(`insert into private.account_closures values ('${G}')`);
 eq((await prev(P, G)).r, "closing", "one waiting to be erased");
 await db.exec(`update private.account_closures set user_id = '${OTHER}'`);
-await db.exec(`insert into public.users (id, name, phone) values ('00000000-0000-0000-0000-0000000000a1', 'Owner', '+919800000009')`);
 eq((await prev("00000000-0000-0000-0000-0000000000a1", G)).r, "owner", "a site owner's account with someone else's");
 const merge = (k, x, n, p, u, key = "k") => q(`select public.account_merge($1, $2, $3, $4, $5, $6) r`, [key, k, x, n, p, u]).then((r) => r[0].r);
 eq((await merge(P, G, OTHER, P, P)).r, "bad", "the picks must be one of the two");

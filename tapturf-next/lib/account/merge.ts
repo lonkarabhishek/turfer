@@ -63,6 +63,7 @@ export type MergeSide = {
 export const MERGE_WHY = [
   "same",
   "missing",
+  "closed",
   "closing",
   "owner",
   "merged",

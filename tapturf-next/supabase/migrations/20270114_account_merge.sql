@@ -22,11 +22,11 @@ set local lock_timeout = '5s';
 --     (its old username redirects to the kept account through username_history);
 --   * both are told in the app (one notification on the kept account).
 -- Refused: the same account twice, an account waiting to be erased (account_closures), a site owner's account with one that
--- is not the site owner's, an
+-- is not the site owner's, anyone but the site owner while private.account_merge_settings is not open (closed), an
 -- account merged in the last 30 days, an account already merged away, and any shape but one phone and one
 -- Google or Apple account.
 --
--- New: table private.account_merges; functions private.account_way, private.account_merge_why,
+-- New: tables private.account_merges and private.account_merge_settings (closed until the site owner says open); functions private.account_way, private.account_merge_why,
 -- private.account_merge_side, public.account_merge_preview, public.account_merge. No function from before is replaced.
 
 do $$
@@ -56,6 +56,18 @@ create unique index if not exists account_merges_absorbed on private.account_mer
 alter table private.account_merges enable row level security;
 revoke all on private.account_merges from public, anon, authenticated;
 
+-- Closed to everyone but the site owner until he says so (his words, 15 Dec 2026: "test it on two of my own accounts
+-- before anyone else can use it"). While open is false only two of the site owner's own accounts may be merged; to open
+-- it for everyone: update private.account_merge_settings set open = true;
+create table if not exists private.account_merge_settings (
+  id boolean primary key default true,
+  open boolean not null default false,
+  constraint account_merge_settings_one check (id)
+);
+insert into private.account_merge_settings (id) values (true) on conflict (id) do nothing;
+alter table private.account_merge_settings enable row level security;
+revoke all on private.account_merge_settings from public, anon, authenticated;
+
 -- How an account is opened: 'phone' (its number, no Google or Apple sign-in of its own and none linked), 'google'
 -- (its own Google or Apple sign-in, no number), else 'other' (both already, or neither).
 create or replace function private.account_way(p_id uuid)
@@ -84,6 +96,9 @@ returns text language sql stable security definer set search_path = '' as $$
     when exists (select 1 from private.account_closures c where c.user_id in (p_a, p_b)) then 'closing'
     -- A site owner's account only with another of the site owner's own (both proven to be him), never with someone else's.
     when private.email_site_owner(p_a) <> private.email_site_owner(p_b) then 'owner'
+    -- Not open yet: only the site owner's own two accounts.
+    when not coalesce((select s.open from private.account_merge_settings s where s.id), false)
+         and not (private.email_site_owner(p_a) and private.email_site_owner(p_b)) then 'closed'
     when exists (select 1 from private.account_merges m where m.absorbed_id in (p_a, p_b)) then 'merged'
     when exists (select 1 from private.account_merges m where (m.keep_id in (p_a, p_b)) and m.at > now() - interval '30 days') then 'recent'
     when not ((private.account_way(p_a) = 'phone' and private.account_way(p_b) = 'google')
