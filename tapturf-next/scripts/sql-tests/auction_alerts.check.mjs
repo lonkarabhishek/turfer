@@ -229,4 +229,40 @@ for (const fn of ["private.auction_alerts_on_event()", "private.auction_alert(uu
   ok(!can, `${fn} is nobody's to call`);
 }
 
+// 20270116_auction_owner_alerts.sql: tagged owners hear the start, pauses and resumes; nobody is told they were outbid.
+const FILE2 = fs.readFileSync(`${M}/20270116_auction_owner_alerts.sql`, "utf8");
+assert.doesNotMatch(FILE2, /drop|delete|truncate/i, "owner alerts file: none of the destructive words");
+assert.ok(!FILE2.includes(String.fromCharCode(92)), "owner alerts file: no backslash");
+assert.doesNotMatch(FILE2, /[\u2014\u2013]/, "owner alerts file: no em or en dashes");
+await db.exec(`alter table public.notifications drop constraint no_more`);
+await db.exec(FILE2);
+await db.exec(FILE2);
+passed++; // runs twice
+const D = "t00000000004";
+await q(`select public.auction_create('live-key', $1, $2, $3, $4::jsonb, $5)`, [D, S1, ORG, JSON.stringify({ name: "Four", settings, teams: [team("Kings"), team("Titans")] }), "4".repeat(32)]);
+const actD = async (op, d = {}) => (await q(`select public.auction_act('live-key', $1, $2, $3, $4::jsonb) as r`, [D, S1, op, JSON.stringify(d)]))[0].r;
+eq((await q(`select public.auction_team_tag('live-key', $1, $2, 1, 'asha_rao') as r`, [D, S1]))[0].r.r, "ok", "D: Asha owns Kings");
+eq((await q(`select public.auction_team_tag('live-key', $1, $2, 2, 'meera_k') as r`, [D, S1]))[0].r.r, "ok", "D: Meera owns Titans");
+for (const n of ["Om", "Raj"]) eq((await actD("player_add", { name: n, role: null, set: null, base: null, stats: {}, username: null })).r, "ok", `D: ${n}`);
+eq((await follow(FAN2, false, { code: "u00000000000" })).r, "ok", "a slot freed");
+eq((await follow(FAN2, true, { code: D })).r, "ok", "a fan follows D");
+const of = async (who, type) => (await q(`select count(*)::int as n from public.notifications where user_id = $1 and type = $2 and metadata ->> 'auction' = $3`, [who, type, D]))[0].n;
+eq((await actD("start")).r, "ok", "D started");
+eq([await of(ASHA, "auction_started"), await of(MEERA, "auction_started"), await of(FAN2, "auction_started")], [1, 1, 1], "the start: both owners and the fan, once each");
+eq((await actD("open", { player: 1 })).r, "ok", "D: Om up");
+eq((await actD("bid", { player: 1, team: 1, amount: 1000 })).r, "ok", "Kings bid");
+eq((await actD("bid", { player: 1, team: 2, amount: 1500 })).r, "ok", "Titans outbid Kings");
+eq(await of(ASHA, "auction_outbid"), 0, "no outbid notification any more");
+eq((await actD("pause")).r, "ok", "D paused");
+eq([await of(ASHA, "auction_paused"), await of(MEERA, "auction_paused"), await of(FAN2, "auction_paused")], [1, 1, 1], "paused: the owners now too");
+eq((await actD("resume")).r, "ok", "D resumed");
+eq([await of(ASHA, "auction_resumed"), await of(MEERA, "auction_resumed")], [1, 1], "back on: the owners too");
+eq((await actD("pause")).r, "ok", "paused again at once");
+eq(await of(ASHA, "auction_paused"), 1, "the 5 minutes still hold");
+eq((await actD("resume")).r, "ok", "and on");
+eq((await actD("sold", { player: 1 })).r, "ok", "Om sold to Titans");
+eq([await of(MEERA, "auction_won"), await of(FAN2, "auction_sale")], [1, 1], "a sale as before: the buyer's owner and the fan");
+const [{ t }] = await q(`select pg_get_triggerdef(oid) as t from pg_trigger where tgname = 'auction_events_alerts'`);
+ok(!/'bid'/.test(t) && /'start'/.test(t), "the trigger no longer fires on bids, and fires on the start");
+
 console.log(`auction_alerts.check: ${passed} checks passed`);
