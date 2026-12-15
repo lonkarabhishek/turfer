@@ -197,4 +197,28 @@ eq((await one(`select count(*)::int n from private.phone_links where user_id = $
 eq((await one(`select username from public.usernames where user_id = $1`, [G2])).username, "ravi_k", "the absorbed account's username, as picked");
 eq((await one(`select count(*)::int n from private.account_merges`)).n, 2, "both merges kept");
 
+// 20270115_account_merge_testers.sql: two accounts on the testers list may be merged while linking is closed.
+const FILE2 = fs.readFileSync(`${M}/20270115_account_merge_testers.sql`, "utf8");
+assert.ok(!FILE2.includes(String.fromCharCode(92)), "testers file: no backslash");
+assert.doesNotMatch(FILE2, /[\u2014\u2013]/, "testers file: no em or en dashes");
+assert.doesNotMatch(FILE2.toLowerCase(), /\b(drop|delete|truncate)\b/, "testers file: nothing destructive");
+await db.exec(FILE2);
+await db.exec(FILE2);
+passed++; // runs twice
+await db.exec(`update private.account_merge_settings set open = false`);
+const T1 = "66666666-6666-6666-6666-666666666666", T2 = "77777777-7777-7777-7777-777777777777", T3 = "88888888-8888-8888-8888-888888888888";
+await db.exec(`insert into public.users (id, name, phone, created_at) values ('${T1}', 'Tester phone', '+919800000077', now() - interval '5 days');
+insert into public.users (id, name, email, created_at) values ('${T2}', 'Tester google', 't2@example.com', now() - interval '1 day'), ('${T3}', 'Not a tester', 't3@example.com', now());
+insert into auth.users (id) values ('${T2}'), ('${T3}');`);
+eq((await prev(T1, T2)).r, "closed", "closed: two accounts not on the list");
+eq([(await openFor(T1)).open, (await openFor(T2)).open], [false, false], "closed: not open for them either");
+await db.exec(`insert into private.account_merge_testers (user_id) values ('${T1}')`);
+eq((await prev(T1, T2)).r, "closed", "closed: only one of the two on the list");
+eq((await openFor(T1)).open, true, "a tester's account is open");
+await db.exec(`insert into private.account_merge_testers (user_id) values ('${T2}')`);
+eq((await prev(T1, T2)).r, "ok", "closed: two testers may be merged");
+eq((await prev(T1, T3)).r, "closed", "a tester with someone not on the list: still closed");
+eq((await merge(T1, T2, T1, T2, T1)).r, "ok", "two testers merged");
+eq((await prev(A1, A2)).r, "ok", "the site owner's own two accounts, as before");
+
 console.log(`account_merge: ${passed} checks passed`);
