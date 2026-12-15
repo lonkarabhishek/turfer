@@ -133,6 +133,16 @@ const SECTIONS: LegalSection[] = [
           told who reported them. You can unblock someone any time in the app. Both are kept until you ask us to
           erase your account.
         </p>
+        <p id="account-merge" className="scroll-mt-24">
+          <strong>Linking your two accounts.</strong> If you have one TapTurf account opened by your phone number and
+          another opened by Google or Apple, you can link them into one from Settings in the app, after signing in
+          to both again. Everything from both moves to the older account, and you pick whose name, photo and
+          username to keep. The other account is kept and marked as merged, with no way to sign in to it, so the link
+          can be checked and a mistake looked into; where both accounts had the same thing (both in one game, say),
+          the kept account&rsquo;s stays and the other is left on the merged account. Its old username sends people
+          to the account you kept. We keep when the two were
+          linked and how many of each thing moved. One account can be linked this way once in 30 days.
+        </p>
         <p id="waitlist" className="scroll-mt-24">
           <strong>Waiting for a spot.</strong> When you join a full game&apos;s waitlist, we keep that you are waiting
           and since when, so the line goes in order, and whether we told you a spot opened. The host and other players
