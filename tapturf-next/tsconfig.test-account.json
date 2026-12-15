@@ -18,6 +18,7 @@
   },
   "files": [
     "lib/account/account.test.ts",
+    "lib/admin/userReports.test.ts",
     "lib/account/fresh.test.ts",
     "lib/account/link.test.ts",
     "lib/account/routes.test.ts",

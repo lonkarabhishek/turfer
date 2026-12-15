@@ -9,7 +9,7 @@ import { AUCTIONS_A_MONTH, moreExample } from "@/lib/auction/quota";
 // Booking requests (held for the site owner's OK): moves to the day the new section goes live.
 // 2026-12-11: the Player auctions section (2 a month, more by email, what it may cost and why).
 // 2026-12-13: deleting your account yourself (the Delete your account page and the app), erased 7 days on.
-const UPDATED = "2026-12-13";
+const UPDATED = "2026-12-15";
 const PAGE_URL = "https://www.tapturf.in/terms";
 
 export const metadata: Metadata = {
@@ -215,8 +215,12 @@ const SECTIONS: LegalSection[] = [
           <li>Don&rsquo;t post anything you don&rsquo;t have the right to share.</li>
         </ul>
         <p>
-          We can edit or remove content that breaks these rules, and we can suspend or close accounts that
-          keep breaking them.
+          <strong>Zero tolerance.</strong> TapTurf has no tolerance for objectionable content or abusive users,
+          on the website and in the app: in reviews, games and their notes, join requests, profiles, photos,
+          live scores, tournaments, auctions and anything else you post. You can report a player or their
+          content from their profile, a join request or a game page, and block them so neither of you can
+          reach the other. We look at every report within 24 hours and remove content that breaks these rules,
+          and we suspend or close the accounts of the people who posted it.
         </p>
         <p>
           Some venue pages show reviews that were posted publicly on Google Maps, clearly marked as such. They

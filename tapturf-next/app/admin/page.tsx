@@ -48,6 +48,8 @@ import { OwnerOutreach } from "@/components/admin/OwnerOutreach";
 import { OutcomeTotals } from "@/components/admin/OutcomeTotals";
 import { AccountClosures } from "@/components/admin/AccountClosures";
 import { ListingRequests } from "@/components/admin/ListingRequests";
+import { UserReports } from "@/components/admin/UserReports";
+import { REPORTS_COPY, REPORTS_FOLD_ID, REPORTS_FOLD_LINE, REPORTS_FOLD_TITLE } from "@/lib/admin/userReports";
 import { LISTING_ADMIN_COPY, LISTING_FOLD_ID, LISTING_FOLD_LINE, LISTING_FOLD_TITLE } from "@/lib/admin/listingRequests";
 import { CORPORATE_ADMIN_COPY, CORPORATE_FOLD_ID, CORPORATE_FOLD_LINE, CORPORATE_FOLD_TITLE } from "@/lib/admin/corporateRequests";
 import { CorporateRequests } from "@/components/admin/CorporateRequests";
@@ -145,6 +147,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <p className="text-[13px] text-primary-500 mb-3">Owners whose number is on the listing get in at once; approve the rest here.</p>
         <OwnerClaims />
       </AdminSection>
+
+      {/* Reported players (20270112_user_blocks.sql): reports from the app, so they are acted on within 24 hours (the terms say so). One small read in the browser, so the fold says how many are new. */}
+      <Fold id={REPORTS_FOLD_ID} title={REPORTS_FOLD_TITLE} line={REPORTS_FOLD_LINE}>
+        <p className="text-[13px] text-primary-500 mb-3">{REPORTS_COPY.intro}</p>
+        <UserReports />
+      </Fold>
 
       {/* Turfs sent in (20261208_listing_requests.sql): what people sent from Ask TapTurf's owner answer, to check and add by hand (one small read in the browser, so the fold says how many wait). */}
       <Fold id={LISTING_FOLD_ID} title={LISTING_FOLD_TITLE} line={LISTING_FOLD_LINE}>
