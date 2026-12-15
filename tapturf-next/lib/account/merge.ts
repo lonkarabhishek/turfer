@@ -20,6 +20,7 @@ import {
  * supabase/migrations/20270114_account_merge.sql. Relative imports only
  * (npm run test:account).
  *
+ *   GET  /api/account/merge/preview                                 { open }: may this account link another now
  *   POST /api/account/merge/preview { proof }                       the two accounts, side by side
  *   POST /api/account/merge { proof, name, photo, username }        the merge
  *
@@ -36,6 +37,7 @@ import {
  */
 
 const allowPreview = createAccountLimiter(10);
+const allowOpen = createAccountLimiter(20);
 const allowMerge = createAccountLimiter(5);
 
 const MAX_PROOF = 8_000;
@@ -268,4 +270,21 @@ export async function postMerge(req: Request): Promise<NextResponse> {
   if (!profile) return accountError("unavailable");
   refreshTickPage(profile);
   return accountReply({ profile, kept: keep });
+}
+
+/**
+ * GET /api/account/merge/preview: { open } for the signed-in account. Closed to everyone but the site owner until he
+ * opens it (private.account_merge_settings). A database without the file, or no account, is not open; the app shows
+ * its Settings row only when open.
+ */
+export async function mergeOpen(req: Request): Promise<NextResponse> {
+  const who = await caller(req, allowOpen);
+  if ("reply" in who) return who.reply;
+  const a = await resolveAccount(who.id);
+  if ("unavailable" in a) return accountError("unavailable");
+  if (!("ok" in a)) return accountReply({ open: false });
+  const r = await accountRpcIfThere("account_merge_open", { p_id: a.ok.id });
+  if ("missing" in r) return accountReply({ open: false });
+  if ("unavailable" in r) return accountError("unavailable");
+  return accountReply({ open: r.data.open === true });
 }

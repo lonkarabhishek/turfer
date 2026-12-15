@@ -24,7 +24,7 @@ assert.doesNotMatch(FILE, /[—–]/, "no em or en dashes");
 assert.match(FILE, /^set local lock_timeout = '5s';\n/, "starts with the lock timeout");
 eq(
   [...FILE.matchAll(/create or replace function ([a-z_.]+)/g)].map((m) => m[1]),
-  ["private.account_way", "private.account_merge_why", "private.account_merge_side", "public.account_merge_preview", "public.account_merge"],
+  ["private.account_way", "private.account_merge_why", "private.account_merge_side", "public.account_merge_preview", "public.account_merge_open", "public.account_merge"],
   "the functions it makes (none from before)",
 );
 passed += 3;
@@ -135,7 +135,10 @@ insert into public.users (id, name, email) values ('${A2}', 'Owner', 'owner@exam
 eq((await prev(P, G)).r, "closed", "not open yet: someone else's two accounts");
 eq((await prev(A1, A2)).r, "ok", "not open yet: the site owner's own two accounts");
 eq((await merge0(P, G)).r, "closed", "and the merge itself refuses, not only the preview");
+const openFor = (id, key = "k") => q(`select public.account_merge_open($1, $2) r`, [key, id]).then((r) => r[0].r);
+eq([(await openFor(P)).open, (await openFor(A1)).open, (await openFor(P, "bad")).r], [false, true, "unavailable"], "closed: open only for the site owner; the key is checked");
 await db.exec(`update private.account_merge_settings set open = true`);
+eq((await openFor(P)).open, true, "open: open for everyone");
 eq((await prev(P, G)).r, "ok", "a phone and a Google account: ok");
 eq([(await prev(P, G)).a.way, (await prev(P, G)).b.way, (await prev(P, G)).b.played, (await prev(P, G)).b.hosted], ["phone", "google", 2, 2], "each side's way in and counts");
 eq((await q(`select public.account_merge_preview('bad', $1, $2) r`, [P, G]))[0].r.r, "unavailable", "the server key is checked");

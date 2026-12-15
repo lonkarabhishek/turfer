@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   keepOf,
+  mergeOpen,
   picksOf,
   postMerge,
   previewMerge,
@@ -396,4 +397,42 @@ test("self: an old sign-in made fresh by a new token of the same sign-in, never 
     "a Google caller: a new Google sign-in of the same user",
   );
   assert.equal(net.calls("account_merge").length, 0);
+});
+
+test("open: what the database says for the caller's own account; no file or no account is not open", async () => {
+  start();
+  net.rpc.account_merge_open = () => ({ r: "ok", open: true });
+  let res = await mergeOpen(
+    req("/api/account/merge/preview", {
+      token: phoneToken({ ageS: 3600, mintS: 3590 }),
+    }),
+  );
+  assert.deepEqual(
+    [res.status, await json(res)],
+    [200, { open: true }],
+    "an old sign-in may ask",
+  );
+  assert.deepEqual(net.calls("account_merge_open")[0].args, {
+    p_key: "test-account-key",
+    p_id: PHONE_ACC,
+  });
+  start();
+  net.rpc.account_merge_open = () =>
+    Response.json(
+      { code: "PGRST202", message: "Could not find the function" },
+      { status: 404 },
+    );
+  res = await mergeOpen(
+    req("/api/account/merge/preview", { token: phoneToken() }),
+  );
+  assert.deepEqual([res.status, await json(res)], [200, { open: false }]);
+  start();
+  net.rpc.account_resolve = () => ({ r: "new", was_used: false });
+  res = await mergeOpen(
+    req("/api/account/merge/preview", { token: phoneToken() }),
+  );
+  assert.deepEqual([res.status, await json(res)], [200, { open: false }]);
+  assert.equal(net.calls("account_merge_open").length, 0);
+  res = await mergeOpen(req("/api/account/merge/preview", {}));
+  assert.equal(res.status, 401);
 });

@@ -27,7 +27,7 @@ set local lock_timeout = '5s';
 -- Google or Apple account.
 --
 -- New: tables private.account_merges and private.account_merge_settings (closed until the site owner says open); functions private.account_way, private.account_merge_why,
--- private.account_merge_side, public.account_merge_preview, public.account_merge. No function from before is replaced.
+-- private.account_merge_side, public.account_merge_open, public.account_merge_preview, public.account_merge. No function from before is replaced.
 
 do $$
 begin
@@ -144,6 +144,21 @@ end;
 $$;
 revoke all on function public.account_merge_preview(text, uuid, uuid) from public, anon, authenticated;
 grant execute on function public.account_merge_preview(text, uuid, uuid) to anon;
+
+-- Whether this account may link another one now (the app shows its Settings row only then): open to everyone, or the
+-- site owner's own account. Says nothing about any other account.
+create or replace function public.account_merge_open(p_key text, p_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if private.account_key_ok(p_key) is not true then
+    return jsonb_build_object('r', 'unavailable');
+  end if;
+  return jsonb_build_object('r', 'ok', 'open',
+    coalesce((select s.open from private.account_merge_settings s where s.id), false) or coalesce(private.email_site_owner(p_id), false));
+end;
+$$;
+revoke all on function public.account_merge_open(text, uuid) from public, anon, authenticated;
+grant execute on function public.account_merge_open(text, uuid) to anon;
 
 -- The merge. p_keep: the account that stays (the older one, chosen by the route); p_absorb: the other. p_name_from,
 -- p_photo_from, p_username_from: which of the two each comes from.
