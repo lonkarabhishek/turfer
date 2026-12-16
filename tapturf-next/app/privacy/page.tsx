@@ -973,7 +973,9 @@ const SECTIONS: LegalSection[] = [
         <li>
           A live link stops updating after 2 hours without a new score; people with the link then see the last
           score. A live score&rsquo;s scorecard is kept, so the stats of the players tagged in it make sense, until
-          you turn its link off or email us to remove it. The
+          you turn its link off or email us to remove it, or until your account is deleted, when the scorecards you
+          started are taken offline. If your name is typed on someone else&rsquo;s scorecard, use &ldquo;Remove my
+          name&rdquo; on that scorecard in the app, or email us with its link, and we take your name off it. The
           one-way hash of the network address is kept for 2 days to stop misuse.
         </li>
         <li>
