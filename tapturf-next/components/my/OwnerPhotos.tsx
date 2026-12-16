@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Camera, Check, Loader2, Plus, RotateCw } from "lucide-react";
 import { CONTACT_EMAIL, CONTACT_MAILTO } from "@/lib/contact";
 import { imageUrlForCard, normalizeImageUrl } from "@/lib/utils/images";
 import { PHOTO, ownerPhotoCount, ownerPhotoMessage, photoCountLine, photoTiles, type PhotoTile } from "@/lib/my/photoMath";
-import { addOwnerPhotos, loadOwnerPhotos, makeCover, removeOwnerPhoto, type AddPhase, type AddStep, type FileState } from "@/lib/my/photos";
+import { addOwnerPhotos, confirmPhotoRights, loadOwnerPhotos, loadPhotoRights, makeCover, removeOwnerPhoto, type AddPhase, type AddStep, type FileState } from "@/lib/my/photos";
 import type { AddResult, OwnerPhoto, OwnerPhotoList } from "@/lib/my/photoTypes";
 
 type Pending = { key: string; file: File; preview: string | null; state: FileState; reason?: string };
@@ -60,6 +61,16 @@ export function OwnerPhotos({
   onMine?: (mine: number) => void;
 }) {
   const [list, setList] = useState<OwnerPhotoList | null>(null);
+  // Photos added before the photo terms (16 Dec 2026) that wait for this owner's confirmation (20270122_owner_photo_rights.sql).
+  const [rightsWaiting, setRightsWaiting] = useState<number | null>(null);
+  const [rightsBusy, setRightsBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void loadPhotoRights(turfId).then((n) => live && setRightsWaiting(n));
+    return () => {
+      live = false;
+    };
+  }, [turfId]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -233,6 +244,30 @@ export function OwnerPhotos({
       {busy && <span hidden data-modal-open="true" />}
       <h2 className="font-display text-[22px] text-primary-900">Photos</h2>
       <p className="mt-1 text-[14px] text-primary-500">Players look at photos before they call. Add clear photos of your ground: in daylight, under lights, and from a corner so the whole turf shows.</p>
+      {rightsWaiting ? (
+        <div id="photo-rights" className="mt-3 rounded-2xl border border-accent-300 bg-accent-50 p-4">
+          <p className="text-[15px] font-semibold text-primary-900">Confirm your photos</p>
+          <p className="mt-1 text-[14px] text-primary-700">
+            You added {rightsWaiting === 1 ? "a photo" : `${rightsWaiting} photos`} to this page before our{" "}
+            <Link href="/terms#owner-photos" className="underline">terms</Link> said how they are shown. Please confirm you took {rightsWaiting === 1 ? "it" : "them"} or have the
+            right to share {rightsWaiting === 1 ? "it" : "them"}, and that anyone recognisable in {rightsWaiting === 1 ? "it" : "them"} agreed to be shown. They stay on your page meanwhile; you can remove any of them below.
+          </p>
+          <button
+            type="button"
+            disabled={rightsBusy}
+            onClick={() => {
+              setRightsBusy(true);
+              void confirmPhotoRights(turfId).then((ok) => {
+                setRightsBusy(false);
+                if (ok) setRightsWaiting(0);
+              });
+            }}
+            className={`${BTN} mt-3 bg-primary-900 hover:bg-primary-800 text-white`}
+          >
+            {rightsBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Confirm these photos
+          </button>
+        </div>
+      ) : null}
 
       {loadFailed && !list ? (
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -246,6 +281,9 @@ export function OwnerPhotos({
       ) : (
         <>
           <p className="mt-2 text-[13px] text-primary-500">{photoCountLine(grid.visible, grid.mineLive)}</p>
+          <p className="mt-1 text-[13px] text-primary-500">
+            By adding photos you confirm you have the right to share them and let TapTurf show them (<Link href="/terms#owner-photos" className="underline">terms</Link>).
+          </p>
 
           <div className="mt-3 grid grid-cols-3 md:grid-cols-4 gap-2">
             <label
