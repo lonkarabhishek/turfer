@@ -1,7 +1,7 @@
 import { accountRpcIfThere } from "../account/server";
 import { cityInfo } from "../city";
 import { cardPhotoSrc, turfPhotos, upsizeGoogleUserContent } from "../utils/images";
-import { toMeHome, type MeHome } from "./home";
+import { toMeHome, toPlayedIn, type MeHome } from "./home";
 
 /**
  * Server side of GET /api/me/home: what is on for the verified caller,
@@ -34,7 +34,11 @@ export async function meHome(userId: string, now = Date.now()): Promise<MeHome |
       return null;
     }
     if ("unavailable" in res) return null;
-    return toMeHome(res.data, photoOf, cityLabel);
+    const home = toMeHome(res.data, photoOf, cityLabel);
+    if (!home) return home;
+    // Tournaments played in (20270124_tournaments_played.sql): an extra read; none when it is missing or fails.
+    const played = await accountRpcIfThere("tournaments_played_mine", { p_user_id: userId }).catch(() => null);
+    return played && "data" in played ? { ...home, playedIn: toPlayedIn(played.data) } : home;
   } catch {
     return null;
   }

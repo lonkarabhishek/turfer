@@ -110,7 +110,28 @@ export type MeHome = {
   /** Scorecards that tag this account: live now, or finished in the last 3 days. */
   tagged: LiveItem[];
   tournaments: MyTournament[];
+  /** Tournaments this account played in (tagged in a match of it scored live), not run by it (20270124); absent before that file. */
+  playedIn?: PlayedTournament[];
 };
+
+/** A tournament played in: its card's numbers, the team the player was on and how many of its matches they played. */
+export type PlayedTournament = MyTournament & { team: string; matches: number };
+
+/** public.tournaments_played_mine's list, read without trusting it: 10 at most. */
+export function toPlayedIn(raw: unknown): PlayedTournament[] {
+  const o = obj(raw);
+  if (!o || o.r !== "ok") return [];
+  return rows(
+    o.list,
+    (x) => {
+      const t = toTournament(x);
+      const r = obj(x);
+      return t && r ? { ...t, team: line(r.team, 40), matches: count(r.matches) } : null;
+    },
+    10,
+    (x) => x.code,
+  );
+}
 
 /** GET /api/me/home. home null: it can't be read right now (before 20261223_me_home.sql too). */
 export type MeHomeResponse = { home: MeHome | null };
