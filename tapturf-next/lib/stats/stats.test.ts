@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { apply, check, derive, newMatch, type BallEvent, type BallWicket, type Match, type MatchEvent } from "../cricket/scoring";
 import { BANNED_COPY } from "../seo/defaults";
-import { FORM_MAX, NO_NUMBERS, SCORECARD_DAYS, STATS_COPY, STAT_LINES_MAX, careerOf, careerTiles, dayWords, entryLine, formOf, hasCareer, heroOf, readLine, readNumbers, readStatRows, resWord, rowLine, rowTitle, scorecardHref, type StatRow } from "./career";
+import { FORM_MAX, NO_NUMBERS, STATS_COPY, STAT_LINES_MAX, careerOf, careerTiles, dayWords, entryLine, formOf, hasCareer, heroOf, readLine, readNumbers, readStatRows, resWord, rowLine, rowTitle, scorecardHref, type StatRow } from "./career";
 import { statLines } from "./lines";
 
 /* Titans (a): Amit a1 (@amit_k), Rahul a2, Karan a3
@@ -190,10 +190,9 @@ test("form: the last five counted matches, newest first", () => {
 
 test("a match's scorecard is linked only while it is still kept", () => {
   const r = row({ on: "2026-12-01" });
-  assert.equal(SCORECARD_DAYS, 28);
   assert.equal(scorecardHref(r, "2026-12-01"), "/live/abcdefghijkl");
   assert.equal(scorecardHref(r, "2026-12-29"), "/live/abcdefghijkl");
-  assert.equal(scorecardHref(r, "2026-12-30"), null, "past 28 days the match may be cleared");
+  assert.equal(scorecardHref(r, "2027-12-30"), "/live/abcdefghijkl", "scorecards are kept: a year on it still links");
   assert.equal(scorecardHref(r, "2026-11-30"), null, "a day that has not come is no day");
   assert.equal(scorecardHref(r, "soon"), null);
 });

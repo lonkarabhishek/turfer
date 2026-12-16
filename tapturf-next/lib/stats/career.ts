@@ -260,21 +260,17 @@ export const STATS_COPY = {
   scorerNote: "With the live link on, this match counts on their TapTurf stats once it is finished.",
 } as const;
 
-/** A live link's match is cleared 30 days after its last update: a scorecard is linked a little less long. */
-export const SCORECARD_DAYS = 28;
-
 /**
- * The scorecard of a match in the player's own list, while it is still
- * kept: /live/<code>. Shown to that player alone (they were tagged in
- * it, and need to see it to say "Not me"), never on a public page. null
- * once the match is older than SCORECARD_DAYS. today: India's date.
+ * The scorecard of a match in the player's own list: /live/<code>. Shown to that player alone (they were tagged in
+ * it, and need to see it to say "Not me"), never on a public page. Scorecards are kept (20270121_live_keep_scorecards.sql;
+ * the site owner, 16 Dec 2026: "Keep forever"), so every match links to its own; one cleared before that, or turned off
+ * by its scorer, says so on its page. null for a day that has not come. today: India's date.
  */
 export function scorecardHref(row: Pick<StatRow, "code" | "on">, today: string): string | null {
   const a = Date.parse(`${row.on}T00:00:00Z`);
   const b = Date.parse(`${today}T00:00:00Z`);
   if (Number.isNaN(a) || Number.isNaN(b)) return null;
-  const days = Math.round((b - a) / 86_400_000);
-  return days >= 0 && days <= SCORECARD_DAYS ? `/live/${row.code}` : null;
+  return Math.round((b - a) / 86_400_000) >= 0 ? `/live/${row.code}` : null;
 }
 
 /** "Titans v Strikers", or what there is of it. */

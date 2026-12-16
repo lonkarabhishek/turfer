@@ -409,7 +409,7 @@ const STATES: Record<"waiting" | "stopped" | "expired" | "unavailable", { title:
   waiting: { title: "Waiting for the scorer's first update", body: "The score shows here as soon as it comes in. No need to refresh." },
   unavailable: { title: "Score will be back in a moment", body: "We could not get the score just now. This page keeps trying by itself." },
   stopped: { title: "The scorer turned this live link off", body: "If the match is still on, ask the scorer for a new link." },
-  expired: { title: "This live link has expired", body: "A live score is cleared 30 days after its last update." },
+  expired: { title: "This scorecard is no longer kept", body: "It was cleared before TapTurf started keeping scorecards. Player stats from it still count." },
 };
 
 function StateCard({ state }: { state: keyof typeof STATES }) {

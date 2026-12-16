@@ -9,7 +9,7 @@ import { AUCTIONS_A_MONTH, moreExample } from "@/lib/auction/quota";
 // Booking requests (held for the site owner's OK): moves to the day the new section goes live.
 // 2026-12-11: the Player auctions section (2 a month, more by email, what it may cost and why).
 // 2026-12-13: deleting your account yourself (the Delete your account page and the app), erased 7 days on.
-const UPDATED = "2026-12-15";
+const UPDATED = "2026-12-16";
 const PAGE_URL = "https://www.tapturf.in/terms";
 
 export const metadata: Metadata = {
@@ -203,8 +203,8 @@ const SECTIONS: LegalSection[] = [
           permission to show it on TapTurf, to edit it for length or clarity, and to keep showing it after you
           leave, with your name attached. A live score (from the Live Cricket Scorer or the Live Scoreboard) is
           different: it stops updating after 2 hours without a new score, and it is shown only to people who
-          have its link, until you turn the link off or it expires 30 days after its last update. Email us if
-          you want something removed.
+          have its link. Its scorecard is kept, so the stats of the players in it make sense, until you turn
+          the link off. Email us if you want something removed.
         </p>
         <p>Keep it honest and fair:</p>
         <ul>
@@ -233,12 +233,23 @@ const SECTIONS: LegalSection[] = [
     id: "owners",
     title: "For venue owners",
     body: (
-      <p>
-        If you own or manage a listed venue, you can ask us to correct your listing, add photos or prices, or
-        remove it, by emailing <Email /> from an address or number we can verify. Listing on TapTurf is free.
-        We may show player-reported prices and reviews alongside your own details, with a label saying where
-        they came from.
-      </p>
+      <>
+        <p>
+          If you own or manage a listed venue, you can ask us to correct your listing, add photos or prices, or
+          remove it, by emailing <Email /> from an address or number we can verify. Listing on TapTurf is free.
+          We may show player-reported prices and reviews alongside your own details, with a label saying where
+          they came from.
+        </p>
+        <p id="owner-photos" className="scroll-mt-24">
+          <strong>Photos you add to your turf.</strong> When you add photos to a turf you run on myTapturf or in
+          the TapTurf app, you confirm that you took them or have the right to share them, and that anyone
+          recognisable in them has agreed to be shown. You keep ownership of your photos. You give TapTurf a free,
+          non-exclusive, worldwide licence to store them, resize them and show them on your turf&rsquo;s page and
+          in TapTurf&rsquo;s lists, maps and search, on the website and in the app, and in links people share to
+          your turf, for as long as they are on your page. You can remove a photo on myTapturf at any time, and
+          it comes off TapTurf. If your claim ends, we may stop showing the photos you added.
+        </p>
+      </>
     ),
   },
   {

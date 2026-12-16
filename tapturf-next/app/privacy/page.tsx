@@ -206,7 +206,9 @@ const SECTIONS: LegalSection[] = [
           number and email never show there. Turning the switch off takes it off within a minute or so. While
           you run a claimed turf we email you reminders to update its free slots (see &ldquo;Emails we send
           you&rdquo; below, which also says how to turn them off). If your turf takes booking requests, we
-          email you about those too (the same section says when, and how to turn them off).
+          email you about those too (the same section says when, and how to turn them off). If you add photos
+          of your turf, we keep them with the account that added them and when, and show them as our{" "}
+          <Link href="/terms#owner-photos">Terms</Link> say (For venue owners).
         </p>
         <p id="ready-to-play" className="scroll-mt-24">
           <strong>Ready to Play, and invitations to games.</strong> On the Games page you can say you are
@@ -914,8 +916,8 @@ const SECTIONS: LegalSection[] = [
         token, which identifies you to our server, the city you picked and whether you picked it or let your
         location find it (for the city note described under &ldquo;Your city&rdquo;), that one summary when
         you create an account, the random tag with each use of a free tool, a match while its live link is on, a finished match if you are signed in (our server keeps only its scorecard), and the push address when you turn notifications on. Clearing site data in your browser removes all of it. A live link that was
-        on then stops updating, as any live link does after 2 hours without a new score, and is cleared 30 days
-        after its last update, or sooner if you email us.
+        on then stops updating, as any live link does after 2 hours without a new score; its scorecard is kept
+        until you turn the link off, or until you email us to remove it.
       </p>
     ),
   },
@@ -970,7 +972,8 @@ const SECTIONS: LegalSection[] = [
         <li>The daily counts of visits and pages opened name nobody and are kept as totals.</li>
         <li>
           A live link stops updating after 2 hours without a new score; people with the link then see the last
-          score. A live score is cleared when you turn its link off, or 30 days after its last update. The
+          score. A live score&rsquo;s scorecard is kept, so the stats of the players tagged in it make sense, until
+          you turn its link off or email us to remove it. The
           one-way hash of the network address is kept for 2 days to stop misuse.
         </li>
         <li>
