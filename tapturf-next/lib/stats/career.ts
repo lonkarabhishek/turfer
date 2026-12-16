@@ -207,6 +207,20 @@ function kindLines(rows: readonly StatRow[]): KindLine[] | undefined {
   return [...by.values()].sort((a, b) => (a.kind === null ? 1 : 0) - (b.kind === null ? 1 : 0) || b.matches - a.matches);
 }
 
+/**
+ * The whole career for each type of cricket played (only typed matches; a match with no type counts in the totals
+ * alone), most matches first: what a stats filter shows when one type is picked (the site owner, 16 Dec 2026:
+ * "Instead of this, give nice filter ... For stats"). Absent when no counted match has a type.
+ */
+export function careersByKind(rows: readonly StatRow[]): { kind: MatchKind; career: Career }[] | undefined {
+  const kinds = [...new Set(rows.filter((x) => !x.hidden && x.kind).map((x) => x.kind as MatchKind))];
+  if (!kinds.length) return undefined;
+  return kinds
+    .map((kind) => ({ kind, career: careerOf(rows.filter((x) => x.kind === kind)) }))
+    .filter((x) => x.career.matches > 0)
+    .sort((a, b) => b.career.matches - a.career.matches);
+}
+
 /** "8 matches · 210 runs · 6 wickets". */
 export function kindLineWords(l: KindLine): string {
   return [count(l.matches, "match", "matches"), count(l.runs, "run"), count(l.wickets, "wicket")].join(" · ");

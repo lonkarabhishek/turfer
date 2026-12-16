@@ -1,4 +1,5 @@
 import type { Career } from "../stats/career";
+import type { MatchKind } from "../cricket/kind";
 import type { Imported } from "../stats/imported";
 import type { PublicPassport } from "./passport";
 import type { FoundProfile, PublicProfile } from "./publicProfile";
@@ -27,6 +28,8 @@ export type ProfileApiBody =
       profile: PublicProfile;
       passport: PublicPassport | null;
       career: Career | null;
+      /** The career for each type of cricket played (lib/stats/career.ts careersByKind), for the app's stats filter. */
+      careerByKind?: { kind: MatchKind; career: Career }[];
       imported: Imported | null;
       founding: boolean;
     }
@@ -36,7 +39,7 @@ export type ProfileApiBody =
 export type ProfileApiDeps = {
   read: (username: string) => Promise<FoundProfile>;
   passport: (username: string) => Promise<PublicPassport | null>;
-  cricket: (username: string) => Promise<{ career: Career | null; imported: Imported | null }>;
+  cricket: (username: string) => Promise<{ career: Career | null; imported: Imported | null; careerByKind?: { kind: MatchKind; career: Career }[] }>;
   founding: (username: string) => Promise<boolean>;
 };
 
@@ -68,12 +71,12 @@ export async function profileApiAnswer(raw: string, deps: ProfileApiDeps): Promi
   // Each of these is the page's own read and never throws (a failed one is null, as on the page); the catches are belt and braces.
   const [passport, cricket, founding] = await Promise.all([
     deps.passport(u).catch(() => null),
-    deps.cricket(u).catch(() => ({ career: null, imported: null })),
+    deps.cricket(u).catch(() => ({ career: null, imported: null, careerByKind: undefined })),
     deps.founding(u).catch(() => false),
   ]);
   return {
     status: 200,
-    body: { profile: { u, name: shown, photo, since, verified }, passport, career: cricket.career, imported: cricket.imported, founding: founding === true },
+    body: { profile: { u, name: shown, photo, since, verified }, passport, career: cricket.career, ...(cricket.careerByKind ? { careerByKind: cricket.careerByKind } : {}), imported: cricket.imported, founding: founding === true },
     headers: kept,
   };
 }
