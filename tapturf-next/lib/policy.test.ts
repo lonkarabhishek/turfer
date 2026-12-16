@@ -32,7 +32,7 @@ test("cricket stats: the policy says what is kept, what is public and how to tak
   assert.match(para, /&ldquo;Not me&rdquo; on any of them takes it out of your stats/);
   assert.match(para, /Only a tag counts: a name that is only typed is nobody&rsquo;s stats/);
   assert.match(para, /Turn off &ldquo;Let others find and tag me&rdquo; and nobody can tag you, so nothing new is added/);
-  assert.match(para, /each with a link to its scorecard for about four weeks \(while we still keep it\)/);
+  assert.match(para, /each with a link to its scorecard\s+\(kept until its scorer turns the link off\)/);
   // No new site-wide notice for it (the site owner's call); the policy's date moves.
   assert.equal(PRIVACY_NOTICE.id, "2026-12-02-ads");
   assert.equal(PRIVACY_UPDATED, "2026-12-16");

@@ -320,8 +320,8 @@ const SECTIONS: LegalSection[] = [
           they are as right as the scoring was. You are told in the app when a match is added (a few times a
           day at most). Your public profile shows the totals: matches, runs, average, strike rate, highest
           score, wickets, economy, catches and the like. Totals only, never which match, which side or which
-          day. Your Me tab lists the matches themselves, to you alone, each with a link to its scorecard for
-          about four weeks (while we still keep it), and &ldquo;Not me&rdquo; on any of them
+          day. Your Me tab lists the matches themselves, to you alone, each with a link to its scorecard
+          (kept until its scorer turns the link off), and &ldquo;Not me&rdquo; on any of them
           takes it out of your stats (you can count it again). Only a tag counts: a name that is only typed is
           nobody&rsquo;s stats, and a match kept on the scorer&rsquo;s phone with no live link is never
           counted. Turn off &ldquo;Let others find and tag me&rdquo; and nobody can tag you, so nothing new is
@@ -368,8 +368,8 @@ const SECTIONS: LegalSection[] = [
           TapTurf&rsquo;s team sees it. Your Me tab lists the live matches and tournaments you started, to
           you alone. If you tag players with their TapTurf usernames,
           those usernames go with the match, and once a cricket match is finished each tagged player&rsquo;s
-          numbers from it go to their own cricket stats (see &ldquo;Cricket stats&rdquo; above), and for about
-          four weeks each tagged player can open that match&rsquo;s scorecard from their own Me tab, even if
+          numbers from it go to their own cricket stats (see &ldquo;Cricket stats&rdquo; above), and each
+          tagged player can open that match&rsquo;s scorecard from their own Me tab, even if
           you made its link private. While you follow a live score, your browser joins a count of
           people watching it. Nothing about you is sent. Opening a live score also adds one to its view count (and,
           once a day per browser, to its count of viewers), which identifies nobody and is kept after the match is cleared.
