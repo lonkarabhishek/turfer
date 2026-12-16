@@ -204,7 +204,10 @@ const SECTIONS: LegalSection[] = [
           leave, with your name attached. A live score (from the Live Cricket Scorer or the Live Scoreboard) is
           different: it stops updating after 2 hours without a new score, and it is shown only to people who
           have its link. Its scorecard is kept, so the stats of the players in it make sense, until you turn
-          the link off. Email us if you want something removed.
+          the link off. The scorer of a match and the organiser of a tournament or an auction can delete it
+          after typing Delete to confirm: it is deleted at once and cannot be undone, the stats of the players
+          in a deleted match go with it, and a deleted tournament takes its matches with it. Email us if you
+          want something removed.
         </p>
         <p>Keep it honest and fair:</p>
         <ul>

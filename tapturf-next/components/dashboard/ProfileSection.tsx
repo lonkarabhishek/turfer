@@ -9,6 +9,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { errorOf, patchMe, profileOf } from "@/lib/account/client";
 import { AVAILABILITY_TEXT, useUsernameCheck, usernameSavable } from "@/components/account/useUsernameCheck";
 import { TagSwitch } from "@/components/account/TagSwitch";
+import { ScorerNameSwitch } from "@/components/account/ScorerNameSwitch";
 import { AssignedUsernameCard, assignedCardShown } from "@/components/account/AssignedUsernameCard";
 import { settleUsername, takeUsernameEdit, useAssignedUsername } from "@/components/account/useAssignedUsername";
 import { ASSIGNED_WORDS } from "@/lib/account/assigned";
@@ -384,6 +385,7 @@ export function ProfileSection({ user, onEditPhoto }: { user: AppUser; onEditPho
               See your public profile
             </Link>
           )}
+          <ScorerNameSwitch />
         </div>
 
         {/* Phone */}

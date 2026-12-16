@@ -26,6 +26,7 @@
     "lib/live/views.test.ts",
     "lib/live/browse.test.ts",
     "lib/admin/liveListing.test.ts",
-    "lib/live/remove.test.ts"
+    "lib/live/remove.test.ts",
+    "lib/live/deleteItems.test.ts"
   ]
 }

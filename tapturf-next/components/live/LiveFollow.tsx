@@ -28,6 +28,7 @@ import { liveAskChips } from "@/lib/ask/live";
 import type { LiveTournament } from "@/lib/tournament/scorecard";
 import { TournamentBanner } from "./TournamentBanner";
 import { OwnerDelete } from "./OwnerDelete";
+import { ScoredBy } from "./ScoredBy";
 import { REMOVE_LIVE_COPY } from "@/lib/live/remove";
 import { matchName } from "@/lib/tournament/scorecard";
 
@@ -340,6 +341,7 @@ export function LiveFollow({ code, initial, serverNow, tournament = null }: { co
         <div className="px-3 py-2.5 sm:px-1 space-y-2">
           {updatedAt !== null && <Freshness status={status} updatedAt={updatedAt} pause={pause} serverNow={serverNow} frozenAt={frozenAt} />}
           {views !== null && views > 0 && <p className="text-[13px] text-primary-500 tabular-nums">{viewsLabel(views)}</p>}
+          <ScoredBy code={code} />
           {trouble && (
             <p role="status" className="text-[13px] font-semibold text-red-700">
               Can&rsquo;t get the latest score. Trying again.

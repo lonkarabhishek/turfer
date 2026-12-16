@@ -114,5 +114,6 @@ test("only its starter is ever offered Delete, and the server decides again", ()
 
 test("the privacy page says a scorecard can be deleted, by whom, and what goes", () => {
   const page = read("app/privacy/page.tsx").replace(/\s+/g, " ");
-  assert.match(page, /You can delete a live scorecard from its own page: on the phone that scored it, or from any phone signed in to the account you started it with\. The match is cleared from our server at once and the link says it was turned off; the scoring tool keeps its own copy in the browser that scored it\./);
+  // 16 Dec 2026 ("Delete stats too"): deleting now takes the players' stats with it (lib/live/deleteItems.ts).
+  assert.match(page, /You can delete a live scorecard you scored: on the phone that scored it, or from any phone signed in to the account you started it with, after typing Delete to confirm\. It is deleted at once, with no waiting period and no way to undo it: the scorecard is cleared from our server, every player&rsquo;s stats from that match are deleted too/);
 });
