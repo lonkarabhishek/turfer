@@ -1,3 +1,4 @@
+import { readKind, type MatchKind } from "../cricket/kind";
 import { readNameTags, type NameTag } from "../cricket/nameTags";
 import { TOURNAMENT_CODE_RE, TOURNAMENT_SECRET_RE } from "./types";
 
@@ -84,6 +85,8 @@ export type ScoreHandoff = {
   /** Of those players, the ones the auction links to a public TapTurf profile (lib/auction/squads.ts squadProfiles): the scorer tags them as the match starts, so it counts on their stats. */
   profilesA?: NameTag[];
   profilesB?: NameTag[];
+  /** The tournament's kind of cricket (lib/cricket/kind.ts), when it said one: the scorer's setup starts with it. */
+  kind?: MatchKind;
   /** Set by the scorer: the match it made for this fixture, and the live code once the fixture is linked to it. */
   matchId?: string;
   linked?: string;
@@ -120,6 +123,7 @@ export function readHandoff(raw: string | null): ScoreHandoff | null {
       home: team(o.home),
       away: team(o.away),
       at: o.at,
+      ...(readKind(o.kind) ? { kind: readKind(o.kind)! } : {}),
       ...(readNames(o.playersA) ? { playersA: readNames(o.playersA) as string[] } : {}),
       ...(readNames(o.playersB) ? { playersB: readNames(o.playersB) as string[] } : {}),
       ...(readNameTags(o.profilesA).length ? { profilesA: readNameTags(o.profilesA) } : {}),

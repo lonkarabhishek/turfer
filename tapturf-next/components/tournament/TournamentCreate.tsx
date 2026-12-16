@@ -7,6 +7,7 @@ import { CalendarDays, ChevronDown, Loader2, Plus, Radio, Trash2, Trophy } from 
 import { useAuth } from "@/components/auth/AuthProvider";
 import { trackTool } from "@/lib/analytics/tools";
 import { fixtureCount, makeFixtures } from "@/lib/tournament/fixtures";
+import { KindPicker, useLastKind } from "@/components/tools/scorer/KindPicker";
 import { DRAFT_KEY, SIGN_IN_COPY, draftSettings, readDraft, writeDraft, type Draft } from "@/lib/tournament/draft";
 import { whenLabel } from "@/lib/tournament/format";
 import { readCreate, readShort, teamRange } from "@/lib/tournament/payload";
@@ -78,6 +79,8 @@ export function TournamentCreate() {
   const [triFinal, setTriFinal] = useState<boolean>(TRI_FINAL_DEFAULT);
   // The awards it gives: all of them unless the organiser takes one off (lib/tournament/awards.ts).
   const [awards, setAwards] = useState<AwardKey[]>([...AWARDS_DEFAULT]);
+  // What kind of cricket every match is (lib/cricket/kind.ts): the scorer's own last choice to start with.
+  const [cricket, setCricket] = useLastKind(null);
   const [series, setSeries] = useState(3);
   const [teams, setTeams] = useState<TeamRow[]>(() => teamsFor("playoffs", Array.from({ length: 5 }, () => ({ name: "", short: "" }))));
   const [overs, setOvers] = useState(6);
@@ -195,7 +198,7 @@ export function TournamentCreate() {
   };
 
   /** The form as it stands, as a draft keeps it. */
-  const form = (): Draft => ({ name, kind, legs, ...(each !== null ? { each } : {}), playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed, awards });
+  const form = (): Draft => ({ name, kind, legs, ...(each !== null ? { each } : {}), playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed, awards, cricket });
 
   /** Off to sign in, with the form kept for the way back. */
   const signInFirst = () => {
@@ -218,8 +221,8 @@ export function TournamentCreate() {
 
   // The settings the form comes to (lib/tournament/draft.ts draftSettings: the one place that works them out, for this screen and for the setup helper's preview).
   const settings: Settings = useMemo(
-    () => draftSettings({ name: "", kind, legs, ...(each !== null ? { each } : {}), playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed, awards }),
-    [kind, legs, each, series, playoffs, triFinal, overs, points, venue, starts, ends, listed, awards, teams],
+    () => draftSettings({ name: "", kind, legs, ...(each !== null ? { each } : {}), playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed, awards, cricket }),
+    [kind, legs, each, series, playoffs, triFinal, overs, points, venue, starts, ends, listed, awards, teams, cricket],
   );
   const counts = fixtureCount(settings, teams.length);
   // Overs that are not one of the five (the setup helper can set any from 1 to 50) are shown among them.
@@ -403,6 +406,8 @@ export function TournamentCreate() {
         </div>
         <p className="mt-1.5 text-[12px] text-primary-400">The live scorer starts with these; a side bowled out counts the full overs for NRR.</p>
       </div>
+
+      <KindPicker value={cricket} onChange={setCricket} note="Every match takes it, and players' stats are kept apart by type. You can skip it." />
 
       <AwardChoices format={settings.format} value={awards} onChange={setAwards} note={AWARDS_COPY.setup} disabled={busy} />
 

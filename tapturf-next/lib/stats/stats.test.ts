@@ -228,3 +228,22 @@ test("words", () => {
   for (const re of BANNED_COPY) assert.ok(!re.test(said), said);
   assert.ok(!said.includes("!"));
 });
+
+import { careerOf as careerByKindOf, kindLineWords, readStatRows as readRowsByKind } from "./career";
+
+test("totals by kind of cricket", () => {
+  const row = (code: string, k: unknown, r: number, w: number, hidden = false) => ({ code, match: "m1", on: "2026-12-10", r, w, bi: 1, b: 10, wi: 1, wb: 6, k, hidden });
+  const rows = readRowsByKind([row("aaaaaaaaaaaa", "box-overarm", 30, 1), row("bbbbbbbbbbbb", "box-overarm", 20, 2), row("cccccccccccc", null, 5, 0), row("dddddddddddd", "open-tennis", 40, 0), row("eeeeeeeeeeee", "open-tennis", 99, 9, true), row("ffffffffffff", "nonsense", 1, 0)]);
+  const c = careerByKindOf(rows);
+  assert.deepEqual(
+    c.byKind?.map((k) => [k.label, k.matches, k.runs, k.wickets]),
+    [
+      ["Turf (box cricket) · Overarm", 2, 50, 3],
+      ["Open ground · Tennis ball", 1, 40, 0],
+      ["Type not set", 2, 6, 0],
+    ],
+    "most matches first, no type last; a hidden match counts nowhere; an unknown value is no type",
+  );
+  assert.equal(kindLineWords(c.byKind![0]), "2 matches · 50 runs · 3 wickets");
+  assert.equal(careerByKindOf(readRowsByKind([row("aaaaaaaaaaaa", null, 1, 0)])).byKind, undefined, "nothing typed: no breakdown");
+});

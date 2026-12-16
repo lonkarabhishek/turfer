@@ -1,3 +1,4 @@
+import type { MatchKind } from "../cricket/kind";
 import type { Innings, PointsConfig, ResultChoice } from "../cricket/nrr";
 import type { Awards } from "./awards";
 import type { ActivityWire } from "./activity";
@@ -123,6 +124,8 @@ export type Settings = {
   listed?: boolean;
   /** Matches with overs of their own, fixture id to overs a side (lib/tournament/overs.ts). Absent: every match has the tournament's. */
   fixtureOvers?: Record<string, number>;
+  /** What kind of cricket (lib/cricket/kind.ts), for every match of it: its scorecards take it. Absent: never said. */
+  kind?: MatchKind;
   /** Each team's owner and whether the owner also plays, by team id (lib/tournament/owners.ts). Absent: no owner named. */
   owners?: Record<string, { name: string; plays: boolean; u?: string }>;
   /**

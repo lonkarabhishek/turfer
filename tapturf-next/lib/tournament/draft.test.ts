@@ -158,5 +158,12 @@ test("a league's matches per team goes through the sign-in with the rest of the 
   const series = draftSettings({ ...FORM, kind: "bilateral", series: 5, teams: FORM.teams.slice(0, 2), ends: "2026-12-09" });
   assert.deepEqual([series.format, series.matches, series.playoffs, series.ends], ["bilateral", 5, "none", "2026-12-09"]);
   // The create screen sends exactly this.
-  assert.match(read("components/tournament/TournamentCreate.tsx"), /\(\) => draftSettings\(\{ name: "", kind, legs, \.\.\.\(each !== null \? \{ each \} : \{\}\), playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed, awards \}\),/);
+  assert.match(read("components/tournament/TournamentCreate.tsx"), /\(\) => draftSettings\(\{ name: "", kind, legs, \.\.\.\(each !== null \? \{ each \} : \{\}\), playoffs, triFinal, series, teams, overs, points, venue, starts, ends, listed, awards, cricket \}\),/);
+});
+
+test("the kind of cricket goes through a draft and into the settings", () => {
+  assert.equal(readDraft(writeDraft({ ...FORM, cricket: "box-overarm" }, NOW), NOW)?.cricket, "box-overarm");
+  assert.equal(draftSettings({ ...FORM, cricket: "box-overarm" }).kind, "box-overarm");
+  assert.equal(draftSettings({ ...FORM, cricket: null }).kind, undefined);
+  assert.equal(readDraft(writeDraft({ ...FORM, cricket: "moon" as never }, NOW), NOW)?.cricket, undefined, "an unknown value is dropped");
 });

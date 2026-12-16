@@ -1,5 +1,6 @@
 // Relative, not "@/": test:scorer compiles the engine on its own with plain tsc.
 import { isTag, readTag, type Tag } from "../account/tag";
+import { readKind, type MatchKind } from "./kind";
 import { BALLS_PER_OVER, formatOvers, formatRate, runRate } from "./overs";
 
 export type { Tag } from "../account/tag";
@@ -90,6 +91,8 @@ export type MatchSetup = {
   /** Tournament or series name, optional. */
   title: string;
   venue: string;
+  /** What kind of cricket (lib/cricket/kind.ts): left out when it was never said. */
+  kind?: MatchKind;
 };
 
 /** What the setup screen hands newMatch. Everything is optional. */
@@ -107,6 +110,7 @@ export type SetupInput = {
   players?: Partial<Record<Side, string[]>>;
   title?: string;
   venue?: string;
+  kind?: MatchKind | null;
 };
 
 export type Match = {
@@ -681,6 +685,7 @@ export function normalizeSetup(input: SetupInput | MatchSetup = {}): MatchSetup 
     players: { a: asRoster("a"), b: asRoster("b") },
     title: cleanName(input.title, 48),
     venue: cleanName(input.venue, 48),
+    ...(readKind(input.kind) ? { kind: readKind(input.kind)! } : {}),
   };
 }
 
@@ -824,6 +829,7 @@ function readSetup(x: Obj): MatchSetup {
     players: { a: readRoster(players.a), b: readRoster(players.b) },
     title: readName(x.title, 48),
     venue: readName(x.venue, 48),
+    ...(readKind(x.kind) ? { kind: readKind(x.kind)! } : {}),
   };
 }
 

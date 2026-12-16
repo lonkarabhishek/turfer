@@ -4,6 +4,8 @@ import { useState } from "react";
 import { ChevronDown, Play } from "lucide-react";
 import { DEFAULT_RULES, newMatch, type Match, type Rules, type Side } from "@/lib/cricket/scoring";
 import { Field, NumberInput, PrimaryButton, Segmented, TextInput } from "../inputs";
+import { KindPicker, useLastKind } from "./KindPicker";
+import type { MatchKind } from "@/lib/cricket/kind";
 
 const OVERS = [5, 6, 8, 10, 20];
 const PLAYERS = [6, 8, 11];
@@ -98,7 +100,7 @@ export function Setup({
   onStart: (m: Match, live: SetupLive) => void;
   initialVenue?: string;
   /** A live tournament's fixture ("Score live"): its teams, overs and title filled in. */
-  initial?: { teamA: string; teamB: string; overs: number; title: string; /** Who bats first, when the toss already decided it. */ first?: Side; /** Each side's players, from the tournament's auction squads: the name lists start with them. */ namesA?: string[]; namesB?: string[] };
+  initial?: { teamA: string; teamB: string; overs: number; title: string; /** Who bats first, when the toss already decided it. */ first?: Side; /** Each side's players, from the tournament's auction squads: the name lists start with them. */ namesA?: string[]; namesB?: string[]; /** The tournament's kind of cricket, when it said one. */ kind?: MatchKind | null };
   live?: { on: boolean; keepFrom: string | null; loginFirst?: boolean };
 }) {
   const [teamA, setTeamA] = useState(initial?.teamA ?? "Team A");
@@ -120,6 +122,7 @@ export function Setup({
   const [namesB, setNamesB] = useState(() => (initial?.namesB ?? []).join("\n"));
   const [title, setTitle] = useState(initial?.title ?? "");
   const [venue, setVenue] = useState(initialVenue);
+  const [kind, setKind] = useLastKind(initial?.kind ?? null);
   // Until they choose, follow the page: on from a game reminder, or when the last match's link is going.
   const [liveChoice, setLiveChoice] = useState<boolean | null>(null);
   const liveOn = !!live && (liveChoice ?? (live.on || !!live.keepFrom));
@@ -141,6 +144,7 @@ export function Setup({
         players: { a: names(namesA), b: names(namesB) },
         title,
         venue,
+        kind,
       }),
       { on: !!live && liveOn, keep: !!live?.keepFrom && liveOn && keep },
     );
@@ -167,6 +171,8 @@ export function Setup({
           <input id="ls-b" value={teamB} onChange={(e) => setTeamB(e.target.value.slice(0, 32))} onFocus={(e) => e.currentTarget.select()} maxLength={32} autoComplete="off" className="w-full h-12 px-3.5 rounded-xl bg-primary-50 border border-primary-200 text-[16px] font-semibold text-primary-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40 focus:bg-white" />
         </Field>
       </div>
+
+      <KindPicker value={kind} onChange={setKind} note={initial?.kind ? "Set by the tournament." : undefined} />
 
       <NumberChips label="Overs a side" value={overs} onChange={setOvers} presets={OVERS} max={50} id="ls-overs" unit="overs" cols="grid-cols-3 sm:grid-cols-6" />
       <NumberChips label="Players a side" value={players} onChange={setPlayers} presets={PLAYERS} max={30} id="ls-players" unit="players" cols="grid-cols-[1fr_1fr_1fr_auto]" />
