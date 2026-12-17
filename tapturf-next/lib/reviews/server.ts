@@ -1,3 +1,4 @@
+import { abuseInValue, abuseResponse } from "../moderation/refuse";
 import type { NextResponse } from "next/server";
 import { accountError, accountReply, caller } from "../account/route";
 import { accountRpc, accountRpcIfThere, createAccountLimiter, readSmallJson, resolveAccount } from "../account/server";
@@ -87,6 +88,7 @@ export async function postReview(req: Request): Promise<NextResponse> {
   if ("bad" in p) return accountError("bad");
   // What review_save would refuse, refused here as it would answer: the sheet reads it the same.
   if ("contact" in p) return accountReply({ reason: "contact_info", field: p.contact }, "bad");
+  if (abuseInValue(p.ok)) return abuseResponse();
   const { turf_id, ...report } = p.ok;
   const res = await accountRpc("review_save", { p_user_id: w.userId, p_turf_id: turf_id, p_report: report });
   if ("unavailable" in res) return accountError("unavailable");

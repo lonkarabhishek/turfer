@@ -1,4 +1,5 @@
 import type { NextResponse } from "next/server";
+import { abuseInValue, abuseReply, abuseResponse } from "../moderation/refuse";
 import { accountError, accountReply, caller } from "../account/route";
 import { accountRpcIfThere, createAccountLimiter, readSmallJson, resolveAccount, type Rpc } from "../account/server";
 import { cleanVenueName } from "../utils/bookingApps";
@@ -196,6 +197,8 @@ export async function postGame(req: Request): Promise<NextResponse> {
   // Bytes, not characters: a 200-character address in Devanagari is 600.
   const p = parseCreate(await readSmallJson(req, 8_000));
   if ("bad" in p) return accountReply({ field: p.bad }, "bad");
+  const abusive = abuseReply(p.ok);
+  if (abusive) return abusive;
   const off = (await venueOff(p.ok)) ?? (await confirmedOff(p.ok));
   if (off) return off;
   return run("game_create", { p_user_id: w.userId, p_game: p.ok }, (d) => ({ r: "ok", game: d.game }));
@@ -247,6 +250,8 @@ export async function patchGame(req: Request, gameId: string): Promise<NextRespo
   if (!isUuid(gameId)) return accountError("bad");
   const p = parseChanges(await readSmallJson(req, 8_000));
   if ("bad" in p) return accountReply({ field: p.bad }, "bad");
+  const abusive = abuseReply(p.ok);
+  if (abusive) return abusive;
   const off = (await venueOff(p.ok)) ?? (await confirmedOff(p.ok));
   if (off) return off;
   // Once the database has updates (20261118_game_updates.sql) the note the game went up with is not edited any
@@ -417,6 +422,7 @@ export async function postGameUpdate(req: Request, gameId: string): Promise<Next
   // Bytes, not characters: 300 characters of Devanagari are 900.
   const body = await readSmallJson(req, 2_000);
   if (!body || updateProblem(body.text) !== null || Object.keys(body).some((k) => k !== "text")) return accountReply({ field: "text" }, "bad");
+  if (abuseInValue(body.text)) return abuseResponse();
   const res = await accountRpcIfThere("game_update_post", { p_user_id: w.userId, p_game_id: gameId.toLowerCase(), p_text: (body.text as string).trim() });
   if ("missing" in res) return UPDATES_OFF();
   if ("unavailable" in res) return accountError("unavailable");
@@ -463,6 +469,8 @@ export async function postSeries(req: Request): Promise<NextResponse> {
   if ("reply" in w) return w.reply;
   const p = parseSeries(await readSmallJson(req, 10_000));
   if ("bad" in p) return accountReply({ field: p.bad }, "bad");
+  const abusive = abuseReply(p.ok.game);
+  if (abusive) return abusive;
   const off = (await venueOff(p.ok.game)) ?? (await confirmedOff(p.ok.game));
   if (off) return off;
   return runSeries("game_series_create", { p_user_id: w.userId, p_game: p.ok.game, p_repeat: p.ok.repeat }, (d) => ({
@@ -519,6 +527,7 @@ export async function postGameRequest(req: Request, gameId: string): Promise<Nex
   const body = await readSmallJson(req, 2_000);
   const note = parseNote(body?.note);
   if (!body || "bad" in note) return accountReply({ field: "note" }, "bad");
+  if (abuseInValue(note.ok)) return abuseResponse();
   // A block either way between the caller and the host (20270112_user_blocks.sql): said plainly, never who blocked whom.
   // The database refuses the row anyway; before that file there is nothing to ask and the request goes on as before.
   const blocked = await accountRpcIfThere("user_block_check", { p_user_id: w.userId, p_game_id: gameId.toLowerCase() });

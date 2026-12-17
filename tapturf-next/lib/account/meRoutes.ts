@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { abuseInValue, abuseResponse } from "../moderation/refuse";
 import type { NextResponse } from "next/server";
 import { cityNote, uncuratedPick } from "./city";
 import type { Identity } from "./identity";
@@ -123,6 +124,7 @@ export async function patchMe(req: Request): Promise<NextResponse> {
   ) {
     return accountError("bad");
   }
+  if (abuseInValue([name, username])) return abuseResponse();
 
   const me = await resolveAccount(who.id);
   if ("unavailable" in me) return accountError("unavailable");

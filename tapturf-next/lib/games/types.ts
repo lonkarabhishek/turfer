@@ -137,7 +137,7 @@ export type SeriesInfo = Pick<GameSeries, "id" | "rule" | "starts_on" | "ends" |
  * others: a game played with other people can't be deleted (players: how many);
  * remove_off: the database deletes no games yet (before 20261122_game_remove.sql).
  */
-export type GameRefusal = "gone" | "not_host" | "own" | "closed" | "full" | "joined" | "pending" | "answered" | "too_few" | "venue" | "many" | "not_ready" | "venue_off" | "confirmed_off" | "updates_off" | "updates_full" | "others" | "remove_off";
+export type GameRefusal = "gone" | "not_host" | "own" | "closed" | "full" | "joined" | "pending" | "answered" | "too_few" | "venue" | "many" | "not_ready" | "venue_off" | "confirmed_off" | "updates_off" | "updates_full" | "others" | "remove_off" | "abusive_text";
 
 export type GameErrorBody = { error: string; reason?: GameRefusal; field?: string; players?: number; status?: string };
 

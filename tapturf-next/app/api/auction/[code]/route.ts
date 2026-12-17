@@ -1,3 +1,4 @@
+import { abuseInValue, abuseResponse } from "@/lib/moderation/refuse";
 import { NextResponse } from "next/server";
 import { liveIpHash, readLiveBody } from "@/lib/live/server";
 import { verifyAuctionCode } from "@/lib/auction/codes";
@@ -57,6 +58,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const parsed = readOp(read.body);
   if ("error" in parsed) return reply({ error: "bad", field: parsed.field });
   const { secret, op } = parsed.ok;
+  if (abuseInValue(op)) return abuseResponse();
   const done = await actAuction(code, secret, op);
   if ("error" in done) {
     // A refusal can still have moved the auction (the clock closed a lot on the way in): every page is told.

@@ -1,5 +1,6 @@
 "use client";
 
+import { ABUSE_MESSAGE } from "@/lib/moderation/abuse";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -162,7 +163,7 @@ export function UsernamePrompt() {
       const e = errorOf(a);
       if (e) {
         if (p) applyProfile(p);
-        setError(SAVE_ERROR[e] ?? "Couldn't save. Please try again.");
+        setError(SAVE_ERROR[e] ?? (String(e) === ABUSE_MESSAGE ? ABUSE_MESSAGE : "Couldn't save. Please try again."));
         return;
       }
       if (userId) markAsked(userId);

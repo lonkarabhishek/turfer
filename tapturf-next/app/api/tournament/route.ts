@@ -1,3 +1,4 @@
+import { abuseInValue, abuseResponse } from "@/lib/moderation/refuse";
 import { NextResponse } from "next/server";
 import { bearerToken } from "@/lib/account/identity";
 import { liveIpHash, liveSigner, readLiveBody } from "@/lib/live/server";
@@ -52,6 +53,7 @@ export async function POST(req: Request) {
   if ("error" in read) return reply({ error: "bad", field: read.error === "too_big" ? "size" : "body" }, 400);
   const input = readCreate(read.body);
   if ("error" in input) return reply({ error: "bad", field: input.field }, 400);
+  if (abuseInValue(input.ok)) return abuseResponse();
   // A turf session started from a game: its own code (gameTournamentCode), for the game's host or a player in it.
   const game = (read.body as { game?: unknown } | null)?.game;
   let fixed: string | undefined;
