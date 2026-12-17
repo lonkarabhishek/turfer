@@ -741,7 +741,10 @@ const SECTIONS: LegalSection[] = [
           cricket stats as totals and, if you added them, the numbers you declared from CricHeroes with your
           CricHeroes link (see &ldquo;Cricket stats&rdquo;, &ldquo;If you bring your numbers from CricHeroes&rdquo; and &ldquo;Your username and public profile&rdquo; above), unless
           you turn off &ldquo;Let others find and tag me&rdquo;. Your phone number and email are never shown
-          there.
+          there. From 17 December 2026 it also shows the tournament awards and titles you won (MVP, best batter
+          and the like, and Champions with your team) in finished tournaments you played in, where a scorecard or
+          the tournament&rsquo;s auction carries your username: the same awards the tournament&rsquo;s own page
+          shows by name.
         </p>
         <p id="tick" className="scroll-mt-24">
           <strong>The verified tick.</strong> When you have confirmed both your phone number (with a one-time
