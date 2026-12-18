@@ -1,4 +1,5 @@
 import { cleanText } from "./payload";
+import { PHOTO_LINK_HEADING, photoLinkOf } from "./photoLink";
 import { MAX_AMOUNT, MAX_IMPORT, NOTE_MAX, PLAYER_MAX, SET_MAX, STAT_MAX, type PlayerInput, type Role } from "./types";
 import type { Cell } from "./xlsx";
 
@@ -7,8 +8,11 @@ import type { Cell } from "./xlsx";
  * players to add. The first row may be headings, in any order and in
  * everyday words ("Player Name", "Base Price", "Category"); with no
  * headings the columns are name, role, base price, set. A row that cannot
- * be a player is skipped and said so, never guessed. Pure, relative
- * imports only (npm run test:auction).
+ * be a player is skipped and said so, never guessed. A "Photo Link" column
+ * (photoLink.ts) gives a web link to the player's picture: it is read here
+ * and fetched after the players are added, and a link that cannot be used
+ * costs the player only the photo, never their row. Pure, relative imports
+ * only (npm run test:auction).
  */
 
 /** CSV as rows of text: quoted fields, doubled quotes, commas, semicolons or tabs between fields, any line ending. */
@@ -51,7 +55,7 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-type Column = "name" | "role" | "base" | "set" | "matches" | "runs" | "wickets" | "note";
+type Column = "name" | "role" | "base" | "set" | "matches" | "runs" | "wickets" | "note" | "photo";
 
 const HEADINGS: [Column, RegExp][] = [
   ["name", /^(player|players?\s*name|name|full\s*name|player\s*full\s*name)$/],
@@ -62,9 +66,17 @@ const HEADINGS: [Column, RegExp][] = [
   ["runs", /^(runs|r|total\s*runs)$/],
   ["wickets", /^(wickets|wkts?|w|total\s*wickets)$/],
   ["note", /^(note|notes|about|remarks?|comment|info|team|club|area)$/],
+  ["photo", /^((player\s*|profile\s*|your\s*)?(photo|photograph|picture|pic|image|dp)s?(\s*(link|url|address))?|upload\s*(your\s*|player\s*)?(photo|picture|image)|(photo|image)\s*upload)$/],
 ];
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+/** A heading as plain lower-case words; "(Optional)" after one says nothing about which column it is. */
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/ (optional|if any)$/, "");
 
 /** Which column is which, when the row reads as headings (it must name the name column). */
 export function readHeadings(row: string[]): Partial<Record<Column, number>> | null {
@@ -117,6 +129,10 @@ export type SheetRead = {
   headed: boolean;
   /** Rows past the limit, not read. */
   over: number;
+  /** Each player's photo link, in the players' own order: the https address to fetch, or null for none. */
+  photos: (string | null)[];
+  /** Rows whose photo cell is no link that can be opened: the player is added, without a photo. */
+  badPhotos: { row: number; name: string }[];
 };
 
 /** The sheet's rows as players. Names already on the list (pass them, lower case) are skipped as doubles, as are doubles inside the sheet. */
@@ -129,6 +145,8 @@ export function sheetPlayers(rows: (string | Cell)[][], have: Set<string> = new 
   const offset = headings ? 2 : 1;
   const players: PlayerInput[] = [];
   const skipped: SheetRead["skipped"] = [];
+  const photos: SheetRead["photos"] = [];
+  const badPhotos: SheetRead["badPhotos"] = [];
   const seen = new Set(have);
   let over = 0;
   body.forEach((r, i) => {
@@ -151,18 +169,25 @@ export function sheetPlayers(rows: (string | Cell)[][], have: Set<string> = new 
     if (runs !== undefined) stats.runs = runs;
     if (w !== undefined) stats.wickets = w;
     if (note) stats.note = note;
+    const link = photoLinkOf(at("photo"));
+    if (link === "bad") badPhotos.push({ row: rowNo, name });
+    photos.push(link === "bad" ? null : link);
     seen.add(name.toLowerCase());
     players.push({ name, role: readRoleText(at("role")), set: cleanText(at("set"), SET_MAX), base, stats, username: null });
   });
-  return { players, skipped, headed: headings !== null, over };
+  return { players, skipped, headed: headings !== null, over, photos, badPhotos };
 }
 
-/** A sheet to start from: the headings and two rows to type over. */
+/** A sheet to start from: the headings and two rows to type over. The photo cells are empty: a made-up link would only fail to open. */
 export const SAMPLE_ROWS: Cell[][] = [
-  ["Name", "Role", "Base price", "Set", "Matches", "Runs", "Wickets", "Note"],
-  ["Rohan Patil", "Batter", 2000, "Set A", 24, 610, 2, "Opens the batting"],
-  ["Imran Shaikh", "All-rounder", 3000, "Marquee", 31, 420, 28, ""],
+  ["Name", "Role", "Base price", "Set", "Matches", "Runs", "Wickets", "Note", PHOTO_LINK_HEADING],
+  ["Rohan Patil", "Batter", 2000, "Set A", 24, 610, 2, "Opens the batting", ""],
+  ["Imran Shaikh", "All-rounder", 3000, "Marquee", 31, 420, 28, "", ""],
 ];
+/** The sample's column widths in Excel, one per heading. */
+export const SAMPLE_WIDTHS = [24, 14, 12, 12, 10, 10, 10, 28, 44];
+/** The columns the reader knows, as the import screen lists them. */
+export const SHEET_COLUMNS = "Name, Role, Base price, Set, Matches, Runs, Wickets, Note, Photo Link";
 
 /** Rows as CSV text: every field that needs quotes gets them; a leading = + - @ is made plain text so a sheet app runs no formula. */
 export function toCsv(rows: Cell[][]): string {

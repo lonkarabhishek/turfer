@@ -1,5 +1,6 @@
 import { hasSignIn, signInKnown, signInToken } from "@/lib/account/client";
 import type { ActResponse, Auction, AuctionError, BidResponse, CreateBody, CreateResponse, HistoryItem, Manage, MineItem, Op, Role, Stats } from "@/lib/auction/types";
+import type { PhotoLinkWhy } from "@/lib/auction/photoLink";
 import { toAuction, toHistory, toManage, toMine } from "@/lib/auction/read";
 import { monthText, readQuota, type Quota } from "@/lib/auction/quota";
 import { readAuctionListed, type AuctionListed } from "@/lib/auction/browse";
@@ -73,6 +74,17 @@ function readActed(r: Answer<ActResponse | BidResponse>): Acted {
 /** One change from the organiser's desk. */
 export async function act(code: string, secret: string, op: Op): Promise<Acted> {
   return readActed(await call<ActResponse>(`/api/auction/${code}`, { method: "PATCH", body: JSON.stringify({ secret, ...op }) }));
+}
+
+/** A player's photo from the web link in the organiser's sheet: the server fetches it, makes it small and keeps it (lib/auction/photoLink.ts). */
+export async function photoFromLink(code: string, secret: string, id: number, url: string): Promise<{ ok: true } | { ok: false; why: PhotoLinkWhy | "save"; stop: boolean }> {
+  const r = await call<{ ok?: boolean; error?: string; reason?: string }>(`/api/auction/${code}/photo-link`, { method: "POST", body: JSON.stringify({ secret, id, url }) });
+  const b = r.body as { ok?: unknown; error?: unknown; reason?: unknown };
+  if (r.status === 200 && b.ok === true) return { ok: true };
+  const reason = b.reason;
+  const why = reason === "link" || reason === "big" || reason === "picture" || reason === "save" ? reason : "fetch";
+  // The desk is no longer this auction's (or it is gone, or the site says slow down): the photos still to come would be refused too.
+  return { ok: false, why, stop: b.error === "forbidden" || b.error === "gone" || b.error === "slow" };
 }
 
 /** What only the organiser reads. */

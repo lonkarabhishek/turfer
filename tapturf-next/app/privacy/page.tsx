@@ -482,6 +482,10 @@ const SECTIONS: LegalSection[] = [
           team&rsquo;s name, colour, logo, purse and owner&rsquo;s name, whether you marked that owner as
           also playing in the team, each player&rsquo;s name, role, the
           numbers and note you add, their base price and photo, and every bid, sale and undo with its time.
+          If the players sheet you import has a web link to a player&rsquo;s photo, our server opens that link once
+          (the site holding the picture sees a request from our server, not from your device), makes a small copy
+          without the details a camera adds, such as where it was taken, and keeps that copy as the player&rsquo;s
+          photo. The link and the original picture are not kept.
           The purses are play money for the auction; nothing is paid on TapTurf. Starting one needs a
           sign-in, and it is kept with your account so you can run it from another of your devices; your
           account is never shown on its pages. The organiser (the phone that runs it, or the account it was

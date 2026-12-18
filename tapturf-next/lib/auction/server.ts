@@ -776,6 +776,42 @@ export async function manageAuction(
   }
 }
 
+/**
+ * Whether this secret runs this auction, and which players are on its list: the one read a route makes before it
+ * does work for the organiser that is not a change itself (fetching a photo from a link). Never throws.
+ */
+export async function organiserPlayers(
+  code: string,
+  secret: string,
+): Promise<{ ok: Set<number> } | { error: AuctionError }> {
+  const key = auctionKey();
+  if (!key) return { error: "unavailable" };
+  try {
+    const { data, error } = await liveWriteClient().rpc("auction_manage_get", {
+      p_key: key,
+      p_code: code,
+      p_secret: secret,
+    });
+    if (error) {
+      if (!missingFn(error.code))
+        console.warn(
+          "auction: organiser read failed",
+          code,
+          error.code,
+          error.message,
+        );
+      return { error: "unavailable" };
+    }
+    const m = toManage(data);
+    if (m) return { ok: new Set(m.view.players.map((p) => p.id)) };
+    const r = asAnswer((data as { r?: unknown } | null)?.r);
+    return { error: r === "ok" ? "unavailable" : r };
+  } catch (e) {
+    console.warn("auction: organiser read threw", code, e);
+    return { error: "unavailable" };
+  }
+}
+
 /** Before 20270103_auctions_page.sql the functions are not there: left alone a minute per instance. */
 let listedOffUntil = 0;
 
@@ -1320,6 +1356,8 @@ export function createAuctionLimiter(now: () => number = Date.now) {
   const settles = windowCounter(6_000, 60_000, now);
   // Pictures are kept at the CDN, so only a miss comes here: a new picture, or an address someone made up.
   const images = windowCounter(600, 60_000, now);
+  // A photo fetched from a sheet's link: a sheet is 400 players at most, three at a time from one desk.
+  const photoLinks = windowCounter(300, 60_000, now);
   return {
     create: (net: string) => creates(net),
     act: (net: string) => acts(net),
@@ -1327,6 +1365,7 @@ export function createAuctionLimiter(now: () => number = Date.now) {
     register: (net: string) => registers(net),
     settle: (net: string) => settles(net),
     image: (net: string) => images(net),
+    photoLink: (net: string) => photoLinks(net),
   };
 }
 
