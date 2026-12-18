@@ -95,7 +95,12 @@ export function ImportSheet({ desk, onClose }: { desk: DeskCtx; onClose: () => v
   const [stopping, setStopping] = useState(false);
   const doneBtn = useRef<HTMLButtonElement>(null);
   // Closing the page mid-way stops the fetching: nobody is there to be told how it went.
-  useEffect(() => () => void (stop.current = true), []);
+  useEffect(() => {
+    stop.current = false;
+    return () => {
+      stop.current = true;
+    };
+  }, []);
   const photosOver = photos?.over ?? false;
   useEffect(() => {
     if (photosOver) doneBtn.current?.focus();

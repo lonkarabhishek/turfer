@@ -4,7 +4,8 @@ import { verifyLiveCode } from "@/lib/live/codes";
 import { liveIpHash, readLiveBody } from "@/lib/live/server";
 import { verifyTournamentCode } from "@/lib/tournament/codes";
 import { readOp } from "@/lib/tournament/payload";
-import { createTournamentLimiter, tournamentKey, tournamentStatus, tournamentView, updateTournament } from "@/lib/tournament/server";
+import { createTournamentLimiter, storedSettings, tournamentKey, tournamentStatus, tournamentView, updateTournament } from "@/lib/tournament/server";
+import { fitsRoom, keepSquads } from "@/lib/tournament/squads";
 import { TOURNAMENT_CDN_FRESH_S, TOURNAMENT_CDN_STALE_S, type PatchResponse } from "@/lib/tournament/types";
 
 // One live tournament (lib/tournament/types.ts has the flow).
@@ -56,8 +57,17 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if ("error" in read) return reply({ error: "bad", field: "body" });
   const parsed = readOp(read.body);
   if ("error" in parsed) return reply({ error: "bad", field: parsed.field });
-  const { secret, op } = parsed.ok;
+  const { secret } = parsed.ok;
+  let op = parsed.ok.op;
   if (abuseInValue(op)) return abuseResponse();
+  if (op.op === "settings") {
+    // A page or an app from before team squads sends the settings whole, without them: the ones kept stay (lib/tournament/squads.ts).
+    const sent = (read.body as { settings?: unknown } | null)?.settings;
+    const named = !!sent && typeof sent === "object" && Object.prototype.hasOwnProperty.call(sent, "squads");
+    if (!named) op = { ...op, settings: keepSquads(op.settings, sent, await storedSettings(code)) };
+    // The database holds the settings to a size: said here in words the page can show.
+    if (op.settings.squads && !fitsRoom(op.settings)) return reply({ error: "bad", field: "room" });
+  }
   // Only a live scorecard this server minted: a made-up code is refused here.
   if (op.op === "live_link" && !verifyLiveCode(op.liveCode, key)) return reply({ error: "bad", field: "liveCode" });
   const done = await updateTournament(code, secret, op);

@@ -48,7 +48,9 @@ import { TournamentAsk } from "./TournamentAsk";
 import { TournamentFaq } from "./TournamentFaq";
 import { TournamentSquads, useAuctionTags, useTournamentAuction } from "./TournamentSquads";
 import { OWNER_COPY, namesWithOwner, ownerLine, ownerOf } from "@/lib/tournament/owners";
-import { squadNames, squadProfiles } from "@/lib/auction/squads";
+import { SQUAD_COPY, squadOf } from "@/lib/tournament/squads";
+import { TeamSquads } from "./TeamSquads";
+import { auctionSquads, squadNames, squadProfiles } from "@/lib/auction/squads";
 import { useTournamentViews } from "./useTournamentViews";
 
 const TOOL = "live_tournament";
@@ -371,8 +373,13 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
     if (r.home === null || r.away === null || !r.homeName || !r.awayName) return false;
     // Each side's names: the auction's squad when there is one, with an owner who also plays (the auction's own, or the
     // one this tournament names for the team) at the head of the list.
-    const playersA = namesWithOwner(auction ? squadNames(auction, r.homeName, auctionPlays) : [], ownerOf(t.settings, r.home));
-    const playersB = namesWithOwner(auction ? squadNames(auction, r.awayName, auctionPlays) : [], ownerOf(t.settings, r.away));
+    // Without an auction squad for the team, the players the organiser typed for it (lib/tournament/squads.ts).
+    const squad = (name: string, team: number) => {
+      const sold = auction ? squadNames(auction, name, auctionPlays) : [];
+      return sold.length ? sold : squadOf(t.settings, team);
+    };
+    const playersA = namesWithOwner(squad(r.homeName, r.home), ownerOf(t.settings, r.home));
+    const playersB = namesWithOwner(squad(r.awayName, r.away), ownerOf(t.settings, r.away));
     const profilesA = auction ? squadProfiles(auction, r.homeName, auctionTags.players, auctionTags.owners, auctionPlays) : [];
     const profilesB = auction ? squadProfiles(auction, r.awayName, auctionTags.players, auctionTags.owners, auctionPlays) : [];
     saveHandoff({
@@ -560,6 +567,9 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
         <section className="mt-4 rounded-3xl border-2 border-accent-500 bg-accent-50 p-4 sm:p-5">
           <h2 className="text-[18px] font-bold text-primary-900">Your tournament is live</h2>
           <p className="mt-1 text-[14px] text-primary-700">Send the link to your players. They see the table, the fixtures and every match you score live, without signing in.</p>
+          <p className="mt-1 text-[14px] text-primary-700" data-squads-hint="">
+            {SQUAD_COPY.created}
+          </p>
           <div className="mt-3 flex flex-col sm:flex-row gap-2">
             <button type="button" onClick={() => setOpen({ kind: "share" })} className="press-tight inline-flex items-center justify-center gap-2 h-12 px-5 rounded-full bg-accent-500 text-white text-[15px] font-bold hover:bg-accent-600">
               <Share2 className="w-4 h-4" aria-hidden /> Share the link
@@ -691,7 +701,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
                   onClick={() => router.push(auction ? `/auction/${auction.code}` : `/auction/new?tournament=${code}`)}
                 />
                 {t.teams.map((team) => (
-                  <ManageRow key={team.id} icon={<TeamMark team={team} size="sm" />} title={team.name} sub={ownerOf(t.settings, team.id) ? ownerLine(ownerOf(t.settings, team.id)!) : "Name, short code and owner"} onClick={() => setOpen({ kind: "team", team })} />
+                  <ManageRow key={team.id} icon={<TeamMark team={team} size="sm" />} title={team.name} sub={[ownerOf(t.settings, team.id) ? ownerLine(ownerOf(t.settings, team.id)!) : null, squadOf(t.settings, team.id).length ? SQUAD_COPY.count(squadOf(t.settings, team.id).length) : null].filter(Boolean).join(" · ") || SQUAD_COPY.rowNone} onClick={() => setOpen({ kind: "team", team })} />
                 ))}
                 {can.host && (
                   <ManageRow
@@ -772,6 +782,8 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       <TeamOwners t={t} className={shown("table")} />
 
       <TournamentSquads auction={auction} ownerPlays={auctionPlays} className={shown("table")} />
+      {/* The players the organiser typed for each team, until a player auction has sold some (its squads then show above). */}
+      {!(auction && auctionSquads(auction).length > 0) && <TeamSquads t={t} className={shown("table")} />}
 
       <TournamentActivity code={code} data={data} res={res} now={now} className={shown("activity")} />
 

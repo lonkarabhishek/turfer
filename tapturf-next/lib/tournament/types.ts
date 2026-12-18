@@ -128,6 +128,8 @@ export type Settings = {
   kind?: MatchKind;
   /** Each team's owner and whether the owner also plays, by team id (lib/tournament/owners.ts). Absent: no owner named. */
   owners?: Record<string, { name: string; plays: boolean; u?: string }>;
+  /** Each team's players as the organiser typed them, by team id (lib/tournament/squads.ts). Absent: none typed. */
+  squads?: Record<string, string[]>;
   /**
    * The awards the tournament gives and the winners the organiser has named
    * (lib/tournament/awards.ts). Absent: set up before awards, or it gives none.

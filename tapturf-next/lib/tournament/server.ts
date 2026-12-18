@@ -313,6 +313,20 @@ const LIVE_READS = 40;
  * read right after one). Throws when the tournament could not be read;
  * null for none.
  */
+/**
+ * A tournament's settings as the database has them now, past the shared copy: what a settings change is checked
+ * against before it is sent (lib/tournament/squads.ts keepSquads). null when there is none or it cannot be read.
+ */
+export async function storedSettings(code: string): Promise<Tournament["settings"] | null> {
+  try {
+    const t = await readTournament(code);
+    return t && t.status === "on" ? t.settings : null;
+  } catch (e) {
+    console.warn("tournament: settings read failed", code, e);
+    return null;
+  }
+}
+
 export async function tournamentView(code: string, fresh = false): Promise<TournamentGetResponse | null> {
   const read = fresh ? await readTournament(code) : await getTournament(code);
   if (!read) return null;

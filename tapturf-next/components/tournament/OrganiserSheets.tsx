@@ -14,6 +14,7 @@ import { eachOf } from "@/lib/tournament/fixtures";
 import { ownOvers, withFixtureOvers } from "@/lib/tournament/overs";
 import { eachNote } from "@/lib/tournament/plan";
 import { OWNER_COPY, OWNER_NAME_MAX, ownerOf, readOwnerName, withOwner } from "@/lib/tournament/owners";
+import { SQUAD_COPY, SQUAD_MAX, SQUAD_NAME_MAX, fitsRoom, readSquadText, squadOf, withSquad } from "@/lib/tournament/squads";
 import { readShort } from "@/lib/tournament/payload";
 import type { HostNote } from "@/lib/tournament/host";
 import type { Resolved } from "@/lib/tournament/standings";
@@ -467,17 +468,27 @@ export function TeamSheet({ t, team, send, onClose }: { t: Tournament; team: Tea
   // The owner's TapTurf profile, picked from search (only people who let others find them show up).
   const [tag, setTag] = useState<string | null>(ownerWas?.u ?? null);
   const tagId = useId();
+  // The team's players, one per line (lib/tournament/squads.ts): kept in the settings too.
+  const squadWas = squadOf(t.settings, team.id);
+  const [squad, setSquad] = useState(squadWas.join("\n"));
+  const typed = readSquadText(squad);
   const { busy, error, setError, run } = useSend(send, onClose);
   const save = () => {
     if (!name.trim()) return setError("A team needs a name.");
     const ownerName = readOwnerName(owner);
     if (owner.trim() && !ownerName) return setError(OWNER_COPY.badName);
     if ((plays || tag) && !ownerName) return setError(OWNER_COPY.needsName);
-    const changed = (ownerWas?.name ?? "") !== ownerName || (ownerWas?.plays ?? false) !== (ownerName ? plays : false) || (ownerWas?.u ?? null) !== (ownerName ? tag : null);
+    if ("error" in typed) return setError(typed.error);
+    const players = typed.ok;
+    const ownerChanged = (ownerWas?.name ?? "") !== ownerName || (ownerWas?.plays ?? false) !== (ownerName ? plays : false) || (ownerWas?.u ?? null) !== (ownerName ? tag : null);
+    const squadChanged = players.join("\n") !== squadWas.join("\n");
+    const changed = ownerChanged || squadChanged;
+    const next = withSquad(withOwner(t.settings, team.id, ownerName ? { name: ownerName, plays, ...(tag ? { u: tag } : {}) } : null), team.id, players);
+    if (squadChanged && players.length > 0 && !fitsRoom(next)) return setError(SQUAD_COPY.noRoom);
     void (async () => {
-      // The owner first (the settings hold it), then the team's own name and code.
+      // The owner and the players first (the settings hold them), then the team's own name and code.
       if (changed) {
-        const e = await send({ op: "settings", name: t.name, settings: withOwner(t.settings, team.id, ownerName ? { name: ownerName, plays, ...(tag ? { u: tag } : {}) } : null) });
+        const e = await send({ op: "settings", name: t.name, settings: next });
         if (e) return setError(e);
       }
       await run({ op: "team", id: team.id, name: name.trim(), short: readShort(short) });
@@ -518,6 +529,22 @@ export function TeamSheet({ t, team, send, onClose }: { t: Tournament; team: Tea
             <span className="block text-[12px] leading-snug text-primary-500">{OWNER_COPY.toggleSub}</span>
           </span>
         </label>
+        <div data-team-players="">
+          <Field label={`${SQUAD_COPY.label} (${SQUAD_COPY.optional})`} htmlFor="ts-players" hint={`${SQUAD_COPY.hint} ${"ok" in typed && typed.ok.length > 0 ? `${SQUAD_COPY.count(typed.ok.length)} so far.` : ""}`.trim()}>
+            <textarea
+              id="ts-players"
+              value={squad}
+              onChange={(e) => (setSquad(e.target.value.slice(0, SQUAD_MAX * (SQUAD_NAME_MAX + 6))), setError(null))}
+              rows={6}
+              autoCapitalize="words"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={SQUAD_COPY.placeholder}
+              className="w-full rounded-xl border border-primary-200 bg-primary-50 px-3.5 py-2.5 text-[16px] text-primary-900 placeholder:text-primary-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-accent-500/40"
+            />
+          </Field>
+          <p className="mt-1 text-[12px] leading-snug text-primary-500">{SQUAD_COPY.note}</p>
+        </div>
         <ErrorLine error={error} />
         <PrimaryButton onClick={save} disabled={busy} className="w-full">
           {busy && <Spinner />} Save

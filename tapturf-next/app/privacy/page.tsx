@@ -426,7 +426,10 @@ const SECTIONS: LegalSection[] = [
           it is sent too and shown with the team, with whether you marked that owner as also playing; type
           a name only. You can also tag the owner&rsquo;s TapTurf profile: its username is kept with the tournament and
           shown with the team, linked to their profile, only while that profile is public (turning off &ldquo;Let others
-          find and tag me&rdquo; takes it off the page at once). If the tournament gives awards (player
+          find and tag me&rdquo; takes it off the page at once). If you type a team&rsquo;s players, their names
+          are sent too, shown under Squads on the tournament&rsquo;s page for anyone with the link, and filled in
+          when a match of that team is scored live; type names only. They are names you typed, not accounts:
+          emptying a team&rsquo;s list takes its names off the page. If the tournament gives awards (player
           of the match, MVP, player of the series or tournament, best batter, bowler and fielder), which ones it
           gives and any winner&rsquo;s name you type are sent too and shown on its page; type a
           player&rsquo;s name only. So are the names you give the awards or their section, and any award

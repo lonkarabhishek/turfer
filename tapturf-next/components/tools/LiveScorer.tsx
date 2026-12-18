@@ -459,7 +459,7 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
               <Trophy className="w-4 h-4 mt-0.5 shrink-0 text-accent-700" aria-hidden />
               <span>
                 Scoring <strong>{fixtureAsk.title}</strong>. With the live link on, the tournament page shows the score as you go and the result when it ends.
-                {(fixtureAsk.playersA || fixtureAsk.playersB) && " Both squads from the player auction are filled in under Player names: change who is playing there."}
+                {(fixtureAsk.playersA || fixtureAsk.playersB) && " Both squads are filled in under Player names: change who is playing there."}
                 {(fixtureAsk.profilesA || fixtureAsk.profilesB) && " Players the auction links to a TapTurf profile start tagged, so this match counts on their stats."}
                 {fixtureFirst && ` ${TOSS_COPY.fromToss(fixtureFirst === "a" ? fixtureAsk.teamA : fixtureAsk.teamB)}`}
               </span>

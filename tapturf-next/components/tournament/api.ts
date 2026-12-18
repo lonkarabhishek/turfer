@@ -1,4 +1,5 @@
 import { hasSignIn, signInKnown, signInToken } from "@/lib/account/client";
+import { SQUAD_COPY } from "@/lib/tournament/squads";
 import { readStatsCount, type StatsCount } from "@/lib/stats/tournament";
 import type { HelperError, HelperRole, HelpersList } from "@/lib/tournament/helpers";
 import type { CreateBody, CreateResponse, MineItem, Op, PatchResponse, TournamentError, TournamentGetResponse } from "@/lib/tournament/types";
@@ -102,6 +103,7 @@ export function errorText(e: TournamentError | "other" | string | undefined, fie
     case "login":
       return "Sign in first.";
     case "bad":
+      if (field === "room") return SQUAD_COPY.noRoom;
       return field === "team_names" ? "Every team needs a name, and no two the same." : field === "teams" ? "Check the number of teams for this format." : field === "name" ? "Give the tournament a name." : "Something in that didn't look right. Check it and try again.";
     default:
       return "Couldn't reach TapTurf. Check your connection and try again.";
