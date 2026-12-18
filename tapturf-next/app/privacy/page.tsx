@@ -133,6 +133,16 @@ const SECTIONS: LegalSection[] = [
           told who reported them. You can unblock someone any time in the app. Both are kept until you ask us to
           erase your account.
         </p>
+        <p id="account-merge" className="scroll-mt-24">
+          <strong>Linking your two accounts.</strong> If you have one TapTurf account opened by your phone number and
+          another opened by Google or Apple, you can link them into one from Settings in the app, after signing in
+          to both again. Everything from both moves to the older account, and you pick whose name, photo and
+          username to keep. The other account is kept and marked as merged, with no way to sign in to it, so the link
+          can be checked and a mistake looked into; where both accounts had the same thing (both in one game, say),
+          the kept account&rsquo;s stays and the other is left on the merged account. Its old username sends people
+          to the account you kept. We keep when the two were
+          linked and how many of each thing moved. One account can be linked this way once in 30 days.
+        </p>
         <p id="waitlist" className="scroll-mt-24">
           <strong>Waiting for a spot.</strong> When you join a full game&apos;s waitlist, we keep that you are waiting
           and since when, so the line goes in order, and whether we told you a spot opened. The host and other players
@@ -196,7 +206,9 @@ const SECTIONS: LegalSection[] = [
           number and email never show there. Turning the switch off takes it off within a minute or so. While
           you run a claimed turf we email you reminders to update its free slots (see &ldquo;Emails we send
           you&rdquo; below, which also says how to turn them off). If your turf takes booking requests, we
-          email you about those too (the same section says when, and how to turn them off).
+          email you about those too (the same section says when, and how to turn them off). If you add photos
+          of your turf, we keep them with the account that added them and when, and show them as our{" "}
+          <Link href="/terms#owner-photos">Terms</Link> say (For venue owners).
         </p>
         <p id="ready-to-play" className="scroll-mt-24">
           <strong>Ready to Play, and invitations to games.</strong> On the Games page you can say you are
@@ -308,8 +320,8 @@ const SECTIONS: LegalSection[] = [
           they are as right as the scoring was. You are told in the app when a match is added (a few times a
           day at most). Your public profile shows the totals: matches, runs, average, strike rate, highest
           score, wickets, economy, catches and the like. Totals only, never which match, which side or which
-          day. Your Me tab lists the matches themselves, to you alone, each with a link to its scorecard for
-          about four weeks (while we still keep it), and &ldquo;Not me&rdquo; on any of them
+          day. Your Me tab lists the matches themselves, to you alone, each with a link to its scorecard
+          (kept until its scorer turns the link off), and &ldquo;Not me&rdquo; on any of them
           takes it out of your stats (you can count it again). Only a tag counts: a name that is only typed is
           nobody&rsquo;s stats, and a match kept on the scorer&rsquo;s phone with no live link is never
           counted. Turn off &ldquo;Let others find and tag me&rdquo; and nobody can tag you, so nothing new is
@@ -350,14 +362,18 @@ const SECTIONS: LegalSection[] = [
           can follow it: the team and player names, the title and venue if you added them, every ball, point,
           goal or card with its time, the match clock, and the result. We also keep a one-way
           hash of your network address (never the address itself) so one network cannot make links in bulk.
-          You log in to turn on a live link or to keep following one, but the live score others see is not tied
-          to your account: your own name, number or email does not go with it. Our own record of the match
+          You log in to turn on a live link or to keep following one. Your number and email never go with the
+          live score. From 16 December 2026, if your profile is public (&ldquo;Let others find and tag me&rdquo;),
+          the scorecard says &ldquo;Scored by&rdquo; with your name and photo, linked to your profile, as your
+          public profile already shows them; turn off &ldquo;Show my name on scorecards I score&rdquo; in your
+          profile, or make your profile private, and it is gone from every scorecard of yours at the next
+          read (within about a minute). Our own record of the match
           starting notes your account and the link (see &ldquo;When you use our free tools&rdquo;), and only
           TapTurf&rsquo;s team sees it. Your Me tab lists the live matches and tournaments you started, to
           you alone. If you tag players with their TapTurf usernames,
           those usernames go with the match, and once a cricket match is finished each tagged player&rsquo;s
-          numbers from it go to their own cricket stats (see &ldquo;Cricket stats&rdquo; above), and for about
-          four weeks each tagged player can open that match&rsquo;s scorecard from their own Me tab, even if
+          numbers from it go to their own cricket stats (see &ldquo;Cricket stats&rdquo; above), and each
+          tagged player can open that match&rsquo;s scorecard from their own Me tab, even if
           you made its link private. While you follow a live score, your browser joins a count of
           people watching it. Nothing about you is sent. Opening a live score also adds one to its view count (and,
           once a day per browser, to its count of viewers), which identifies nobody and is kept after the match is cleared.
@@ -370,9 +386,14 @@ const SECTIONS: LegalSection[] = [
           links were listed nowhere on TapTurf: if yours is one that is listed, we sent you a notice in the
           app. The Live page lists a match while it is being scored and, once it has finished, for 7 days.
           TapTurf may take a match off the Live page; it still opens by its link. You can delete a live
-          scorecard from its own page: on the phone that scored it, or from any phone signed in to the
-          account you started it with. The match is cleared from our server at once and the link says it
-          was turned off; the scoring tool keeps its own copy in the browser that scored it.
+          scorecard you scored: on the phone that scored it, or from any phone signed in to the
+          account you started it with, after typing Delete to confirm. It is deleted at once, with no
+          waiting period and no way to undo it: the scorecard is cleared from our server, every
+          player&rsquo;s stats from that match are deleted too (so the match leaves their profiles and
+          stats), its view counts and listing are deleted, and a tournament it was part of loses that
+          match&rsquo;s scorecard and result. We keep only a marker that the link was turned off, with no
+          match in it, so the scoring phone cannot put it back. The scoring tool keeps its own copy in the
+          browser or phone that scored it until you delete that too.
         </p>
         <p id="match-history" className="scroll-mt-24">
           <strong>Match history and player stats.</strong> Signing in is optional: the tools work the same
@@ -396,6 +417,10 @@ const SECTIONS: LegalSection[] = [
           live, its live link&rsquo;s code and its result when it ends. If you add a logo, the picture is
           made small on your phone first, so the file itself and the details a camera adds are never sent;
           it is kept on our server and shown beside the tournament&rsquo;s name to anyone who opens it.
+          The organiser (the phone that made it, or the account it was made with) can delete a tournament
+          after typing Delete to confirm. It is deleted at once, with no waiting period and no way to undo
+          it: its teams, fixtures, results, table, awards, helpers, views and logo, and each of its matches
+          scored live, with every player&rsquo;s stats from those matches. An auction linked to it stays.
           A logo you take off, or the logo of a tournament you take down, is cleared from our server at
           once; a copy a browser already loaded can stay there for up to 10 minutes. If you type a team owner&rsquo;s name,
           it is sent too and shown with the team, with whether you marked that owner as also playing; type
@@ -459,7 +484,10 @@ const SECTIONS: LegalSection[] = [
           numbers and note you add, their base price and photo, and every bid, sale and undo with its time.
           The purses are play money for the auction; nothing is paid on TapTurf. Starting one needs a
           sign-in, and it is kept with your account so you can run it from another of your devices; your
-          account is never shown on its pages. One account can start 2 auctions in a calendar month (India time); one you took down still counts. The limit is there to prevent misuse and spam. If you need more, you email us and we arrange it, and we may ask a reasonable amount for the extra auctions (our <Link href="/terms#auctions">terms</Link> give an example): we then keep, with your account, the number of auctions a month we agreed, the day it runs to and a short note of what was agreed. No payment is taken on the TapTurf site for it. Each team&rsquo;s owner gets a bidding link of their own:
+          account is never shown on its pages. The organiser (the phone that runs it, or the account it was
+          started with) can delete an auction after typing Delete to confirm. It is deleted at once, with no
+          waiting period and no way to undo it: its teams, players and their photos, every bid, sale and
+          undo, its follows and alerts, and its logo. A tournament made from it stays. One account can start 2 auctions in a calendar month (India time); one you took down still counts. The limit is there to prevent misuse and spam. If you need more, you email us and we arrange it, and we may ask a reasonable amount for the extra auctions (our <Link href="/terms#auctions">terms</Link> give an example): we then keep, with your account, the number of auctions a month we agreed, the day it runs to and a short note of what was agreed. No payment is taken on the TapTurf site for it. Each team&rsquo;s owner gets a bidding link of their own:
           whoever has that link can bid for that team, so send it only to its owner, and make a new one on
           the Teams tab if it goes astray. If you open the player registration link, a signed-in player
           can put their own name in (a name, a role, optional numbers, a short note and an optional photo;
@@ -661,8 +689,9 @@ const SECTIONS: LegalSection[] = [
           (see &ldquo;Played with, and your WhatsApp number&rdquo; above).
         </p>
         <p>
-          <strong>Live scores.</strong> Anyone with a live link can see that score, names included.
-          Unless you chose Private, the match is listed on TapTurf&rsquo;s Live page (see &ldquo;Live score
+          <strong>Live scores.</strong> Anyone with a live link can see that score, names included, and
+          who scored it when the scorer was signed in, their profile is public and they left &ldquo;Show my
+          name on scorecards I score&rdquo; on. Unless you chose Private, the match is listed on TapTurf&rsquo;s Live page (see &ldquo;Live score
           links&rdquo;), and a match of a tournament listed on its venue&rsquo;s page (see &ldquo;Live
           tournaments&rdquo;) is linked from that page while it is being scored; a private one is listed
           nowhere on TapTurf. A score&rsquo;s own page is hidden from search engines; the Live page itself
@@ -712,7 +741,10 @@ const SECTIONS: LegalSection[] = [
           cricket stats as totals and, if you added them, the numbers you declared from CricHeroes with your
           CricHeroes link (see &ldquo;Cricket stats&rdquo;, &ldquo;If you bring your numbers from CricHeroes&rdquo; and &ldquo;Your username and public profile&rdquo; above), unless
           you turn off &ldquo;Let others find and tag me&rdquo;. Your phone number and email are never shown
-          there.
+          there. From 17 December 2026 it also shows the tournament awards and titles you won (MVP, best batter
+          and the like, and Champions with your team) in finished tournaments you played in, where a scorecard or
+          the tournament&rsquo;s auction carries your username: the same awards the tournament&rsquo;s own page
+          shows by name.
         </p>
         <p id="tick" className="scroll-mt-24">
           <strong>The verified tick.</strong> When you have confirmed both your phone number (with a one-time
@@ -904,8 +936,8 @@ const SECTIONS: LegalSection[] = [
         token, which identifies you to our server, the city you picked and whether you picked it or let your
         location find it (for the city note described under &ldquo;Your city&rdquo;), that one summary when
         you create an account, the random tag with each use of a free tool, a match while its live link is on, a finished match if you are signed in (our server keeps only its scorecard), and the push address when you turn notifications on. Clearing site data in your browser removes all of it. A live link that was
-        on then stops updating, as any live link does after 2 hours without a new score, and is cleared 30 days
-        after its last update, or sooner if you email us.
+        on then stops updating, as any live link does after 2 hours without a new score; its scorecard is kept
+        until you turn the link off, or until you email us to remove it.
       </p>
     ),
   },
@@ -960,7 +992,10 @@ const SECTIONS: LegalSection[] = [
         <li>The daily counts of visits and pages opened name nobody and are kept as totals.</li>
         <li>
           A live link stops updating after 2 hours without a new score; people with the link then see the last
-          score. A live score is cleared when you turn its link off, or 30 days after its last update. The
+          score. A live score&rsquo;s scorecard is kept, so the stats of the players tagged in it make sense, until
+          you turn its link off or email us to remove it, or until your account is deleted, when the scorecards you
+          started are taken offline. If your name is typed on someone else&rsquo;s scorecard, use &ldquo;Remove my
+          name&rdquo; on that scorecard in the app, or email us with its link, and we take your name off it. The
           one-way hash of the network address is kept for 2 days to stop misuse.
         </li>
         <li>

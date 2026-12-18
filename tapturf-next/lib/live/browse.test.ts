@@ -239,7 +239,7 @@ test("every place that starts something offers the choice, public first", () => 
   assert.match(create, /const \[listed, setListed\] = useState<boolean>\(LISTED_BY_DEFAULT\);/);
   assert.match(create, /<VisibilityChoice kind="tournament" value=\{listed\} onChange=\{setListed\} disabled=\{busy\} \/>/);
   // Sent with the settings on create: the form's settings are worked out in one place, which carries the choice.
-  assert.match(create, /\(\) => draftSettings\(\{ name: "", kind, legs, .*, listed, awards \}\),/);
+  assert.match(create, /\(\) => draftSettings\(\{ name: "", kind, legs, .*, listed, awards(, cricket)? \}\),/);
   assert.match(read("lib/tournament/draft.ts"), /\.\.\.\(typeof d\.listed === "boolean" \? \{ listed: d\.listed \} : \{\}\),/, "sent with the settings on create");
   const sheets = read("components/tournament/OrganiserSheets.tsx");
   assert.match(sheets, /const \[listed, setListed\] = useState<boolean \| undefined>\(t\.settings\.listed\);/);
@@ -292,5 +292,5 @@ test("the privacy page says what is listed, the default, and how to make it priv
   assert.match(page, /with its name, venue, format, progress, when it was set up and last changed, and its matches being scored live, never who organises it\./);
   assert.match(page, /it is on neither that page nor its turf&rsquo;s page: only people you send the link to can open it\. This also applies to a tournament started before then: if yours is one that is listed, we sent you a notice in the app\./);
   assert.match(page, /whether you picked Public or Private for a live link, when turning it on sends you to sign in first\./);
-  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-14";/);
+  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-16";/);
 });

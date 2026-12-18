@@ -149,6 +149,8 @@ export const USERNAME_ASSIGNED = "username_assigned";
  * this type to it).
  */
 export const USERNAME_PUBLIC = "username_public";
+/** A turf owner asked to confirm the photos they added before the photo terms (20270122_owner_photo_rights.sql); metadata.turfId. */
+export const OWNER_PHOTO_RIGHTS = "owner_photo_rights";
 /** A finished cricket match that tagged them was added to their stats (20261229_player_stats.sql, lib/stats/career.ts). */
 export const STATS_ADDED = "stats_added";
 
@@ -175,6 +177,7 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   if (type === USERNAME_ASSIGNED) return { href: "/dashboard?tab=profile#username", label: "Open Profile" };
   // The way to hide the profile again is the profile's own switch.
   if (type === USERNAME_PUBLIC) return { href: "/dashboard?tab=profile#find-and-tag", label: "Open Profile" };
+  if (type === OWNER_PHOTO_RIGHTS) return typeof m.turfId === "string" && /^[0-9a-f-]{36}$/.test(m.turfId) ? { href: `/my/turf/${m.turfId}?tab=page#photo-rights`, label: "Confirm your photos" } : { href: "/my", label: "Open myTapturf" };
   // Their stats, and each match with "Not me", are on the Me tab's Matches.
   if (type === STATS_ADDED) return { href: "/dashboard?tab=matches#stats", label: "See your stats" };
   // The way to hide the name is the profile's own switch.

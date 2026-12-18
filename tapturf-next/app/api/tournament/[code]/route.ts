@@ -1,3 +1,4 @@
+import { abuseInValue, abuseResponse } from "@/lib/moderation/refuse";
 import { NextResponse } from "next/server";
 import { verifyLiveCode } from "@/lib/live/codes";
 import { liveIpHash, readLiveBody } from "@/lib/live/server";
@@ -56,6 +57,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const parsed = readOp(read.body);
   if ("error" in parsed) return reply({ error: "bad", field: parsed.field });
   const { secret, op } = parsed.ok;
+  if (abuseInValue(op)) return abuseResponse();
   // Only a live scorecard this server minted: a made-up code is refused here.
   if (op.op === "live_link" && !verifyLiveCode(op.liveCode, key)) return reply({ error: "bad", field: "liveCode" });
   const done = await updateTournament(code, secret, op);

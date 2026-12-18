@@ -18,6 +18,7 @@
   },
   "files": [
     "lib/account/account.test.ts",
+    "lib/admin/userReports.test.ts",
     "lib/account/fresh.test.ts",
     "lib/account/link.test.ts",
     "lib/account/routes.test.ts",
@@ -30,6 +31,8 @@
     "lib/account/usernameRoutes.test.ts",
     "lib/account/closeRoutes.test.ts",
     "lib/account/blocks.test.ts",
+    "lib/account/merge.test.ts",
+    "lib/account/appLink.test.ts",
     "lib/appLinks/aasa.test.ts",
     "lib/weather/met.test.ts"
   ]

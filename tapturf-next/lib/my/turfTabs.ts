@@ -34,6 +34,8 @@ export const ANCHOR_TABS: Readonly<Record<string, TurfTab>> = {
   numbers: "page",
   // components/my/MyTurf.tsx: the Photos and Ground size sections (OwnerPhotos, GroundSizes)
   photos: "page",
+  // components/my/OwnerPhotos.tsx: Confirm your photos (lib/my/claimNotice.ts OWNER_PHOTO_RIGHTS links there)
+  "photo-rights": "page",
   "ground-size": "page",
   // components/my/PlayerReports.tsx
   "player-reports": "page",

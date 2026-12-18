@@ -1,3 +1,4 @@
+import { abuseInLive, abuseResponse } from "@/lib/moderation/refuse";
 import { NextResponse } from "next/server";
 import { liveCodeGen, verifyLiveCode } from "@/lib/live/codes";
 import { gateLiveWrite } from "@/lib/live/gate";
@@ -121,6 +122,8 @@ export async function PUT(req: Request, { params }: Ctx) {
   if ("error" in store) return reply(store.error);
   // Tags of people who turned tagging off are never stored; old usernames become current ones.
   const match = await liveTagsChecked(store.match);
+  // Abusive names are refused before they are stored (lib/moderation; the database checks again).
+  if (abuseInLive(match)) return abuseResponse();
 
   let data: unknown;
   try {

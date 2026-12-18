@@ -1,6 +1,7 @@
 import { accountRpcIfThere } from "../account/server";
 import { profileOwner } from "../profile/server";
-import { careerOf, hasCareer, type Career } from "./career";
+import { careerOf, careersByKind, hasCareer, type Career } from "./career";
+import type { MatchKind } from "../cricket/kind";
 import { readImported, type ImportMethod, type Imported, type ImportedNumbers } from "./imported";
 import { readStatRowsOf } from "./server";
 
@@ -62,14 +63,15 @@ export async function noteImportRead(userId: string): Promise<"ok" | "limit" | "
  * username whose profile is public now. The profile shows without what
  * is missing.
  */
-export async function loadPublicCricket(username: string): Promise<{ career: Career | null; imported: Imported | null }> {
+export async function loadPublicCricket(username: string): Promise<{ career: Career | null; imported: Imported | null; careerByKind?: { kind: MatchKind; career: Career }[] }> {
   const none = { career: null, imported: null };
   try {
     const owner = await profileOwner(username);
     if (!("ok" in owner) || !owner.ok) return none;
     const [rows, imported] = await Promise.all([readStatRowsOf(owner.ok), readImportOf(owner.ok)]);
     const career = rows ? careerOf(rows) : null;
-    return { career: hasCareer(career) ? career : null, imported: imported ?? null };
+    const byKind = rows && hasCareer(career) ? careersByKind(rows) : undefined;
+    return { career: hasCareer(career) ? career : null, imported: imported ?? null, ...(byKind ? { careerByKind: byKind } : {}) };
   } catch (e) {
     console.warn("stats: public cricket read failed", e);
     return none;

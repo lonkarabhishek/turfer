@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { TagHandle } from "@/components/account/TagHandle";
 import { ChevronLeft, MoreHorizontal, Share2 } from "lucide-react";
 import type { BatterLine, BowlerLine, MatchView, Side } from "@/lib/cricket/scoring";
+import { kindLabel } from "@/lib/cricket/kind";
 import { storyOf } from "@/lib/cricket/story";
 import { rate } from "./logic";
 import { CommentaryTab, LiveTab, OversTab, ScorecardTab, type PanelActions } from "./Tabs";
@@ -114,6 +115,7 @@ export function ScoreHeader({
           <p className="text-[11px] text-white/60 truncate">
             {view.status === "done" ? "Match over" : `${inn.index === 0 ? "1st" : "2nd"} innings`} · {s.overs} overs{s.title ? ` · ${s.title}` : ""}
             {venue && s.venue ? ` · ${s.venue}` : null}
+            {s.kind ? ` · ${kindLabel(s.kind)}` : null}
           </p>
         </div>
         {onShare && (

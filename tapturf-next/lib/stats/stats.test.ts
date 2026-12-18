@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { apply, check, derive, newMatch, type BallEvent, type BallWicket, type Match, type MatchEvent } from "../cricket/scoring";
 import { BANNED_COPY } from "../seo/defaults";
-import { FORM_MAX, NO_NUMBERS, SCORECARD_DAYS, STATS_COPY, STAT_LINES_MAX, careerOf, careerTiles, dayWords, entryLine, formOf, hasCareer, heroOf, readLine, readNumbers, readStatRows, resWord, rowLine, rowTitle, scorecardHref, type StatRow } from "./career";
+import { FORM_MAX, NO_NUMBERS, STATS_COPY, STAT_LINES_MAX, careerOf, careersByKind, careerTiles, dayWords, entryLine, formOf, hasCareer, heroOf, readLine, readNumbers, readStatRows, resWord, rowLine, rowTitle, scorecardHref, type StatRow } from "./career";
 import { statLines } from "./lines";
 
 /* Titans (a): Amit a1 (@amit_k), Rahul a2, Karan a3
@@ -190,10 +190,9 @@ test("form: the last five counted matches, newest first", () => {
 
 test("a match's scorecard is linked only while it is still kept", () => {
   const r = row({ on: "2026-12-01" });
-  assert.equal(SCORECARD_DAYS, 28);
   assert.equal(scorecardHref(r, "2026-12-01"), "/live/abcdefghijkl");
   assert.equal(scorecardHref(r, "2026-12-29"), "/live/abcdefghijkl");
-  assert.equal(scorecardHref(r, "2026-12-30"), null, "past 28 days the match may be cleared");
+  assert.equal(scorecardHref(r, "2027-12-30"), "/live/abcdefghijkl", "scorecards are kept: a year on it still links");
   assert.equal(scorecardHref(r, "2026-11-30"), null, "a day that has not come is no day");
   assert.equal(scorecardHref(r, "soon"), null);
 });
@@ -227,4 +226,35 @@ test("words", () => {
     .join(" ");
   for (const re of BANNED_COPY) assert.ok(!re.test(said), said);
   assert.ok(!said.includes("!"));
+});
+
+import { careerOf as careerByKindOf, kindLineWords, readStatRows as readRowsByKind } from "./career";
+
+test("totals by kind of cricket", () => {
+  const row = (code: string, k: unknown, r: number, w: number, hidden = false) => ({ code, match: "m1", on: "2026-12-10", r, w, bi: 1, b: 10, wi: 1, wb: 6, k, hidden });
+  const rows = readRowsByKind([row("aaaaaaaaaaaa", "box-overarm", 30, 1), row("bbbbbbbbbbbb", "box-overarm", 20, 2), row("cccccccccccc", null, 5, 0), row("dddddddddddd", "open-tennis", 40, 0), row("eeeeeeeeeeee", "open-tennis", 99, 9, true), row("ffffffffffff", "nonsense", 1, 0)]);
+  const c = careerByKindOf(rows);
+  assert.deepEqual(
+    c.byKind?.map((k) => [k.label, k.matches, k.runs, k.wickets]),
+    [
+      ["Turf (box cricket) · Overarm", 2, 50, 3],
+      ["Open ground · Tennis ball", 1, 40, 0],
+      ["Type not set", 2, 6, 0],
+    ],
+    "most matches first, no type last; a hidden match counts nowhere; an unknown value is no type",
+  );
+  assert.equal(kindLineWords(c.byKind![0]), "2 matches · 50 runs · 3 wickets");
+  assert.equal(careerByKindOf(readRowsByKind([row("aaaaaaaaaaaa", null, 1, 0)])).byKind, undefined, "nothing typed: no breakdown");
+});
+
+test("a career for each type of cricket, for the stats filter", () => {
+  const rows = readStatRows([
+    { code: "aaaaaaaaaaaa", match: "m1", on: "2026-12-01", team: "A", vs: "B", res: "w", r: 30, b: 20, k: "box-overarm" },
+    { code: "bbbbbbbbbbbb", match: "m2", on: "2026-12-02", team: "A", vs: "B", res: "l", r: 10, b: 8, k: "box-overarm" },
+    { code: "cccccccccccc", match: "m3", on: "2026-12-03", team: "A", vs: "B", res: "w", r: 50, b: 30, k: "open-cork" },
+    { code: "dddddddddddd", match: "m4", on: "2026-12-04", team: "A", vs: "B", res: "w", r: 5, b: 5 },
+  ]);
+  const by = careersByKind(rows)!;
+  assert.deepEqual(by.map((x) => [x.kind, x.career.matches, x.career.bat.runs]), [["box-overarm", 2, 40], ["open-cork", 1, 50]], "most matches first; an untyped match is in no type");
+  assert.equal(careersByKind(readStatRows([{ code: "dddddddddddd", match: "m4", on: "2026-12-04", team: "A", vs: "B", res: "w", r: 5, b: 5 }])), undefined);
 });

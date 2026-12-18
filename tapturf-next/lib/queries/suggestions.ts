@@ -1,3 +1,4 @@
+import { ABUSE_ERROR, ABUSE_MESSAGE, abuseProblem } from "../moderation/abuse";
 import { createClient } from "@/lib/supabase/client";
 
 /**
@@ -117,6 +118,8 @@ export async function submitTurfSuggestion(
   const timeout = new Promise<{ data: null; error: { message: string } }>((resolve) =>
     setTimeout(() => resolve({ data: null, error: { message: "__timeout__" } }), 20000),
   );
+  // Abusive words are refused here, as the database would (20270127_abuse_filter.sql).
+  if ([input.submitterName, input.priceNotes, input.openingHours, input.notes].some((t) => abuseProblem(t))) return { ok: false, error: ABUSE_MESSAGE };
   try {
     // One suggestion per person per turf: the RPC creates it the first
     // time and updates it (logging what changed) after that.
@@ -142,6 +145,7 @@ export async function submitTurfSuggestion(
       if (error.message === "__timeout__") {
         return { ok: false, error: "This is taking too long. Check your connection, refresh the page and try again." };
       }
+      if (error.message?.includes(ABUSE_ERROR)) return { ok: false, error: ABUSE_MESSAGE };
       if (error.message?.includes("Too many")) {
         return { ok: false, error: "You've made a lot of changes today. Please try again tomorrow." };
       }

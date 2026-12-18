@@ -1,4 +1,5 @@
 import type { TokenCheck } from "../account/client";
+import { ABUSE_ERROR, ABUSE_MESSAGE } from "../moderation/abuse";
 import type {
   CreateGameBody,
   CreateSeriesBody,
@@ -169,6 +170,8 @@ export function gameProblem(a: GameAnswer<unknown>): string | null {
       return REMOVE_BLOCKED;
     case "remove_off":
       return REMOVE_COPY.off;
+    case ABUSE_ERROR:
+      return ABUSE_MESSAGE;
   }
   if (b.error === "bad") return (b.field && FIELD_TEXT[b.field]) || "Something there doesn't look right. Check it and try again.";
   if (b.error === "sign_in") return "Your login ended. Please log in again.";

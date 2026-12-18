@@ -1,3 +1,4 @@
+import { abuseInValue, abuseResponse } from "../moderation/refuse";
 import type { NextResponse } from "next/server";
 import { accountError, accountReply, caller } from "../account/route";
 import { accountRpcIfThere, createAccountLimiter, notePhoneChecked, readSmallJson, resolveAccount, type Rpc } from "../account/server";
@@ -101,6 +102,7 @@ export async function postBookingRequest(req: Request): Promise<NextResponse> {
   if ("reply" in w) return w.reply;
   const p = parseSend(await readSmallJson(req, 1_000));
   if ("bad" in p) return accountReply({ field: p.bad }, "bad");
+  if (abuseInValue(p.ok.note)) return abuseResponse();
   // A phone sign-in's number is the one the token proves: record it, so the database counts it as proved.
   if (w.phone) await notePhoneChecked(w.userId, w.phone);
   const hours = await turfHours(p.ok.turf_id);

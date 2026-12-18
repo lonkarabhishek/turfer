@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { BadgeCheck, Trophy } from "lucide-react";
-import { STATS_COPY, heroOf, resWord, type Career, type Res } from "@/lib/stats/career";
+import { STATS_COPY, heroOf, kindLineWords, resWord, type Career, type Res } from "@/lib/stats/career";
 import { SOURCE_COPY } from "@/lib/stats/imported";
 
 const FORM_TONE: Record<Res, string> = {
@@ -76,6 +76,21 @@ export function StatsHero({ career, form, children }: { career: Career; form?: r
               {career.tied > 0 && <span className="bg-amber-300" style={{ width: `${(career.tied / decided) * 100}%` }} />}
             </div>
             <p className="mt-1.5 text-[13px] text-white/70">{STATS_COPY.record(career)}</p>
+          </div>
+        )}
+
+        {/* By type of cricket (lib/stats/career.ts byKind): only once a counted match has one. */}
+        {career.byKind && career.byKind.length > 0 && (
+          <div className="mt-4 border-t border-white/10 pt-3">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-white/50">{STATS_COPY.byKind}</p>
+            <ul className="mt-1.5 space-y-1 text-[14px] leading-snug">
+              {career.byKind.map((k) => (
+                <li key={k.kind ?? "none"} className="flex flex-wrap justify-between gap-x-3">
+                  <span className={k.kind ? "font-semibold text-white" : "text-white/60"}>{k.label}</span>
+                  <span className="tabular-nums text-white/80">{kindLineWords(k)}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 

@@ -1,3 +1,4 @@
+import { readKind, type MatchKind } from "../cricket/kind";
 import { AWARD_KEYS, type AwardKey } from "./awards";
 import { legsOf } from "./fixtures";
 import { leagueEach } from "./plan";
@@ -43,6 +44,8 @@ export type Draft = {
   listed?: boolean;
   /** The awards picked (lib/tournament/awards.ts); absent in a draft from before awards. */
   awards?: AwardKey[];
+  /** What kind of cricket every match is (lib/cricket/kind.ts); absent: not said. Sent as the settings' `kind`. */
+  cricket?: MatchKind | null;
 };
 
 /** The words on the create screen about signing in (never "book", no hurry). */
@@ -130,7 +133,8 @@ export function readForm(f: unknown): Draft | null {
   // The awards picked, when the form had them (a draft from before awards has none, and the form keeps its own).
   if (f.awards !== undefined && !Array.isArray(f.awards)) return null;
   const awards = Array.isArray(f.awards) ? AWARD_KEYS.filter((k) => (f.awards as unknown[]).includes(k)) : null;
-  return { name, kind, legs, ...(each !== null ? { each } : {}), playoffs, triFinal: f.triFinal, series, teams, overs, points, venue, starts, ends, ...(typeof f.listed === "boolean" ? { listed: f.listed } : {}), ...(awards ? { awards } : {}) };
+  const cricket = readKind(f.cricket);
+  return { name, kind, legs, ...(each !== null ? { each } : {}), playoffs, triFinal: f.triFinal, series, teams, overs, points, venue, starts, ends, ...(typeof f.listed === "boolean" ? { listed: f.listed } : {}), ...(awards ? { awards } : {}), ...(cricket ? { cricket } : {}) };
 }
 
 /** What is kept in the tab for a draft made at `now`. */
@@ -161,5 +165,6 @@ export function draftSettings(d: Draft): Settings {
     ends: d.kind !== "tri" && d.ends && (!d.starts || d.ends >= d.starts) ? d.ends : null,
     ...(typeof d.listed === "boolean" ? { listed: d.listed } : {}),
     ...(awards.length ? { awards: { has: awards } } : {}),
+    ...(readKind(d.cricket) ? { kind: readKind(d.cricket)! } : {}),
   };
 }

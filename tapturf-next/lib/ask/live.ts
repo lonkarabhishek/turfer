@@ -266,7 +266,7 @@ const STATE_LINE: Record<LiveAskState, string> = {
   done: "finished.",
   closed: "this live link stopped updating after 2 hours without a new score; this is its last score.",
   stopped: "the scorer turned this live link off; there is no score to show.",
-  expired: "this live link has expired (a live score is cleared 30 days after its last update).",
+  expired: "this scorecard is no longer kept (it was cleared before TapTurf started keeping scorecards).",
   missing: "no live score was found for this link.",
   unknown: "the score could not be read just now.",
 };
@@ -339,7 +339,7 @@ export function factLines(f: LiveFacts): string[] {
 const NO_SCORE: Partial<Record<LiveAskState, string>> = {
   waiting: "The scorer hasn't sent the first score yet. It shows on this page as soon as it comes in, no need to refresh.",
   stopped: "The scorer turned this live link off, so there's no score to read here now. If the match is still on, ask the scorer for a new link.",
-  expired: "This live link has expired: a live score is cleared 30 days after its last update.",
+  expired: "This scorecard is no longer kept: it was cleared before TapTurf started keeping scorecards.",
   missing: "I can't find a live score for this link. Check the link with whoever sent it.",
   unknown: "I can't read this match's score right now. The page keeps trying by itself, so ask me again in a moment.",
 };

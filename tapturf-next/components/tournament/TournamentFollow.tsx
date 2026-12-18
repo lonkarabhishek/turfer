@@ -23,6 +23,7 @@ import { activityWhen, sameActivity, takenDownLine } from "@/lib/tournament/acti
 import { dayLabel, fixtureTitle, groupFixtures, timeLabel, whenLabel } from "@/lib/tournament/format";
 import { hostNote, sameHost } from "@/lib/tournament/host";
 import { formatLabel, qualifyWord, resolve, type Resolution, type Resolved } from "@/lib/tournament/standings";
+import { kindLabel } from "@/lib/cricket/kind";
 import { forgetEntry, loadStore, newSecret, saveEntry, saveHandoff } from "@/lib/tournament/store";
 import { HELPER_COPY, mayDo, powers, toRole, type Role } from "@/lib/tournament/helpers";
 import { TOURNAMENT_LIVE_POLL_MS, TOURNAMENT_POLL_MS, TOURNAMENT_POLL_TIMEOUT_MS, tournamentUrl, type Op, type Playoffs, type Team, type Tournament, type TournamentGetResponse } from "@/lib/tournament/types";
@@ -386,6 +387,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
       home: r.filled ? r.home : null,
       away: r.filled ? r.away : null,
       at: Date.now(),
+      ...(t.settings.kind ? { kind: t.settings.kind } : {}),
       ...(playersA.length ? { playersA } : {}),
       ...(playersB.length ? { playersB } : {}),
       // Of those, the ones the auction links to a public TapTurf profile: the scorer tags them as the match starts, so
@@ -471,7 +473,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
         <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 w-44 h-44 rounded-full bg-accent-500/25 blur-2xl" />
         <div className="relative flex items-center justify-between gap-2">
           <p className="min-w-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white/10 text-[11px] sm:text-[12px] font-bold text-accent-300 whitespace-nowrap">
-            <Trophy className="hidden min-[360px]:block w-3.5 h-3.5 shrink-0" aria-hidden /> <span className="truncate">{formatLabel(t.settings)}</span>
+            <Trophy className="hidden min-[360px]:block w-3.5 h-3.5 shrink-0" aria-hidden /> <span className="truncate">{formatLabel(t.settings)}{t.settings.kind ? ` · ${kindLabel(t.settings.kind)}` : ""}</span>
           </p>
           <button
             type="button"

@@ -472,7 +472,7 @@ export function LiveScorer({ cta, liveLinks = false }: { cta: { label: string; h
             key={fixtureAsk ? `t:${fixtureAsk.code}:${fixtureAsk.fixture}:${fixtureFirst ?? ""}` : tossAsk ? `toss:${tossAsk.at}` : "new"}
             onStart={start}
             initialVenue={prefill.venue}
-            initial={fixtureAsk ? { teamA: fixtureAsk.teamA, teamB: fixtureAsk.teamB, overs: fixtureAsk.overs, title: fixtureAsk.title, ...(fixtureFirst ? { first: fixtureFirst } : {}), ...(fixtureAsk.playersA ? { namesA: fixtureAsk.playersA } : {}), ...(fixtureAsk.playersB ? { namesB: fixtureAsk.playersB } : {}) } : tossAsk ? { teamA: tossAsk.teamA, teamB: tossAsk.teamB, overs: 6, title: "", ...(tossAsk.first ? { first: tossAsk.first } : {}) } : undefined}
+            initial={fixtureAsk ? { teamA: fixtureAsk.teamA, teamB: fixtureAsk.teamB, overs: fixtureAsk.overs, title: fixtureAsk.title, kind: fixtureAsk.kind ?? null, ...(fixtureFirst ? { first: fixtureFirst } : {}), ...(fixtureAsk.playersA ? { namesA: fixtureAsk.playersA } : {}), ...(fixtureAsk.playersB ? { namesB: fixtureAsk.playersB } : {}) } : tossAsk ? { teamA: tossAsk.teamA, teamB: tossAsk.teamB, overs: 6, title: "", ...(tossAsk.first ? { first: tossAsk.first } : {}) } : undefined}
             live={liveLinks ? { on: prefill.live, keepFrom: fixtureAsk ? null : keepFrom, loginFirst: !auth.user } : undefined}
           />
         </div>

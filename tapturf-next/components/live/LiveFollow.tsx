@@ -28,6 +28,7 @@ import { liveAskChips } from "@/lib/ask/live";
 import type { LiveTournament } from "@/lib/tournament/scorecard";
 import { TournamentBanner } from "./TournamentBanner";
 import { OwnerDelete } from "./OwnerDelete";
+import { ScoredBy } from "./ScoredBy";
 import { REMOVE_LIVE_COPY } from "@/lib/live/remove";
 import { matchName } from "@/lib/tournament/scorecard";
 
@@ -340,6 +341,7 @@ export function LiveFollow({ code, initial, serverNow, tournament = null }: { co
         <div className="px-3 py-2.5 sm:px-1 space-y-2">
           {updatedAt !== null && <Freshness status={status} updatedAt={updatedAt} pause={pause} serverNow={serverNow} frozenAt={frozenAt} />}
           {views !== null && views > 0 && <p className="text-[13px] text-primary-500 tabular-nums">{viewsLabel(views)}</p>}
+          <ScoredBy code={code} />
           {trouble && (
             <p role="status" className="text-[13px] font-semibold text-red-700">
               Can&rsquo;t get the latest score. Trying again.
@@ -409,7 +411,7 @@ const STATES: Record<"waiting" | "stopped" | "expired" | "unavailable", { title:
   waiting: { title: "Waiting for the scorer's first update", body: "The score shows here as soon as it comes in. No need to refresh." },
   unavailable: { title: "Score will be back in a moment", body: "We could not get the score just now. This page keeps trying by itself." },
   stopped: { title: "The scorer turned this live link off", body: "If the match is still on, ask the scorer for a new link." },
-  expired: { title: "This live link has expired", body: "A live score is cleared 30 days after its last update." },
+  expired: { title: "This scorecard is no longer kept", body: "It was cleared before TapTurf started keeping scorecards. Player stats from it still count." },
 };
 
 function StateCard({ state }: { state: keyof typeof STATES }) {

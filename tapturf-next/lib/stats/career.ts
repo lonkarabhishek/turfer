@@ -1,3 +1,4 @@
+import { KIND_NOT_SET, kindLabel, readKind, type MatchKind } from "../cricket/kind";
 import { USERNAME_RE } from "../account/tag";
 import { battingAverage, bowlingAverage, economy, oversOf, strikeRate } from "../cricket/rates";
 
@@ -54,7 +55,7 @@ export type StatNumbers = {
 export type StatLine = StatNumbers & { u: string; team: string; vs: string; res: Res };
 
 /** A kept line as the player's own list reads it. code and match name the scorecard; on is India's date. */
-export type StatRow = StatNumbers & { code: string; match: string; on: string; team: string; vs: string; res: Res; hidden: boolean };
+export type StatRow = StatNumbers & { code: string; match: string; on: string; team: string; vs: string; res: Res; hidden: boolean; /** What kind of cricket (lib/cricket/kind.ts), stamped on the line by the database from its scorecard or tournament; null when never said. */ kind?: MatchKind | null };
 
 /** At most this many tagged players in one match are kept (two full sides and spare). */
 export const STAT_LINES_MAX = 40;
@@ -105,7 +106,7 @@ export function readStatRows(x: unknown): StatRow[] {
     if (typeof o.code !== "string" || !/^[a-z0-9]{12}$/.test(o.code)) continue;
     if (typeof o.match !== "string" || !/^[a-z0-9]{1,24}$/i.test(o.match)) continue;
     if (typeof o.on !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(o.on)) continue;
-    out.push({ ...readNumbers(o), code: o.code, match: o.match, on: o.on, team: text(o.team), vs: text(o.vs), res: isRes(o.res) ? o.res : "n", hidden: o.hidden === true });
+    out.push({ ...readNumbers(o), code: o.code, match: o.match, on: o.on, team: text(o.team), vs: text(o.vs), res: isRes(o.res) ? o.res : "n", hidden: o.hidden === true, kind: readKind(o.k) });
   }
   return out;
 }
@@ -127,7 +128,16 @@ export type Career = {
   bowl: { inns: number; balls: number; overs: string; runs: number; wickets: number; best: string | null; econ: string; avg: string; maidens: number };
   field: { catches: number; stumpings: number; runOuts: number; total: number };
   potm: number;
+  /**
+   * The same matches by what kind of cricket they were (the site owner, 16 Dec 2026: "once players are scored show
+   * that difference"), most matches first, the ones with no type last. Absent when no counted match has a type, so a
+   * player whose matches were all scored before the question sees nothing new.
+   */
+  byKind?: KindLine[];
 };
+
+/** One kind of cricket in a player's totals: matches, runs and wickets from those matches only. */
+export type KindLine = { kind: MatchKind | null; label: string; matches: number; runs: number; wickets: number };
 
 /**
  * The totals over a player's matches. A match they took out (hidden) is
@@ -168,16 +178,52 @@ export function careerOf(rows: readonly StatRow[]): Career {
     st += x.st;
     ro += x.ro;
   }
+  const byKind = kindLines(rows);
   return {
     matches,
     won,
     lost,
     tied,
+    ...(byKind ? { byKind } : {}),
     bat: { inns: bi, notOut: bi - bo, runs: r, balls: b, best: hs ? `${hs.runs}${hs.out ? "" : "*"}` : null, avg: battingAverage(r, bo), sr: strikeRate(r, b), fours: f4, sixes: s6 },
     bowl: { inns: wi, balls: wb, overs: oversOf(wb), runs: wr, wickets: w, best: best ? `${best.w}/${best.r}` : null, econ: economy(wr, wb), avg: bowlingAverage(wr, w), maidens: m },
     field: { catches: c, stumpings: st, runOuts: ro, total: c + st + ro },
     potm,
   };
+}
+
+function kindLines(rows: readonly StatRow[]): KindLine[] | undefined {
+  const counted = rows.filter((x) => !x.hidden);
+  if (!counted.some((x) => x.kind)) return undefined;
+  const by = new Map<string, KindLine>();
+  for (const x of counted) {
+    const key = x.kind ?? "";
+    const line = by.get(key) ?? { kind: x.kind ?? null, label: x.kind ? kindLabel(x.kind) : KIND_NOT_SET, matches: 0, runs: 0, wickets: 0 };
+    line.matches++;
+    line.runs += x.r;
+    line.wickets += x.w;
+    by.set(key, line);
+  }
+  return [...by.values()].sort((a, b) => (a.kind === null ? 1 : 0) - (b.kind === null ? 1 : 0) || b.matches - a.matches);
+}
+
+/**
+ * The whole career for each type of cricket played (only typed matches; a match with no type counts in the totals
+ * alone), most matches first: what a stats filter shows when one type is picked (the site owner, 16 Dec 2026:
+ * "Instead of this, give nice filter ... For stats"). Absent when no counted match has a type.
+ */
+export function careersByKind(rows: readonly StatRow[]): { kind: MatchKind; career: Career }[] | undefined {
+  const kinds = [...new Set(rows.filter((x) => !x.hidden && x.kind).map((x) => x.kind as MatchKind))];
+  if (!kinds.length) return undefined;
+  return kinds
+    .map((kind) => ({ kind, career: careerOf(rows.filter((x) => x.kind === kind)) }))
+    .filter((x) => x.career.matches > 0)
+    .sort((a, b) => b.career.matches - a.career.matches);
+}
+
+/** "8 matches · 210 runs · 6 wickets". */
+export function kindLineWords(l: KindLine): string {
+  return [count(l.matches, "match", "matches"), count(l.runs, "run"), count(l.wickets, "wicket")].join(" · ");
 }
 
 /** There is a match to show. */
@@ -222,25 +268,23 @@ export const STATS_COPY = {
   entryTitle: "Cricket stats",
   seeAll: "See all your stats",
   homeTitle: "Your cricket",
+  /** The card's breakdown by kind of cricket (lib/cricket/kind.ts). */
+  byKind: "By type of cricket",
   /** In the scorer, under a tagged player. */
   scorerNote: "With the live link on, this match counts on their TapTurf stats once it is finished.",
 } as const;
 
-/** A live link's match is cleared 30 days after its last update: a scorecard is linked a little less long. */
-export const SCORECARD_DAYS = 28;
-
 /**
- * The scorecard of a match in the player's own list, while it is still
- * kept: /live/<code>. Shown to that player alone (they were tagged in
- * it, and need to see it to say "Not me"), never on a public page. null
- * once the match is older than SCORECARD_DAYS. today: India's date.
+ * The scorecard of a match in the player's own list: /live/<code>. Shown to that player alone (they were tagged in
+ * it, and need to see it to say "Not me"), never on a public page. Scorecards are kept (20270121_live_keep_scorecards.sql;
+ * the site owner, 16 Dec 2026: "Keep forever"), so every match links to its own; one cleared before that, or turned off
+ * by its scorer, says so on its page. null for a day that has not come. today: India's date.
  */
 export function scorecardHref(row: Pick<StatRow, "code" | "on">, today: string): string | null {
   const a = Date.parse(`${row.on}T00:00:00Z`);
   const b = Date.parse(`${today}T00:00:00Z`);
   if (Number.isNaN(a) || Number.isNaN(b)) return null;
-  const days = Math.round((b - a) / 86_400_000);
-  return days >= 0 && days <= SCORECARD_DAYS ? `/live/${row.code}` : null;
+  return Math.round((b - a) / 86_400_000) >= 0 ? `/live/${row.code}` : null;
 }
 
 /** "Titans v Strikers", or what there is of it. */

@@ -1,3 +1,4 @@
+import { abuseInValue, abuseResponse } from "@/lib/moderation/refuse";
 import { NextResponse } from "next/server";
 import { bearerToken } from "@/lib/account/identity";
 import { liveIpHash, liveSigner, readLiveBody } from "@/lib/live/server";
@@ -40,6 +41,7 @@ export async function POST(req: Request, { params }: Ctx) {
   if ("error" in read) return reply({ error: "bad", field: read.error === "too_big" ? "photo" : "body" }, 400);
   const input = readRegister(read.body);
   if ("error" in input) return reply({ error: "bad", field: input.field }, 400);
+  if (abuseInValue(input.ok)) return abuseResponse();
   const r = await registerPlayer(code, input.ok, ip, signer.ok.userId);
   if (r !== "ok") return reply({ error: r }, auctionStatus(r));
   return reply({ ok: true });

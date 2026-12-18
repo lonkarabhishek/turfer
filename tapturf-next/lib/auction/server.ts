@@ -5,14 +5,42 @@ import { liveWriteClient, liveWriteKey } from "../live/server";
 import { MAX_TRACKED, windowCounter } from "../limits";
 import { logoVersion } from "../logo/server";
 import { getTournament } from "../tournament/server";
-import { HOST_UNKNOWN, hostCopyFresh, toHostRead, type HostRead } from "../tournament/host";
-import { AUCTION_BROWSE_TAG, readAuctionListed, type AuctionListed } from "./browse";
+import {
+  HOST_UNKNOWN,
+  hostCopyFresh,
+  toHostRead,
+  type HostRead,
+} from "../tournament/host";
+import {
+  AUCTION_BROWSE_TAG,
+  readAuctionListed,
+  type AuctionListed,
+} from "./browse";
 import { mintAuctionCode } from "./codes";
 import { opData } from "./payload";
 import { readQuota, type Quota } from "./quota";
 import { toAuction, toHistory, toManage, toMine, toOwners } from "./read";
-import { toOwnerTags, toPlays, toTags, type OwnerTags, type PlayerTags } from "./tags";
-import { AUCTION_EVENT, auctionTopic, type ActAnswer, type Auction, type AuctionError, type CreateBody, type HistoryItem, type Manage, type MineItem, type Op, type Role, type Stats } from "./types";
+import {
+  toOwnerTags,
+  toPlays,
+  toTags,
+  type OwnerTags,
+  type PlayerTags,
+} from "./tags";
+import {
+  AUCTION_EVENT,
+  auctionTopic,
+  type ActAnswer,
+  type Auction,
+  type AuctionError,
+  type CreateBody,
+  type HistoryItem,
+  type Manage,
+  type MineItem,
+  type Op,
+  type Role,
+  type Stats,
+} from "./types";
 
 /**
  * Server side of live auctions: the read followers share (the data cache,
@@ -26,10 +54,34 @@ import { AUCTION_EVENT, auctionTopic, type ActAnswer, type Auction, type Auction
 export const auctionKey = (): string | null => liveWriteKey();
 
 /** PostgREST's (and Postgres's) "no such function": the migration is not applied yet. */
-export const missingFn = (code: string | undefined) => code === "PGRST202" || code === "42883";
+export const missingFn = (code: string | undefined) =>
+  code === "PGRST202" || code === "42883";
 
-const ANSWERS: readonly ActAnswer[] = ["ok", "forbidden", "gone", "taken", "limit", "busy", "closed", "paused", "low", "leader", "purse", "squad", "none", "moved", "week", "month", "mine", "room", "other", "bad", "unavailable"];
-const asAnswer = (r: unknown): ActAnswer => (ANSWERS.includes(r as ActAnswer) ? (r as ActAnswer) : "unavailable");
+const ANSWERS: readonly ActAnswer[] = [
+  "ok",
+  "forbidden",
+  "gone",
+  "taken",
+  "limit",
+  "busy",
+  "closed",
+  "paused",
+  "low",
+  "leader",
+  "purse",
+  "squad",
+  "none",
+  "moved",
+  "week",
+  "month",
+  "mine",
+  "room",
+  "other",
+  "bad",
+  "unavailable",
+];
+const asAnswer = (r: unknown): ActAnswer =>
+  ANSWERS.includes(r as ActAnswer) ? (r as ActAnswer) : "unavailable";
 
 /** HTTP status per answer. */
 export function auctionStatus(r: AuctionError | "ok"): number {
@@ -75,9 +127,13 @@ export async function auctionsReady(): Promise<boolean> {
   if (Date.now() < readyAt) return readyWas;
   let yes = false;
   try {
-    const { error } = await createReadOnlyClient().rpc("auction_get", { p_key: key, p_code: null });
+    const { error } = await createReadOnlyClient().rpc("auction_get", {
+      p_key: key,
+      p_code: null,
+    });
     yes = !error;
-    if (error && !missingFn(error.code)) console.warn("auction: ready check failed", error.code, error.message);
+    if (error && !missingFn(error.code))
+      console.warn("auction: ready check failed", error.code, error.message);
   } catch (e) {
     console.warn("auction: ready check threw", e);
   }
@@ -93,9 +149,13 @@ export async function auctionsReady(): Promise<boolean> {
 async function readAuction(code: string): Promise<Auction | null> {
   const key = auctionKey();
   if (!key) throw new Error("auction read: no key");
-  const { data, error } = await createReadOnlyClient().rpc("auction_get", { p_key: key, p_code: code });
+  const { data, error } = await createReadOnlyClient().rpc("auction_get", {
+    p_key: key,
+    p_code: code,
+  });
   // Thrown, so the data cache keeps its last copy instead of caching "not found".
-  if (error) throw new Error(`auction read failed: ${error.code} ${error.message}`);
+  if (error)
+    throw new Error(`auction read failed: ${error.code} ${error.message}`);
   if (data === null) return null;
   const a = toAuction(data);
   if (!a) throw new Error("auction read: an answer that is not an auction");
@@ -128,7 +188,10 @@ function sawRev(code: string, rev: number): void {
 export function getAuction(code: string): Promise<Auction | null> {
   let p = inflight.get(code);
   if (!p) {
-    p = unstable_cache(() => readAuction(code), ["auction", code], { revalidate: 3, tags: [`auction:${code}`] })().finally(() => {
+    p = unstable_cache(() => readAuction(code), ["auction", code], {
+      revalidate: 3,
+      tags: [`auction:${code}`],
+    })().finally(() => {
       inflight.delete(code);
     });
     inflight.set(code, p);
@@ -157,7 +220,11 @@ async function withTournament(a: Auction | null): Promise<Auction | null> {
   if (!out.settings.tournament) return out;
   try {
     const t = await getTournament(out.settings.tournament);
-    return { ...out, tournament: t && t.status !== "removed" ? { code: t.code, name: t.name } : null };
+    return {
+      ...out,
+      tournament:
+        t && t.status !== "removed" ? { code: t.code, name: t.name } : null,
+    };
   } catch {
     return out;
   }
@@ -169,7 +236,10 @@ async function withTournament(a: Auction | null): Promise<Auction | null> {
  * is asked; `fresh` always asks it (the organiser's own read after a
  * change). Throws when it could not be read.
  */
-export async function auctionView(code: string, opts: { atLeast?: number; fresh?: boolean } = {}): Promise<Auction | null> {
+export async function auctionView(
+  code: string,
+  opts: { atLeast?: number; fresh?: boolean } = {},
+): Promise<Auction | null> {
   const direct = async () => {
     const a = await readAuction(code);
     if (a) sawRev(code, a.rev);
@@ -183,7 +253,13 @@ export async function auctionView(code: string, opts: { atLeast?: number; fresh?
     // A rev the database had not reached a moment ago is somebody's made-up note (anyone can post one on the
     // public channel): the database is asked about those once a second at most, and the kept copy answers meanwhile.
     const miss = unreached.get(code);
-    if (kept.rev >= known && miss && miss.rev === kept.rev && Date.now() - miss.at < UNREACHED_GAP_MS) return withTournament(kept);
+    if (
+      kept.rev >= known &&
+      miss &&
+      miss.rev === kept.rev &&
+      Date.now() - miss.at < UNREACHED_GAP_MS
+    )
+      return withTournament(kept);
     // Everyone asking at this moment shares one read (a room of phones gets the same note at once).
     let flight = catchingUp.get(code);
     if (!flight) {
@@ -218,8 +294,14 @@ export function getHistory(code: string): Promise<HistoryItem[] | null> {
     async () => {
       const key = auctionKey();
       if (!key) throw new Error("auction history: no key");
-      const { data, error } = await createReadOnlyClient().rpc("auction_history", { p_key: key, p_code: code });
-      if (error) throw new Error(`auction history failed: ${error.code} ${error.message}`);
+      const { data, error } = await createReadOnlyClient().rpc(
+        "auction_history",
+        { p_key: key, p_code: code },
+      );
+      if (error)
+        throw new Error(
+          `auction history failed: ${error.code} ${error.message}`,
+        );
       return data === null ? null : toHistory(data);
     },
     ["auction-history", code],
@@ -246,13 +328,31 @@ export async function pokeAuction(code: string, rev: number): Promise<void> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 2_500);
   try {
-    const res = await fetch(new URL("realtime/v1/api/broadcast", base.endsWith("/") ? base : `${base}/`), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: anon, Authorization: `Bearer ${anon}` },
-      body: JSON.stringify({ messages: [{ topic: auctionTopic(code), event: AUCTION_EVENT, payload: { rev } }] }),
-      signal: ctrl.signal,
-      cache: "no-store",
-    });
+    const res = await fetch(
+      new URL(
+        "realtime/v1/api/broadcast",
+        base.endsWith("/") ? base : `${base}/`,
+      ),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: anon,
+          Authorization: `Bearer ${anon}`,
+        },
+        body: JSON.stringify({
+          messages: [
+            {
+              topic: auctionTopic(code),
+              event: AUCTION_EVENT,
+              payload: { rev },
+            },
+          ],
+        }),
+        signal: ctrl.signal,
+        cache: "no-store",
+      },
+    );
     if (!res.ok && !pokeWarned) {
       pokeWarned = true;
       console.warn("auction: the live note was refused", res.status);
@@ -260,7 +360,10 @@ export async function pokeAuction(code: string, rev: number): Promise<void> {
   } catch (e) {
     if (!pokeWarned) {
       pokeWarned = true;
-      console.warn("auction: the live note could not be sent", e instanceof Error ? e.message : e);
+      console.warn(
+        "auction: the live note could not be sent",
+        e instanceof Error ? e.message : e,
+      );
     }
   } finally {
     clearTimeout(timer);
@@ -279,7 +382,9 @@ function moved(code: string, rev: number): Promise<void> {
 /* Changes                                                             */
 /* ------------------------------------------------------------------ */
 
-type Changed = { rev: number; told: Promise<void> } | { error: AuctionError; rev?: number; told?: Promise<void> };
+type Changed =
+  | { rev: number; told: Promise<void> }
+  | { error: AuctionError; rev?: number; told?: Promise<void> };
 
 /**
  * What the database answered a change. A refusal can still have moved the
@@ -294,22 +399,48 @@ function answer(code: string, data: unknown, what: string): Changed {
   const r = asAnswer(d.r);
   const rev = Number.isSafeInteger(d.rev) ? (d.rev as number) : undefined;
   if (r === "ok" && rev !== undefined) return { rev, told: moved(code, rev) };
-  if (r === "unavailable" || (r === "ok" && rev === undefined)) console.warn(`auction: unexpected ${what} answer`, code, data);
+  if (r === "unavailable" || (r === "ok" && rev === undefined))
+    console.warn(`auction: unexpected ${what} answer`, code, data);
   const ahead = rev !== undefined && rev > (newest.get(code) ?? 0);
-  return { error: r === "ok" ? "unavailable" : r, ...(rev !== undefined ? { rev } : {}), ...(ahead ? { told: moved(code, rev) } : {}) };
+  return {
+    error: r === "ok" ? "unavailable" : r,
+    ...(rev !== undefined ? { rev } : {}),
+    ...(ahead ? { told: moved(code, rev) } : {}),
+  };
 }
 
 /** A new auction: a code minted here, kept with the organiser's account. Never throws. */
-export async function createAuction(input: CreateBody, userId: string, ipHash: string): Promise<{ code: string } | { error: AuctionError; next?: number; limit?: number }> {
+export async function createAuction(
+  input: CreateBody,
+  userId: string,
+  ipHash: string,
+): Promise<
+  { code: string } | { error: AuctionError; next?: number; limit?: number }
+> {
   const key = auctionKey();
   if (!key) return { error: "unavailable" };
-  const data = { name: input.name, settings: input.settings, teams: input.teams };
+  const data = {
+    name: input.name,
+    settings: input.settings,
+    teams: input.teams,
+  };
   for (let i = 0; i < 2; i++) {
     const code = mintAuctionCode(key);
     try {
-      const { data: out, error } = await liveWriteClient().rpc("auction_create", { p_key: key, p_code: code, p_secret: input.secret, p_user_id: userId, p_data: data, p_ip_hash: ipHash });
+      const { data: out, error } = await liveWriteClient().rpc(
+        "auction_create",
+        {
+          p_key: key,
+          p_code: code,
+          p_secret: input.secret,
+          p_user_id: userId,
+          p_data: data,
+          p_ip_hash: ipHash,
+        },
+      );
       if (error) {
-        if (!missingFn(error.code)) console.warn("auction: create failed", error.code, error.message);
+        if (!missingFn(error.code))
+          console.warn("auction: create failed", error.code, error.message);
         return { error: "unavailable" };
       }
       const r = asAnswer((out as { r?: unknown } | null)?.r);
@@ -317,12 +448,22 @@ export async function createAuction(input: CreateBody, userId: string, ipHash: s
       if (r === "taken") continue;
       if (r === "busy") console.warn("auction: site-wide create cap reached");
       // An account's auctions for the month (or, before 20261231, 2 in 7 days): the answer says when the next may be started.
-      const { next, limit } = (out ?? {}) as { next?: unknown; limit?: unknown };
+      const { next, limit } = (out ?? {}) as {
+        next?: unknown;
+        limit?: unknown;
+      };
       const timed = r === "week" || r === "month";
       return {
         error: r,
-        ...(timed && typeof next === "number" && Number.isSafeInteger(next) ? { next } : {}),
-        ...(r === "month" && typeof limit === "number" && Number.isSafeInteger(limit) && limit >= 0 ? { limit } : {}),
+        ...(timed && typeof next === "number" && Number.isSafeInteger(next)
+          ? { next }
+          : {}),
+        ...(r === "month" &&
+        typeof limit === "number" &&
+        Number.isSafeInteger(limit) &&
+        limit >= 0
+          ? { limit }
+          : {}),
       };
     } catch (e) {
       console.warn("auction: create threw", e);
@@ -333,19 +474,47 @@ export async function createAuction(input: CreateBody, userId: string, ipHash: s
 }
 
 /** One change from the organiser's desk. Never throws. */
-export async function actAuction(code: string, secret: string, op: Op): Promise<Changed> {
+export async function actAuction(
+  code: string,
+  secret: string,
+  op: Op,
+): Promise<Changed> {
   const key = auctionKey();
   if (!key) return { error: "unavailable" };
   try {
     // A team owner's tag is its own small function (20261222_auction_owner_tags.sql): auction_act knows nothing of it.
     const { data, error } =
       op.op === "team_tag"
-        ? await liveWriteClient().rpc("auction_team_tag", { p_key: key, p_code: code, p_secret: secret, p_team: op.id, p_username: op.username })
+        ? await liveWriteClient().rpc("auction_team_tag", {
+            p_key: key,
+            p_code: code,
+            p_secret: secret,
+            p_team: op.id,
+            p_username: op.username,
+          })
         : op.op === "team_owner_plays"
-          ? await liveWriteClient().rpc("auction_team_owner_plays", { p_key: key, p_code: code, p_secret: secret, p_team: op.id, p_plays: op.plays })
-          : await liveWriteClient().rpc("auction_act", { p_key: key, p_code: code, p_secret: secret, ...opData(op) });
+          ? await liveWriteClient().rpc("auction_team_owner_plays", {
+              p_key: key,
+              p_code: code,
+              p_secret: secret,
+              p_team: op.id,
+              p_plays: op.plays,
+            })
+          : await liveWriteClient().rpc("auction_act", {
+              p_key: key,
+              p_code: code,
+              p_secret: secret,
+              ...opData(op),
+            });
     if (error) {
-      if (!missingFn(error.code)) console.warn("auction: act failed", code, op.op, error.code, error.message);
+      if (!missingFn(error.code))
+        console.warn(
+          "auction: act failed",
+          code,
+          op.op,
+          error.code,
+          error.message,
+        );
       return { error: "unavailable" };
     }
     return answer(code, data, op.op);
@@ -356,13 +525,25 @@ export async function actAuction(code: string, secret: string, op: Op): Promise<
 }
 
 /** A bid from a team owner's phone. A refusal can still have moved the auction (the clock closed the lot): answer() tells everyone. */
-export async function bidAuction(code: string, token: string, player: number, amount: number): Promise<Changed> {
+export async function bidAuction(
+  code: string,
+  token: string,
+  player: number,
+  amount: number,
+): Promise<Changed> {
   const key = auctionKey();
   if (!key) return { error: "unavailable" };
   try {
-    const { data, error } = await liveWriteClient().rpc("auction_bid", { p_key: key, p_code: code, p_token: token, p_player: player, p_amount: amount });
+    const { data, error } = await liveWriteClient().rpc("auction_bid", {
+      p_key: key,
+      p_code: code,
+      p_token: token,
+      p_player: player,
+      p_amount: amount,
+    });
     if (error) {
-      if (!missingFn(error.code)) console.warn("auction: bid failed", code, error.code, error.message);
+      if (!missingFn(error.code))
+        console.warn("auction: bid failed", code, error.code, error.message);
       return { error: "unavailable" };
     }
     return answer(code, data, "bid");
@@ -373,11 +554,18 @@ export async function bidAuction(code: string, token: string, player: number, am
 }
 
 /** Which team a link's token bids for. */
-export async function ownerTeam(code: string, token: string): Promise<{ team: number } | { error: AuctionError }> {
+export async function ownerTeam(
+  code: string,
+  token: string,
+): Promise<{ team: number } | { error: AuctionError }> {
   const key = auctionKey();
   if (!key) return { error: "unavailable" };
   try {
-    const { data, error } = await createReadOnlyClient().rpc("auction_owner", { p_key: key, p_code: code, p_token: token });
+    const { data, error } = await createReadOnlyClient().rpc("auction_owner", {
+      p_key: key,
+      p_code: code,
+      p_token: token,
+    });
     if (error) return { error: "unavailable" };
     const d = (data ?? {}) as { r?: unknown; team?: unknown };
     if (d.r === "ok" && typeof d.team === "number") return { team: d.team };
@@ -395,22 +583,44 @@ export async function ownerTeam(code: string, token: string): Promise<{ team: nu
  * (asked again after a minute per instance).
  */
 let ownerLinkOffUntil = 0;
-export async function ownerLinkFor(code: string, userId: string, now = Date.now()): Promise<{ team: number; token: string } | { team: null } | { error: AuctionError | "off" }> {
+export async function ownerLinkFor(
+  code: string,
+  userId: string,
+  now = Date.now(),
+): Promise<
+  | { team: number; token: string }
+  | { team: null }
+  | { error: AuctionError | "off" }
+> {
   const key = auctionKey();
   if (!key) return { error: "unavailable" };
   if (now < ownerLinkOffUntil) return { error: "off" };
   try {
-    const { data, error } = await createReadOnlyClient().rpc("auction_owner_link_for", { p_key: key, p_code: code, p_user_id: userId });
+    const { data, error } = await createReadOnlyClient().rpc(
+      "auction_owner_link_for",
+      { p_key: key, p_code: code, p_user_id: userId },
+    );
     if (error) {
       if (missingFn(error.code)) {
         ownerLinkOffUntil = now + 60_000;
         return { error: "off" };
       }
-      console.warn("auction: owner link read failed", code, error.code, error.message);
+      console.warn(
+        "auction: owner link read failed",
+        code,
+        error.code,
+        error.message,
+      );
       return { error: "unavailable" };
     }
     const d = (data ?? {}) as { r?: unknown; team?: unknown; token?: unknown };
-    if (d.r === "ok" && typeof d.team === "number" && typeof d.token === "string" && /^[0-9a-f]{32}$/.test(d.token)) return { team: d.team, token: d.token };
+    if (
+      d.r === "ok" &&
+      typeof d.team === "number" &&
+      typeof d.token === "string" &&
+      /^[0-9a-f]{32}$/.test(d.token)
+    )
+      return { team: d.team, token: d.token };
     if (d.r === "none") return { team: null };
     if (d.r === "gone") return { error: "gone" };
     return { error: "unavailable" };
@@ -427,15 +637,29 @@ export async function ownerLinkFor(code: string, userId: string, now = Date.now(
  */
 let followOffUntil = 0;
 export type FollowRead = { following: boolean; until: string | null };
-export async function auctionFollow(code: string, userId: string, on: boolean | null, now = Date.now()): Promise<FollowRead | { error: AuctionError | "off" }> {
+export async function auctionFollow(
+  code: string,
+  userId: string,
+  on: boolean | null,
+  now = Date.now(),
+): Promise<FollowRead | { error: AuctionError | "off" }> {
   const key = auctionKey();
   if (!key) return { error: "unavailable" };
   if (now < followOffUntil) return { error: "off" };
   try {
     const { data, error } =
       on === null
-        ? await createReadOnlyClient().rpc("auction_follow_state", { p_key: key, p_code: code, p_user_id: userId })
-        : await liveWriteClient().rpc("auction_follow", { p_key: key, p_code: code, p_user_id: userId, p_on: on });
+        ? await createReadOnlyClient().rpc("auction_follow_state", {
+            p_key: key,
+            p_code: code,
+            p_user_id: userId,
+          })
+        : await liveWriteClient().rpc("auction_follow", {
+            p_key: key,
+            p_code: code,
+            p_user_id: userId,
+            p_on: on,
+          });
     if (error) {
       if (missingFn(error.code)) {
         followOffUntil = now + 60_000;
@@ -444,8 +668,16 @@ export async function auctionFollow(code: string, userId: string, on: boolean | 
       console.warn("auction: follow failed", code, error.code, error.message);
       return { error: "unavailable" };
     }
-    const d = (data ?? {}) as { r?: unknown; following?: unknown; until?: unknown };
-    if (d.r === "ok") return { following: d.following === true, until: typeof d.until === "string" ? d.until : null };
+    const d = (data ?? {}) as {
+      r?: unknown;
+      following?: unknown;
+      until?: unknown;
+    };
+    if (d.r === "ok")
+      return {
+        following: d.following === true,
+        until: typeof d.until === "string" ? d.until : null,
+      };
     if (d.r === "gone") return { error: "gone" };
     if (d.r === "limit") return { error: "limit" };
     if (d.r === "bad") return { error: "bad" };
@@ -466,15 +698,22 @@ const SETTLE_GAP_MS = 400;
  * of phones asks at once: one call per instance in 400 ms reaches the
  * database, and the database closes a lot once whoever asks.
  */
-export async function settleAuction(code: string, now = Date.now()): Promise<{ rev: number | null; moved: boolean }> {
+export async function settleAuction(
+  code: string,
+  now = Date.now(),
+): Promise<{ rev: number | null; moved: boolean }> {
   const key = auctionKey();
   if (!key) return { rev: null, moved: false };
   const last = settled.get(code);
-  if (last && now - last.at < SETTLE_GAP_MS) return { rev: last.rev, moved: false };
+  if (last && now - last.at < SETTLE_GAP_MS)
+    return { rev: last.rev, moved: false };
   if (settled.size >= MAX_TRACKED) settled.clear();
   settled.set(code, { at: now, rev: last?.rev ?? null });
   try {
-    const { data, error } = await liveWriteClient().rpc("auction_settle", { p_key: key, p_code: code });
+    const { data, error } = await liveWriteClient().rpc("auction_settle", {
+      p_key: key,
+      p_code: code,
+    });
     if (error) return { rev: null, moved: false };
     const d = (data ?? {}) as { r?: unknown; rev?: unknown };
     const rev = Number.isSafeInteger(d.rev) ? (d.rev as number) : null;
@@ -490,19 +729,44 @@ export async function settleAuction(code: string, now = Date.now()): Promise<{ r
 }
 
 /** The organiser's own read: the view, each team's owner link, and who is waiting. */
-export async function manageAuction(code: string, secret: string): Promise<{ ok: Manage } | { error: AuctionError }> {
+export async function manageAuction(
+  code: string,
+  secret: string,
+): Promise<{ ok: Manage } | { error: AuctionError }> {
   const key = auctionKey();
   if (!key) return { error: "unavailable" };
   try {
-    const { data, error } = await liveWriteClient().rpc("auction_manage_get", { p_key: key, p_code: code, p_secret: secret });
+    const { data, error } = await liveWriteClient().rpc("auction_manage_get", {
+      p_key: key,
+      p_code: code,
+      p_secret: secret,
+    });
     if (error) {
-      if (!missingFn(error.code)) console.warn("auction: manage read failed", code, error.code, error.message);
+      if (!missingFn(error.code))
+        console.warn(
+          "auction: manage read failed",
+          code,
+          error.code,
+          error.message,
+        );
       return { error: "unavailable" };
     }
     const m = toManage(data);
     if (m) {
-      const [owners, ownerPlays, listed] = await Promise.all([ownerTagsStored(code, secret, key), ownerPlaysNow(code, key), listedNow(code, secret, key)]);
-      return { ok: { ...m, owners, ownerPlays, listed, view: (await withTournament(m.view)) as Auction } };
+      const [owners, ownerPlays, listed] = await Promise.all([
+        ownerTagsStored(code, secret, key),
+        ownerPlaysNow(code, key),
+        listedNow(code, secret, key),
+      ]);
+      return {
+        ok: {
+          ...m,
+          owners,
+          ownerPlays,
+          listed,
+          view: (await withTournament(m.view)) as Auction,
+        },
+      };
     }
     const r = asAnswer((data as { r?: unknown } | null)?.r);
     return { error: r === "ok" ? "unavailable" : r };
@@ -516,16 +780,33 @@ export async function manageAuction(code: string, secret: string): Promise<{ ok:
 let listedOffUntil = 0;
 
 /** Public or Private as it stands, for the organiser's desk (lib/auction/browse.ts). null when it can't be read: the desk then offers no choice. */
-async function listedNow(code: string, secret: string, key: string, now = Date.now()): Promise<AuctionListed | null> {
+async function listedNow(
+  code: string,
+  secret: string,
+  key: string,
+  now = Date.now(),
+): Promise<AuctionListed | null> {
   if (now < listedOffUntil) return null;
   try {
-    const { data, error } = await liveWriteClient().rpc("auction_listed_get", { p_key: key, p_code: code, p_secret: secret });
+    const { data, error } = await liveWriteClient().rpc("auction_listed_get", {
+      p_key: key,
+      p_code: code,
+      p_secret: secret,
+    });
     if (error) {
       if (missingFn(error.code)) listedOffUntil = now + 60_000;
-      else console.warn("auction: listed read failed", code, error.code, error.message);
+      else
+        console.warn(
+          "auction: listed read failed",
+          code,
+          error.code,
+          error.message,
+        );
       return null;
     }
-    return (data as { r?: unknown } | null)?.r === "ok" ? readAuctionListed(data) : null;
+    return (data as { r?: unknown } | null)?.r === "ok"
+      ? readAuctionListed(data)
+      : null;
   } catch (e) {
     console.warn("auction: listed read threw", code, e);
     return null;
@@ -537,14 +818,29 @@ async function listedNow(code: string, secret: string, key: string, now = Date.n
  * shared list is purged, so it follows within the CDN's own minute.
  * unavailable also before the migration is applied.
  */
-export async function setAuctionListed(code: string, secret: string, listed: boolean): Promise<{ ok: AuctionListed } | { error: AuctionError }> {
+export async function setAuctionListed(
+  code: string,
+  secret: string,
+  listed: boolean,
+): Promise<{ ok: AuctionListed } | { error: AuctionError }> {
   const key = auctionKey();
   if (!key) return { error: "unavailable" };
   try {
-    const { data, error } = await liveWriteClient().rpc("auction_listed_set", { p_key: key, p_code: code, p_secret: secret, p_listed: listed });
+    const { data, error } = await liveWriteClient().rpc("auction_listed_set", {
+      p_key: key,
+      p_code: code,
+      p_secret: secret,
+      p_listed: listed,
+    });
     if (error) {
       if (missingFn(error.code)) listedOffUntil = Date.now() + 60_000;
-      else console.warn("auction: listed write failed", code, error.code, error.message);
+      else
+        console.warn(
+          "auction: listed write failed",
+          code,
+          error.code,
+          error.message,
+        );
       return { error: "unavailable" };
     }
     const r = asAnswer((data as { r?: unknown } | null)?.r);
@@ -567,13 +863,27 @@ export async function setAuctionListed(code: string, secret: string, listed: boo
 let ownersOffUntil = 0;
 
 /** Team owners' tags as stored, for the organiser's desk. Nothing when it can't be read: the desk then shows no tag. */
-async function ownerTagsStored(code: string, secret: string, key: string, now = Date.now()): Promise<Record<string, string>> {
+async function ownerTagsStored(
+  code: string,
+  secret: string,
+  key: string,
+  now = Date.now(),
+): Promise<Record<string, string>> {
   if (now < ownersOffUntil) return {};
   try {
-    const { data, error } = await liveWriteClient().rpc("auction_owner_tags_manage", { p_key: key, p_code: code, p_secret: secret });
+    const { data, error } = await liveWriteClient().rpc(
+      "auction_owner_tags_manage",
+      { p_key: key, p_code: code, p_secret: secret },
+    );
     if (error) {
       if (missingFn(error.code)) ownersOffUntil = now + 60_000;
-      else console.warn("auction: owner tags read failed", code, error.code, error.message);
+      else
+        console.warn(
+          "auction: owner tags read failed",
+          code,
+          error.code,
+          error.message,
+        );
       return {};
     }
     return toOwners((data as { owners?: unknown } | null)?.owners);
@@ -587,13 +897,26 @@ async function ownerTagsStored(code: string, secret: string, key: string, now = 
 let playsOffUntil = 0;
 
 /** The teams whose owner also plays, asked now (the desk's own read). Nothing when it can't be read. */
-async function ownerPlaysNow(code: string, key: string, now = Date.now()): Promise<number[]> {
+async function ownerPlaysNow(
+  code: string,
+  key: string,
+  now = Date.now(),
+): Promise<number[]> {
   if (now < playsOffUntil) return [];
   try {
-    const { data, error } = await liveWriteClient().rpc("auction_owner_plays", { p_key: key, p_code: code });
+    const { data, error } = await liveWriteClient().rpc("auction_owner_plays", {
+      p_key: key,
+      p_code: code,
+    });
     if (error) {
       if (missingFn(error.code)) playsOffUntil = now + 60_000;
-      else console.warn("auction: owner plays read failed", code, error.code, error.message);
+      else
+        console.warn(
+          "auction: owner plays read failed",
+          code,
+          error.code,
+          error.message,
+        );
       return [];
     }
     return toPlays(data);
@@ -607,15 +930,23 @@ async function ownerPlaysNow(code: string, key: string, now = Date.now()): Promi
  * The same for everyone: kept a minute in the data cache under the auction's own tag, as the tags are. A database
  * without the function answers none; throws when it could not be asked.
  */
-export async function auctionOwnerPlays(code: string, now = Date.now()): Promise<number[]> {
+export async function auctionOwnerPlays(
+  code: string,
+  now = Date.now(),
+): Promise<number[]> {
   const key = auctionKey();
   if (!key || now < playsOffUntil) return [];
   const read = unstable_cache(
     async (): Promise<number[] | "off"> => {
-      const { data, error } = await createReadOnlyClient().rpc("auction_owner_plays", { p_key: key, p_code: code });
+      const { data, error } = await createReadOnlyClient().rpc(
+        "auction_owner_plays",
+        { p_key: key, p_code: code },
+      );
       if (error) {
         if (missingFn(error.code)) return "off";
-        throw new Error(`auction owner plays failed: ${error.code} ${error.message}`);
+        throw new Error(
+          `auction owner plays failed: ${error.code} ${error.message}`,
+        );
       }
       return toPlays(data);
     },
@@ -637,22 +968,59 @@ export async function auctionOwnerPlays(code: string, now = Date.now()): Promise
  * not there: the registration is then made without one (the route has still verified the sign-in), and the
  * database is asked for the new function again after a minute.
  */
-export async function registerPlayer(code: string, input: { name: string; role: Role | null; stats: Stats; photo?: { mime: string; data: string }; profile?: true }, ipHash: string, userId: string, now = Date.now()): Promise<"ok" | AuctionError> {
+export async function registerPlayer(
+  code: string,
+  input: {
+    name: string;
+    role: Role | null;
+    stats: Stats;
+    photo?: { mime: string; data: string };
+    profile?: true;
+  },
+  ipHash: string,
+  userId: string,
+  now = Date.now(),
+): Promise<"ok" | AuctionError> {
   const key = auctionKey();
   if (!key) return "unavailable";
   try {
     if (now >= registerAsOffUntil) {
-      const { data, error } = await liveWriteClient().rpc("auction_register_as", { p_key: key, p_code: code, p_user_id: userId, p_data: input, p_ip_hash: ipHash });
+      const { data, error } = await liveWriteClient().rpc(
+        "auction_register_as",
+        {
+          p_key: key,
+          p_code: code,
+          p_user_id: userId,
+          p_data: input,
+          p_ip_hash: ipHash,
+        },
+      );
       if (!error) return asAnswer((data as { r?: unknown } | null)?.r);
       if (!missingFn(error.code)) {
-        console.warn("auction: register failed", code, error.code, error.message);
+        console.warn(
+          "auction: register failed",
+          code,
+          error.code,
+          error.message,
+        );
         return "unavailable";
       }
       registerAsOffUntil = now + 60_000;
     }
-    const { data, error } = await liveWriteClient().rpc("auction_register", { p_key: key, p_code: code, p_data: input, p_ip_hash: ipHash });
+    const { data, error } = await liveWriteClient().rpc("auction_register", {
+      p_key: key,
+      p_code: code,
+      p_data: input,
+      p_ip_hash: ipHash,
+    });
     if (error) {
-      if (!missingFn(error.code)) console.warn("auction: register failed", code, error.code, error.message);
+      if (!missingFn(error.code))
+        console.warn(
+          "auction: register failed",
+          code,
+          error.code,
+          error.message,
+        );
       return "unavailable";
     }
     return asAnswer((data as { r?: unknown } | null)?.r);
@@ -663,11 +1031,20 @@ export async function registerPlayer(code: string, input: { name: string; role: 
 let registerAsOffUntil = 0;
 
 /** Another device of the organiser's account takes the desk. */
-export async function claimAuction(code: string, userId: string, secret: string): Promise<"ok" | AuctionError> {
+export async function claimAuction(
+  code: string,
+  userId: string,
+  secret: string,
+): Promise<"ok" | AuctionError> {
   const key = auctionKey();
   if (!key) return "unavailable";
   try {
-    const { data, error } = await liveWriteClient().rpc("auction_claim", { p_key: key, p_code: code, p_user_id: userId, p_secret: secret });
+    const { data, error } = await liveWriteClient().rpc("auction_claim", {
+      p_key: key,
+      p_code: code,
+      p_user_id: userId,
+      p_secret: secret,
+    });
     if (error) return "unavailable";
     return asAnswer((data as { r?: unknown } | null)?.r);
   } catch {
@@ -686,13 +1063,19 @@ export async function auctionQuota(userId: string): Promise<Quota | null> {
   const key = auctionKey();
   if (!key || Date.now() < quotaAskAt) return null;
   try {
-    const { data, error } = await createReadOnlyClient().rpc("auction_quota", { p_key: key, p_user_id: userId });
+    const { data, error } = await createReadOnlyClient().rpc("auction_quota", {
+      p_key: key,
+      p_user_id: userId,
+    });
     if (error) {
       if (missingFn(error.code)) quotaAskAt = Date.now() + 60_000;
-      else console.warn("auction: quota read failed", error.code, error.message);
+      else
+        console.warn("auction: quota read failed", error.code, error.message);
       return null;
     }
-    return (data as { r?: unknown } | null)?.r === "ok" ? readQuota(data) : null;
+    return (data as { r?: unknown } | null)?.r === "ok"
+      ? readQuota(data)
+      : null;
   } catch (e) {
     console.warn("auction: quota read threw", e);
     return null;
@@ -703,7 +1086,10 @@ export async function myAuctions(userId: string): Promise<MineItem[] | null> {
   const key = auctionKey();
   if (!key) return null;
   try {
-    const { data, error } = await createReadOnlyClient().rpc("auction_mine", { p_key: key, p_user_id: userId });
+    const { data, error } = await createReadOnlyClient().rpc("auction_mine", {
+      p_key: key,
+      p_user_id: userId,
+    });
     if (error) return null;
     return toMine(data);
   } catch {
@@ -712,14 +1098,32 @@ export async function myAuctions(userId: string): Promise<MineItem[] | null> {
 }
 
 /** A picture's bytes, or null. With the organiser's secret, one of a player still waiting too. */
-export async function auctionImage(code: string, kind: "p" | "t", id: number, secret: string | null = null): Promise<{ mime: string; bytes: Buffer; v: number } | null | "unavailable"> {
+export async function auctionImage(
+  code: string,
+  kind: "p" | "t",
+  id: number,
+  secret: string | null = null,
+): Promise<{ mime: string; bytes: Buffer; v: number } | null | "unavailable"> {
   const key = auctionKey();
   if (!key) return "unavailable";
   try {
-    const { data, error } = await createReadOnlyClient().rpc("auction_image", { p_key: key, p_code: code, p_kind: kind, p_id: id, p_secret: secret });
+    const { data, error } = await createReadOnlyClient().rpc("auction_image", {
+      p_key: key,
+      p_code: code,
+      p_kind: kind,
+      p_id: id,
+      p_secret: secret,
+    });
     if (error) return "unavailable";
     const d = data as { mime?: unknown; data?: unknown; v?: unknown } | null;
-    if (!d || typeof d.mime !== "string" || typeof d.data !== "string" || typeof d.v !== "number" || d.v < 1) return null;
+    if (
+      !d ||
+      typeof d.mime !== "string" ||
+      typeof d.data !== "string" ||
+      typeof d.v !== "number" ||
+      d.v < 1
+    )
+      return null;
     return { mime: d.mime, bytes: Buffer.from(d.data, "base64"), v: d.v };
   } catch {
     return "unavailable";
@@ -734,12 +1138,18 @@ let tagsOffUntil = 0;
  * (the medal on a player's card). Kept a minute in the data cache under the auction's own tag. A database without
  * the function answers no tags; throws when it could not be asked.
  */
-export async function auctionTags(code: string, now = Date.now()): Promise<PlayerTags> {
+export async function auctionTags(
+  code: string,
+  now = Date.now(),
+): Promise<PlayerTags> {
   const key = auctionKey();
   if (!key || now < tagsOffUntil) return {};
   const read = unstable_cache(
     async (): Promise<PlayerTags | "off"> => {
-      const { data, error } = await createReadOnlyClient().rpc("auction_tags", { p_key: key, p_code: code });
+      const { data, error } = await createReadOnlyClient().rpc("auction_tags", {
+        p_key: key,
+        p_code: code,
+      });
       if (error) {
         if (missingFn(error.code)) return "off";
         throw new Error(`auction tags failed: ${error.code} ${error.message}`);
@@ -765,10 +1175,19 @@ async function readAuctionHost(code: string): Promise<HostRead> {
   const key = auctionKey();
   if (!key || Date.now() < hostOffUntil) return HOST_UNKNOWN;
   try {
-    const { data, error } = await createReadOnlyClient().rpc("auction_host", { p_key: key, p_code: code });
+    const { data, error } = await createReadOnlyClient().rpc("auction_host", {
+      p_key: key,
+      p_code: code,
+    });
     if (error) {
       if (missingFn(error.code)) hostOffUntil = Date.now() + 60_000;
-      else console.warn("auction: host read failed", code, error.code, error.message);
+      else
+        console.warn(
+          "auction: host read failed",
+          code,
+          error.code,
+          error.message,
+        );
       return HOST_UNKNOWN;
     }
     return toHostRead(data);
@@ -787,10 +1206,17 @@ async function readAuctionHost(code: string): Promise<HostRead> {
  * known false: it could not be asked, and nobody is named.
  */
 export async function auctionHost(code: string): Promise<HostRead> {
-  const read = async () => ({ ...(await readAuctionHost(code)), at: Date.now() });
+  const read = async () => ({
+    ...(await readAuctionHost(code)),
+    at: Date.now(),
+  });
   try {
-    const copy = await unstable_cache(read, ["auction-host", code], { revalidate: 30, tags: [`auction:${code}`] })();
-    if (hostCopyFresh(copy.at, Date.now())) return { known: copy.known === true, host: copy.host ?? null };
+    const copy = await unstable_cache(read, ["auction-host", code], {
+      revalidate: 30,
+      tags: [`auction:${code}`],
+    })();
+    if (hostCopyFresh(copy.at, Date.now()))
+      return { known: copy.known === true, host: copy.host ?? null };
   } catch (e) {
     console.warn("auction: host copy failed", code, e);
   }
@@ -805,15 +1231,23 @@ let ownerTagsOffUntil = 0;
  * medal. Kept a minute in the data cache under the auction's own tag, as the players' tags are. A database without
  * the function answers no tags; throws when it could not be asked.
  */
-export async function auctionOwnerTags(code: string, now = Date.now()): Promise<OwnerTags> {
+export async function auctionOwnerTags(
+  code: string,
+  now = Date.now(),
+): Promise<OwnerTags> {
   const key = auctionKey();
   if (!key || now < ownerTagsOffUntil) return {};
   const read = unstable_cache(
     async (): Promise<OwnerTags | "off"> => {
-      const { data, error } = await createReadOnlyClient().rpc("auction_owner_tags", { p_key: key, p_code: code });
+      const { data, error } = await createReadOnlyClient().rpc(
+        "auction_owner_tags",
+        { p_key: key, p_code: code },
+      );
       if (error) {
         if (missingFn(error.code)) return "off";
-        throw new Error(`auction owner tags failed: ${error.code} ${error.message}`);
+        throw new Error(
+          `auction owner tags failed: ${error.code} ${error.message}`,
+        );
       }
       return toOwnerTags(data);
     },
@@ -837,18 +1271,25 @@ let ofTournamentOffUntil = 0;
  * so nobody can put squads on someone else's tournament's page). Kept a
  * minute in the data cache. Throws when it could not be asked.
  */
-export function auctionOfTournament(tournament: string): Promise<string | null> {
+export function auctionOfTournament(
+  tournament: string,
+): Promise<string | null> {
   return unstable_cache(
     async () => {
       const key = auctionKey();
       if (!key || Date.now() < ofTournamentOffUntil) return null;
-      const { data, error } = await createReadOnlyClient().rpc("auction_of_tournament", { p_key: key, p_tournament: tournament });
+      const { data, error } = await createReadOnlyClient().rpc(
+        "auction_of_tournament",
+        { p_key: key, p_tournament: tournament },
+      );
       if (error) {
         if (missingFn(error.code)) {
           ofTournamentOffUntil = Date.now() + 60_000;
           return null;
         }
-        throw new Error(`auction of tournament failed: ${error.code} ${error.message}`);
+        throw new Error(
+          `auction of tournament failed: ${error.code} ${error.message}`,
+        );
       }
       const code = (data as { code?: unknown } | null)?.code;
       return typeof code === "string" ? code : null;
@@ -887,4 +1328,91 @@ export function createAuctionLimiter(now: () => number = Date.now) {
     settle: (net: string) => settles(net),
     image: (net: string) => images(net),
   };
+}
+
+/**
+ * An auction paused for a long time (20270117_auction_pause_watch.sql): what the desk's banner shows. paused false for
+ * one that is running or not live; watched: kept with an account (only those are warned and finished). Never throws.
+ */
+export type PauseState =
+  | { paused: false }
+  | {
+      paused: true;
+      watched: boolean;
+      since: string;
+      warnAt: string;
+      warned: boolean;
+      finishAt: string;
+    };
+export async function pauseState(
+  code: string,
+  secret: string,
+): Promise<{ ok: PauseState } | { error: AuctionError }> {
+  const key = auctionKey();
+  if (!key) return { error: "unavailable" };
+  try {
+    const { data, error } = await liveWriteClient().rpc("auction_pause_state", {
+      p_key: key,
+      p_code: code,
+      p_secret: secret,
+    });
+    if (error) {
+      if (!missingFn(error.code))
+        console.warn(
+          "auction: pause state failed",
+          code,
+          error.code,
+          error.message,
+        );
+      return { error: "unavailable" };
+    }
+    const d = (data ?? {}) as Record<string, unknown>;
+    const r = asAnswer(d.r);
+    if (r !== "ok") return { error: r };
+    if (d.paused !== true) return { ok: { paused: false } };
+    const s = (x: unknown) => (typeof x === "string" ? x : "");
+    return {
+      ok: {
+        paused: true,
+        watched: d.watched === true,
+        since: s(d.since),
+        warnAt: s(d.warnAt),
+        warned: d.warned === true,
+        finishAt: s(d.finishAt),
+      },
+    };
+  } catch (e) {
+    console.warn("auction: pause state threw", code, e);
+    return { error: "unavailable" };
+  }
+}
+
+/** Keep paused: one change, so the 24 hours start again. Never throws. */
+export async function keepPaused(
+  code: string,
+  secret: string,
+): Promise<Changed> {
+  const key = auctionKey();
+  if (!key) return { error: "unavailable" };
+  try {
+    const { data, error } = await liveWriteClient().rpc("auction_pause_keep", {
+      p_key: key,
+      p_code: code,
+      p_secret: secret,
+    });
+    if (error) {
+      if (!missingFn(error.code))
+        console.warn(
+          "auction: keep paused failed",
+          code,
+          error.code,
+          error.message,
+        );
+      return { error: "unavailable" };
+    }
+    return answer(code, data, "keep_paused");
+  } catch (e) {
+    console.warn("auction: keep paused threw", code, e);
+    return { error: "unavailable" };
+  }
 }

@@ -9,7 +9,7 @@ import { AUCTIONS_A_MONTH, moreExample } from "@/lib/auction/quota";
 // Booking requests (held for the site owner's OK): moves to the day the new section goes live.
 // 2026-12-11: the Player auctions section (2 a month, more by email, what it may cost and why).
 // 2026-12-13: deleting your account yourself (the Delete your account page and the app), erased 7 days on.
-const UPDATED = "2026-12-13";
+const UPDATED = "2026-12-17";
 const PAGE_URL = "https://www.tapturf.in/terms";
 
 export const metadata: Metadata = {
@@ -203,8 +203,11 @@ const SECTIONS: LegalSection[] = [
           permission to show it on TapTurf, to edit it for length or clarity, and to keep showing it after you
           leave, with your name attached. A live score (from the Live Cricket Scorer or the Live Scoreboard) is
           different: it stops updating after 2 hours without a new score, and it is shown only to people who
-          have its link, until you turn the link off or it expires 30 days after its last update. Email us if
-          you want something removed.
+          have its link. Its scorecard is kept, so the stats of the players in it make sense, until you turn
+          the link off. The scorer of a match and the organiser of a tournament or an auction can delete it
+          after typing Delete to confirm: it is deleted at once and cannot be undone, the stats of the players
+          in a deleted match go with it, and a deleted tournament takes its matches with it. Email us if you
+          want something removed.
         </p>
         <p>Keep it honest and fair:</p>
         <ul>
@@ -215,8 +218,14 @@ const SECTIONS: LegalSection[] = [
           <li>Don&rsquo;t post anything you don&rsquo;t have the right to share.</li>
         </ul>
         <p>
-          We can edit or remove content that breaks these rules, and we can suspend or close accounts that
-          keep breaking them.
+          <strong>Zero tolerance.</strong> TapTurf has no tolerance for objectionable content or abusive users,
+          on the website and in the app: in reviews, games and their notes, join requests, profiles, photos,
+          live scores, tournaments, auctions and anything else you post. You can report a player or their
+          content from their profile, a join request or a game page, and block them so neither of you can
+          reach the other. We look at every report within 24 hours and remove content that breaks these rules,
+          and we suspend or close the accounts of the people who posted it. TapTurf also checks what you type for
+          others to read (games, updates, notes, names, scorecards, tournaments, auctions, reviews) for abusive words,
+          and does not post it until they are taken out.
         </p>
         <p>
           Some venue pages show reviews that were posted publicly on Google Maps, clearly marked as such. They
@@ -229,12 +238,23 @@ const SECTIONS: LegalSection[] = [
     id: "owners",
     title: "For venue owners",
     body: (
-      <p>
-        If you own or manage a listed venue, you can ask us to correct your listing, add photos or prices, or
-        remove it, by emailing <Email /> from an address or number we can verify. Listing on TapTurf is free.
-        We may show player-reported prices and reviews alongside your own details, with a label saying where
-        they came from.
-      </p>
+      <>
+        <p>
+          If you own or manage a listed venue, you can ask us to correct your listing, add photos or prices, or
+          remove it, by emailing <Email /> from an address or number we can verify. Listing on TapTurf is free.
+          We may show player-reported prices and reviews alongside your own details, with a label saying where
+          they came from.
+        </p>
+        <p id="owner-photos" className="scroll-mt-24">
+          <strong>Photos you add to your turf.</strong> When you add photos to a turf you run on myTapturf or in
+          the TapTurf app, you confirm that you took them or have the right to share them, and that anyone
+          recognisable in them has agreed to be shown. You keep ownership of your photos. You give TapTurf a free,
+          non-exclusive, worldwide licence to store them, resize them and show them on your turf&rsquo;s page and
+          in TapTurf&rsquo;s lists, maps and search, on the website and in the app, and in links people share to
+          your turf, for as long as they are on your page. You can remove a photo on myTapturf at any time, and
+          it comes off TapTurf. If your claim ends, we may stop showing the photos you added.
+        </p>
+      </>
     ),
   },
   {

@@ -1,3 +1,4 @@
+import { abuseInValue, abuseResponse } from "@/lib/moderation/refuse";
 import { NextResponse } from "next/server";
 import { bearerToken } from "@/lib/account/identity";
 import { liveIpHash, liveSigner, readLiveBody } from "@/lib/live/server";
@@ -37,6 +38,7 @@ export async function POST(req: Request) {
   if ("error" in read) return reply({ error: "bad", field: read.error === "too_big" ? "size" : "body" }, 400);
   const input = readCreate(read.body);
   if ("error" in input) return reply({ error: "bad", field: input.field }, 400);
+  if (abuseInValue(input.ok)) return abuseResponse();
   const made = await createAuction(input.ok, signer.ok.userId, ip);
   if ("error" in made) return reply(made, auctionStatus(made.error));
   return reply({ code: made.code, rev: 1 });

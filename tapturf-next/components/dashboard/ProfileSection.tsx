@@ -1,5 +1,6 @@
 "use client";
 
+import { ABUSE_MESSAGE } from "@/lib/moderation/abuse";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -9,6 +10,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { errorOf, patchMe, profileOf } from "@/lib/account/client";
 import { AVAILABILITY_TEXT, useUsernameCheck, usernameSavable } from "@/components/account/useUsernameCheck";
 import { TagSwitch } from "@/components/account/TagSwitch";
+import { ScorerNameSwitch } from "@/components/account/ScorerNameSwitch";
 import { AssignedUsernameCard, assignedCardShown } from "@/components/account/AssignedUsernameCard";
 import { settleUsername, takeUsernameEdit, useAssignedUsername } from "@/components/account/useAssignedUsername";
 import { ASSIGNED_WORDS } from "@/lib/account/assigned";
@@ -162,7 +164,7 @@ export function ProfileSection({ user, onEditPhoto }: { user: AppUser; onEditPho
       if (p) applyProfile(p);
       const e = errorOf(a);
       if (e) {
-        setError(SAVE_ERROR[e] ?? "Couldn't save. Please try again.");
+        setError(SAVE_ERROR[e] ?? (String(e) === ABUSE_MESSAGE ? ABUSE_MESSAGE : "Couldn't save. Please try again."));
         return;
       }
       // A username or its switch saved here is their own choice from now on: the card has nothing more to say.
@@ -384,6 +386,7 @@ export function ProfileSection({ user, onEditPhoto }: { user: AppUser; onEditPho
               See your public profile
             </Link>
           )}
+          <ScorerNameSwitch />
         </div>
 
         {/* Phone */}

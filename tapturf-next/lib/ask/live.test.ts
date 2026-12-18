@@ -314,7 +314,7 @@ test("a link that is not showing a live score says so, and nothing else", () => 
   const at = (status: "waiting" | "stopped" | "expired" | "missing" | null) => liveFacts({ status, match: null, updatedAt: null }, NOW);
   assert.match(liveReply("score", at("waiting")), /hasn't sent the first score yet/);
   assert.match(liveReply("need", at("stopped")), /turned this live link off/);
-  assert.match(liveReply("batting", at("expired")), /has expired: a live score is cleared 30 days after its last update/);
+  assert.match(liveReply("batting", at("expired")), /no longer kept: it was cleared before TapTurf started keeping scorecards/);
   assert.match(liveReply("score", at("missing")), /can't find a live score for this link/);
   assert.match(liveReply("score", at(null)), /can't read this match's score right now/);
   // A live row whose match can't be read is not a 0/0 scorecard.

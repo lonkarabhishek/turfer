@@ -348,6 +348,26 @@ export async function addOwnerPhotos(turfId: string, files: File[], onStep: (s: 
   return out;
 }
 
+/** How many of the caller's own photos on this turf, added before the photo terms, wait to be confirmed (20270122). null: unknown (before the file, or a failed read). */
+export async function loadPhotoRights(turfId: string): Promise<number | null> {
+  try {
+    const r = await ownerRpc<{ waiting?: unknown }>("owner_photo_rights", { p_turf_id: turfId });
+    return typeof r?.waiting === "number" ? r.waiting : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Confirm the caller's own waiting photos on this turf: they took them or may share them (terms #owner-photos). */
+export async function confirmPhotoRights(turfId: string): Promise<boolean> {
+  try {
+    const r = await ownerRpc<{ ok?: unknown }>("owner_photo_rights_confirm", { p_turf_id: turfId });
+    return r?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
 /** What the Photos section shows. */
 export async function loadOwnerPhotos(turfId: string): Promise<OwnerPhotoList | { error: string }> {
   return toPhotoList(await ownerRpc<unknown>("owner_photos", { p_turf_id: turfId }));
