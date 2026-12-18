@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, type LegalSection } from "@/components/legal/LegalPage";
 import { CONTACT_EMAIL, CONTACT_MAILTO } from "@/lib/contact";
+import { CLAIM_APP_LINE } from "@/lib/appFaq";
 
 // Contact and support (the site owner, 16 Dec 2026: a page for the App Store's Support URL). One page of how to reach
 // TapTurf, for the website and the app. Kept out of search: it is a page to be sent to, not found.
@@ -57,7 +58,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         To claim your turf, sign in on <Link href="/my">myTapturf</Link> and search for it under &ldquo;Claim a
-        turf&rdquo;. To correct or remove a listing, email <Email /> from an address or number we can check.
+        turf&rdquo;. {CLAIM_APP_LINE} To correct or remove a listing, email <Email /> from an address or number we can check.
       </p>
     ),
   },

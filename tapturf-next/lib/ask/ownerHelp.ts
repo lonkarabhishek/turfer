@@ -1,6 +1,7 @@
 import { findNamedVenues, type VenueMatch } from "../ai/names";
 import { CITIES, CITY_ALIASES, labelFor } from "../city";
 import { claimOwnerUrl } from "../my/claimFlow";
+import { CLAIM_APP_LINE } from "../appFaq";
 import { areaFor } from "../utils/area";
 import { cleanVenueName } from "../utils/bookingApps";
 import type { Turf } from "../../types/turf";
@@ -366,7 +367,7 @@ export function ownerAnswer(kind: OwnerKind, venue: OwnerVenue = { turfs: [], mi
       about: "named",
       reply: lead,
       steps: [`Tap Claim ${name} below and sign in with Google or your phone.`, CODE_LINE],
-      notes: kind === "time" ? [NOTICE_LINE, FASTER_LINE] : [AFTER_LINE],
+      notes: kind === "time" ? [NOTICE_LINE, FASTER_LINE, CLAIM_APP_LINE] : [AFTER_LINE, CLAIM_APP_LINE],
       links: [claimLink(one)],
     };
   }
@@ -425,7 +426,7 @@ export function ownerAnswer(kind: OwnerKind, venue: OwnerVenue = { turfs: [], mi
         about,
         reply: `${missed}Claiming your turf's page and running it on myTapturf (${MY_SAID}) is free.`,
         steps: [SIGN_IN_STEP, SEARCH_STEP, CODE_LINE],
-        notes: [AFTER_LINE, NOT_LISTED_LINE],
+        notes: [AFTER_LINE, CLAIM_APP_LINE, NOT_LISTED_LINE],
         links: both,
         send,
       };
@@ -463,7 +464,7 @@ export function ownerAnswer(kind: OwnerKind, venue: OwnerVenue = { turfs: [], mi
         about,
         reply: `${missed}If your turf is already on TapTurf, claim its page yourself on myTapturf (${MY_SAID}). It's free. If it isn't listed yet, send its details here and we add it.`,
         steps: [SIGN_IN_STEP, SEARCH_STEP, CODE_LINE],
-        notes: [AFTER_LINE, NOT_LISTED_LINE],
+        notes: [AFTER_LINE, CLAIM_APP_LINE, NOT_LISTED_LINE],
         links: both,
         send,
       };
@@ -473,7 +474,7 @@ export function ownerAnswer(kind: OwnerKind, venue: OwnerVenue = { turfs: [], mi
         about,
         reply: `${missed}You claim your turf's page yourself on myTapturf (${MY_SAID}). It's free.`,
         steps: [SIGN_IN_STEP, SEARCH_STEP, CODE_LINE],
-        notes: [AFTER_LINE, NOT_LISTED_LINE],
+        notes: [AFTER_LINE, CLAIM_APP_LINE, NOT_LISTED_LINE],
         links: both,
         send,
       };

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, ChartColumn, ChevronRight, MessageSquareText, PencilLine } from "lucide-react";
 import { CLAIM_COPY, invitePlayersLine } from "@/lib/turfPage/claimPrompts";
+import { CLAIM_APP_LINE } from "@/lib/appFaq";
 import { OwnerMark, OwnerMedallion } from "./OwnerMark";
 
 /**
@@ -58,6 +59,8 @@ export function ClaimInvite({ turfId, turfName, hasNumber = true, hasMobile = tr
           {CLAIM_COPY.invite.title}
         </h2>
         <p className="mt-1.5 text-[15px] text-primary-600 leading-snug">{CLAIM_COPY.invite.lead}</p>
+        {/* The site owner, 19 Dec 2026: "Claim turfs now, so that it will be available on the app" (lib/appFaq.ts). */}
+        <p className="mt-2 text-[14px] font-semibold text-accent-800 leading-snug" data-claim-app="">{CLAIM_APP_LINE}</p>
       </div>
 
       <div className="mt-6 md:mt-1 md:col-start-2 md:row-start-1 md:row-span-2 md:self-start lg:mt-6 xl:mt-1">

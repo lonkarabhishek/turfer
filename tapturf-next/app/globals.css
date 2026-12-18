@@ -403,6 +403,12 @@ button:not(:disabled):active,
 html[data-app-quiet] [data-app-topbar] {
   display: none;
 }
+/* The bar holds two sets of words: the App Store's for an iPhone, an iPad or Safari (html[data-app-ios], set by the
+   same lines before the first paint), the waitlist's for everyone else. One shows. */
+html[data-app-ios] [data-app-bar="waitlist"],
+html:not([data-app-ios]) [data-app-bar="ios"] {
+  display: none;
+}
 .material-thick {
   background-color: rgba(255, 255, 255, 0.82);
   -webkit-backdrop-filter: saturate(1.8) blur(28px);

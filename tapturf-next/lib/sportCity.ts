@@ -6,6 +6,7 @@ import { summarisePrice } from "@/lib/utils/prices";
 import { compareTopRated, hasEnoughReviews } from "@/lib/utils/ranking";
 import { venueWord, type SportPage } from "@/lib/sports";
 import { ALL_POSTS } from "@/content/blog";
+import { APP_FAQ } from "@/lib/appFaq";
 
 /** Below this many turfs a city + sport page isn't worth indexing. */
 export const MIN_TURFS_TO_INDEX = 3;
@@ -131,6 +132,9 @@ export function sportCityFaq(sport: SportPage, city: CityId, s: SportCityStats) 
     q: `How do I book a ${lower} ${one} in ${cityLabel}?`,
     a: `Pick a ${one} on TapTurf and tap Call or WhatsApp to book your slot directly with the venue. TapTurf doesn't charge a booking fee.`,
   });
+
+  // The site owner, 19 Dec 2026: the app, and claiming a turf so it shows there, in every turf FAQ (lib/appFaq.ts).
+  faq.push(APP_FAQ);
 
   return faq;
 }

@@ -7,10 +7,12 @@ import { bottomBarOf } from "../nav/bottomBar";
 import { bannedCopy } from "../seo/defaults";
 import type { LiveWho } from "../live/gate";
 import {
-  ANNOUNCE_COPY, APP_COPY, APP_PREPAINT_JS, CHAPTERS, CLOSED_FOR_MS, DEVICE_KEY, FOUNDING_MEANING, NO_DEVICE, NO_STATE, OFF_FOR_MS, QUIET_ATTR, STAT_FLOORS, appHref, barHidden, codeOf, countWords, deviceQuiet, emailOk, labelOf, mergeArrival, nameOk,
+  ANNOUNCE_COPY, ANNOUNCE_IOS_COPY, APP_COPY, APP_PREPAINT_JS, IOS_ATTR, appleVisitor, CHAPTERS, CLOSED_FOR_MS, DEVICE_KEY, FOUNDING_MEANING, NO_DEVICE, NO_STATE, OFF_FOR_MS, QUIET_ATTR, STAT_FLOORS, appHref, barHidden, codeOf, countWords, deviceQuiet, emailOk, labelOf, mergeArrival, nameOk,
   COUNT_MS, COUNT_STAGGER_MS, IOS_STORE_URL, STATS_AGAIN_MS, countAt, iosLink, joinPlatform, parseJoin, placeOf, readArrival, referralUrl, referredWords, shareText, stateFromJson, stateOn, statsShown, stepOf, toArrival, toDevice, toMine, toState, whatsappUrl, type AppState,
 } from "./waitlist";
 import { APP_SHOTS, SHOTS_DIR, SIDE_ART, hasShots, shotOf, type ShotKey } from "./shots";
+import { APP_FAQ, CLAIM_APP_LINE } from "../appFaq";
+import { claimCopyProblem } from "../turfPage/claimPrompts";
 import { CSV_HEADER, conversion, csvCell, csvOf, errorWords, foldLine, parseSendBody, parseSetBody, toRows, toTotals, whenWords } from "./admin";
 import { launchMail, offUrlOf, resendBody, storeUrlOk } from "./mail";
 import { getMine, getOff, offPage, postEvent, postJoin, postOff } from "./route";
@@ -23,7 +25,7 @@ const strings = (x: unknown, out: string[] = []): string[] => {
   else if (x && typeof x === "object") for (const v of Object.values(x)) strings(v, out);
   return out;
 };
-const ALL = [...strings(APP_COPY), ...strings(CHAPTERS), ...strings(ANNOUNCE_COPY), FOUNDING_MEANING];
+const ALL = [...strings(APP_COPY), ...strings(CHAPTERS), ...strings(ANNOUNCE_COPY), ...strings(ANNOUNCE_IOS_COPY), FOUNDING_MEANING];
 
 test("every word a visitor reads keeps the house rules", () => {
   assert.ok(ALL.length > 80);
@@ -90,6 +92,30 @@ test("an iPhone is given the App Store's link, and the waitlist is Android's alo
   assert.match(hero, /href="#join"/);
   // The route is as it was: a join an older open page sends for iPhone still stands, and gets the launch email with the link.
   assert.deepEqual(parseJoin({ platform: "ios", name: "Dev Patel", email: "dev@example.test" }, false) && "ok", "ok");
+});
+
+test("claiming a turf says it then shows in the app, and the turf FAQs say there is an app", () => {
+  // The site owner, 19 Dec 2026: "for claiming turfs in the web, add that Claim turfs now, so that it will be available on the app / Also everywhere in faqs mention that".
+  assert.equal(CLAIM_APP_LINE, "Claim your turf now so it shows in the TapTurf app. The app lists only claimed turfs.");
+  for (const s of [CLAIM_APP_LINE, APP_FAQ.q, APP_FAQ.a]) {
+    assert.equal(claimCopyProblem(s), null, s);
+    assert.equal(bannedCopy(s), null, s);
+    assert.doesNotMatch(s, /!|[—–]/, s);
+  }
+  assert.match(APP_FAQ.a, /on the App Store for iPhone/);
+  assert.match(APP_FAQ.a, /Android is on the way/);
+  assert.match(APP_FAQ.a, /claim its page now on myTapturf \(tapturf\.in\/my\)/);
+  const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8");
+  // Where a turf is claimed: its page's invite, the question from a claim link, myTapturf signed out and its search, the contact page, and Ask's steps for owners.
+  assert.match(read("components/turf/ClaimInvite.tsx"), /data-claim-app="">\{CLAIM_APP_LINE\}/);
+  const my = read("components/my/MyHome.tsx");
+  assert.equal((my.match(/CLAIM_APP_LINE/g) ?? []).length, 4, "imported, and said in three places");
+  assert.match(read("app/contact/page.tsx"), /\{CLAIM_APP_LINE\}/);
+  assert.equal((read("lib/ask/ownerHelp.ts").match(/CLAIM_APP_LINE/g) ?? []).length, 6, "imported, and in the notes of the four answers about claiming (one of them has two forms)");
+  // The FAQs about finding a turf: the near-me page, every sport-in-a-city page, every court-near-me page.
+  assert.match(read("app/turf-near-me/page.tsx"), /\n    APP_FAQ,\n  \];/);
+  assert.match(read("lib/sportCity.ts"), /faq\.push\(APP_FAQ\);/);
+  assert.match(read("lib/near/courtNearMe.ts"), /\n    APP_FAQ,\n  \];/);
 });
 
 // ── A join ──
@@ -170,7 +196,7 @@ test("a number shows only from its floor, and the waitlist's only when the datab
 test("the device's note is read back without trusting it", () => {
   assert.deepEqual(toDevice(null), NO_DEVICE);
   assert.deepEqual(toDevice("{"), NO_DEVICE);
-  assert.deepEqual(toDevice(JSON.stringify({ joined: true, code: "a1b2c3d4e5", platform: "ios", account: 1, founding: true, closedAt: "x", askedAt: 5, askedFor: "22222222-2222-4222-8222-000000000001" })), { joined: true, code: "a1b2c3d4e5", platform: "ios", account: false, founding: true, closedAt: null, offAt: null, askedAt: 5, askedFor: "22222222-2222-4222-8222-000000000001" });
+  assert.deepEqual(toDevice(JSON.stringify({ joined: true, code: "a1b2c3d4e5", platform: "ios", account: 1, founding: true, closedAt: "x", askedAt: 5, askedFor: "22222222-2222-4222-8222-000000000001" })), { joined: true, code: "a1b2c3d4e5", platform: "ios", account: false, founding: true, closedAt: null, iosClosedAt: null, offAt: null, askedAt: 5, askedFor: "22222222-2222-4222-8222-000000000001" });
   assert.equal(toDevice(JSON.stringify({ code: "<b>", platform: "windows" })).code, null);
 });
 
@@ -199,19 +225,52 @@ test("a device keeps the bar away once it joined, closed it, or was told it is o
   assert.equal(stateOn({ ...STATE, ios: "https://apps.apple.com/x" }), true, "still coming on one");
 });
 
+const UA = {
+  iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+  iphoneChrome: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.0.0 Mobile/15E148 Safari/604.1",
+  ipad: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+  macChrome: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  android: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+  windowsEdge: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+  firefox: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+};
+
+test("on an iPhone, an iPad or Safari the bar is the App Store's, with a close of its own", () => {
+  // The site owner, 19 Dec 2026: "if someone is opening from safari or iphone, show the app store link at the top".
+  assert.deepEqual(Object.entries(UA).map(([k, ua]) => `${k}:${appleVisitor(ua)}`), ["iphone:true", "iphoneChrome:true", "ipad:true", "macChrome:false", "android:false", "windowsEdge:false", "firefox:false"]);
+  assert.equal(appleVisitor(null), false);
+  assert.equal(`${ANNOUNCE_IOS_COPY.line} ${ANNOUNCE_IOS_COPY.link}`, "The TapTurf app is on the App Store. Get it for iPhone");
+  const now = 1_800_000_000_000;
+  assert.equal(deviceQuiet(NO_DEVICE, now, true), false);
+  assert.equal(deviceQuiet({ ...NO_DEVICE, joined: true }, now, true), false, "joined the waitlist before the app was out: still told it is out");
+  assert.equal(deviceQuiet({ ...NO_DEVICE, closedAt: now - 1000 }, now, true), false, "closing the waitlist's bar did not close this one");
+  assert.equal(deviceQuiet({ ...NO_DEVICE, iosClosedAt: now - CLOSED_FOR_MS + 1 }, now, true), true, "closed lately");
+  assert.equal(deviceQuiet({ ...NO_DEVICE, iosClosedAt: now - CLOSED_FOR_MS }, now, true), false, "sixty days on");
+  assert.equal(deviceQuiet({ ...NO_DEVICE, iosClosedAt: now - 1000 }, now), false, "and closing this one does not close the waitlist's");
+  assert.equal(deviceQuiet({ ...NO_DEVICE, offAt: now - 1000 }, now, true), true, "the admin's switch hides both");
+  assert.equal(toDevice(JSON.stringify({ iosClosedAt: 7 })).iosClosedAt, 7);
+  const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8");
+  const bar = read("components/app/AppAnnounce.tsx");
+  assert.match(bar, /data-app-bar="waitlist"/);
+  assert.match(bar, /<a href=\{iosLink\(state\)\} rel="noopener" data-app-bar="ios"/);
+  assert.match(bar, /saveDevice\(\{ iosClosedAt: Date\.now\(\) \}\)/);
+  assert.match(read("app/globals.css"), /html\[data-app-ios\] \[data-app-bar="waitlist"\],\s+html:not\(\[data-app-ios\]\) \[data-app-bar="ios"\] \{\s+display: none;/);
+});
+
 test("the lines that run before the first paint mark <html> by the same rule", () => {
   assert.doesNotMatch(APP_PREPAINT_JS, /=>|\blet\b|\bconst\b|`/, "ES5, so every browser runs it");
-  const run = (stored: unknown, now: number): string | null => {
-    let mark: string | null = null;
+  const marks = (stored: unknown, now: number, ua?: string): string[] => {
+    const out: string[] = [];
     const sandbox = {
-      window: { localStorage: { getItem: (k: string) => (k === DEVICE_KEY && stored !== undefined ? (typeof stored === "string" ? stored : JSON.stringify(stored)) : null) } },
-      document: { documentElement: { setAttribute: (k: string, v: string) => { mark = `${k}=${v}`; } } },
+      window: { ...(ua === undefined ? {} : { navigator: { userAgent: ua } }), localStorage: { getItem: (k: string) => (k === DEVICE_KEY && stored !== undefined ? (typeof stored === "string" ? stored : JSON.stringify(stored)) : null) } },
+      document: { documentElement: { setAttribute: (k: string, v: string) => { out.push(`${k}=${v}`); } } },
       Date: { now: () => now },
       JSON,
     };
     vm.runInNewContext(APP_PREPAINT_JS, sandbox);
-    return mark;
+    return out;
   };
+  const run = (stored: unknown, now: number): string | null => marks(stored, now).at(-1) ?? null;
   const now = 1_800_000_000_000;
   const cases: [unknown, boolean][] = [
     [undefined, false], [{}, false], ["not json", false], [null, false],
@@ -223,6 +282,14 @@ test("the lines that run before the first paint mark <html> by the same rule", (
     assert.equal(run(stored, now), quiet ? `${QUIET_ATTR}=1` : null, JSON.stringify(stored));
     if (stored && typeof stored === "object") assert.equal(deviceQuiet(toDevice(JSON.stringify(stored)), now), quiet, `the same answer as the page's own rule: ${JSON.stringify(stored)}`);
   }
+  // The browser's own name: an iPhone, an iPad or Safari is marked, whatever the device remembers; and its quiet rule is the App Store bar's.
+  for (const [k, ua] of Object.entries(UA)) assert.equal(marks(undefined, now, ua).includes(`${IOS_ATTR}=1`), appleVisitor(ua), k);
+  const iosCases: [unknown, boolean][] = [[{ joined: true }, false], [{ closedAt: now - 1000 }, false], [{ iosClosedAt: now - 1000 }, true], [{ iosClosedAt: now - CLOSED_FOR_MS }, false], [{ offAt: now - 1000 }, true], [null, false]];
+  for (const [stored, quiet] of iosCases) {
+    assert.deepEqual(marks(stored, now, UA.iphone), quiet ? [`${IOS_ATTR}=1`, `${QUIET_ATTR}=1`] : [`${IOS_ATTR}=1`], JSON.stringify(stored));
+    if (stored) assert.equal(deviceQuiet(toDevice(JSON.stringify(stored)), now, true), quiet, `the same answer as the page's own rule: ${JSON.stringify(stored)}`);
+  }
+  assert.deepEqual(marks({ iosClosedAt: now - 1000 }, now, UA.android), [], "another phone is not hidden by the App Store bar's close");
   // A storage that throws leaves the bar as it is.
   assert.doesNotThrow(() => vm.runInNewContext(APP_PREPAINT_JS, { window: { get localStorage(): never { throw new Error("blocked"); } }, document: {}, Date, JSON }));
   const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8");

@@ -3838,6 +3838,14 @@ several messages.
 
 ### The app page (`/app`)
 
+- **19 Dec 2026, site-wide**: the top bar reads "The TapTurf app is on the App Store. Get it for iPhone" (a link to
+  the App Store) on an iPhone, an iPad or Safari, and the waitlist's words everywhere else (`appleVisitor`,
+  `ANNOUNCE_IOS_COPY`; its own close, `iosClosedAt`). Where a turf is claimed (the turf page's invite, myTapturf
+  signed out, the claim question, "Claim a turf" search, the contact page, Ask's answers for owners) the site says
+  "Claim your turf now so it shows in the TapTurf app. The app lists only claimed turfs." (`CLAIM_APP_LINE` in
+  `lib/appFaq.ts`), and the turf FAQs (`/turf-near-me`, sport-in-a-city, court-near-me) end with "Is there a TapTurf
+  app?" (`APP_FAQ`). Both sentences depend on the app listing claimed turfs only.
+
 - **What it does**: The phone app's page. Since 19 Dec 2026 (the site owner: "take waitlist for only android not
   apple / For apple just give them the link"; on the working branch, not deployed when this was written) it gives an
   iPhone the App Store's link and keeps the waitlist for Android only. It shows what the app does in seven chapters,

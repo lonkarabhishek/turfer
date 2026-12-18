@@ -4,8 +4,9 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { RecaptchaVerifier } from "firebase/auth";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BarChart3, CheckCircle2, ChevronRight, Clock, Instagram, Loader2, Navigation, Phone, Search, Store, Users } from "lucide-react";
+import { BarChart3, CheckCircle2, ChevronRight, Clock, Instagram, Loader2, Navigation, Phone, Search, Smartphone, Store, Users } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { CLAIM_APP_LINE } from "@/lib/appFaq";
 import { createClient } from "@/lib/supabase/client";
 import { labelFor, isCity } from "@/lib/city";
 import { ownerRpc, refreshTurfPage, type ClaimInfo, type ClaimResult, type OwnerHome, type OwnerTurfRef } from "@/lib/my/client";
@@ -293,6 +294,7 @@ function ClaimQuestion({ claimId, signedIn }: { claimId: string; signedIn: boole
       {!playing ? (
         <>
           <p className="mt-2 text-[15px] text-primary-600 leading-snug">{COPY.lead}</p>
+          <p className="mt-2 text-[14px] font-semibold text-accent-800 leading-snug" data-claim-app="">{CLAIM_APP_LINE}</p>
           <div className="mt-6 space-y-3" role="group" aria-label={COPY.question(name)}>
             <Link href={yesHref} className={`${answer} border-primary-200 hover:border-primary-400`}>
               <span className="size-11 shrink-0 rounded-full bg-accent-50 text-accent-700 flex items-center justify-center">
@@ -393,6 +395,7 @@ function ClaimSearch({ me, onDone, owned, matches, admin = false }: { me: Me | n
   return (
     <section className="mt-10">
       <h2 className="text-[13px] font-semibold text-primary-500 mb-3">{admin ? "Open any turf" : "Claim a turf"}</h2>
+      {!admin && <p className="-mt-1 mb-3 text-[14px] text-primary-600 leading-snug" data-claim-app="">{CLAIM_APP_LINE}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -907,6 +910,8 @@ function Landing({ claimId }: { claimId: string | null }) {
     { icon: BarChart3, title: "See who finds you", text: "Page views, calls and WhatsApp taps, and how often Ask TapTurf shows your turf, day by day." },
     { icon: Store, title: "Keep your listing right", text: "Update prices, hours, facilities and your WhatsApp number. Changes go live within a minute." },
     { icon: Phone, title: "Free, no app to install", text: "Sign in with Google or your phone. A code to the number on your listing gets you in at once. Players still call you directly." },
+    // The site owner, 19 Dec 2026: "Claim turfs now, so that it will be available on the app" (lib/appFaq.ts).
+    { icon: Smartphone, title: "Be on the TapTurf app", text: CLAIM_APP_LINE },
   ];
   return (
     <Shell>

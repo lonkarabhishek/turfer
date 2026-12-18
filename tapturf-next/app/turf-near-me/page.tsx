@@ -20,6 +20,7 @@ import { DEFAULT_OG_IMAGE, OG_BASE, TWITTER_CARD } from "@/lib/seo/defaults";
 import { jsonLdHtml } from "@/lib/seo/jsonLd";
 import { setListScope } from "@/lib/queries/listScope";
 import { INDIA } from "@/lib/cache/listTags";
+import { APP_FAQ } from "@/lib/appFaq";
 
 // "Turf near me": the page for people who don't know a turf's name yet.
 // The location button finds the nearest turfs (NearMeFinder). In the HTML,
@@ -198,6 +199,8 @@ export default async function TurfNearMePage() {
       q: "How do I find players for a game near me?",
       a: "Open Games on TapTurf to join an open match near you, or host your own game at any turf and let players request to join.",
     },
+    // The site owner, 19 Dec 2026: the app, and claiming a turf so it shows there, in every turf FAQ (lib/appFaq.ts).
+    APP_FAQ,
   ];
 
   const jsonLd = [

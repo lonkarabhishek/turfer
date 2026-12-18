@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { gaEvent } from "@/lib/analytics/ga";
-import { ARRIVAL_KEY, ASK_AGAIN_MS, DEVICE_KEY, NO_DEVICE, QUIET_ATTR, deviceQuiet, mergeArrival, readArrival, stateFromJson, stateOn, toArrival, toDevice, type AppState, type Arrival, type Device, type MineReply, type Step } from "@/lib/appWaitlist/waitlist";
+import { ARRIVAL_KEY, ASK_AGAIN_MS, DEVICE_KEY, NO_DEVICE, QUIET_ATTR, appleVisitor, deviceQuiet, mergeArrival, readArrival, stateFromJson, stateOn, toArrival, toDevice, type AppState, type Arrival, type Device, type MineReply, type Step } from "@/lib/appWaitlist/waitlist";
 
 /**
  * What the browser keeps and reads for the app's waitlist
@@ -57,6 +57,16 @@ export function useDevice(): Device {
   return useSyncExternalStore(subscribe, snapshot, () => NO_DEVICE);
 }
 
+/** Whether this browser is an iPhone's, an iPad's, or Safari: the bar is then the App Store's (false on the server and in the first render; the page's CSS already shows the right words). */
+const IS_APPLE = typeof navigator === "undefined" ? false : appleVisitor(navigator.userAgent);
+export function useAppleVisitor(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => IS_APPLE,
+    () => false,
+  );
+}
+
 /** When this page's script started, the clock the announcement's "closed lately" goes by (0 on the server and in the first render). */
 const LOADED_AT = typeof window === "undefined" ? 0 : Date.now();
 export function useLoadedAt(): number {
@@ -91,7 +101,7 @@ export function saveDevice(patch: Partial<Device>): void {
 /** The mark on <html> that hides the announcement bar (app/globals.css), kept in step with the device's note. */
 function markQuiet(d: Device): void {
   try {
-    if (deviceQuiet(d, Date.now())) document.documentElement.setAttribute(QUIET_ATTR, "1");
+    if (deviceQuiet(d, Date.now(), IS_APPLE)) document.documentElement.setAttribute(QUIET_ATTR, "1");
     else document.documentElement.removeAttribute(QUIET_ATTR);
   } catch {
     /* no document */
@@ -139,7 +149,7 @@ function gotState(s: AppState): void {
   // The admin's switch, remembered on the device, so the bar is not drawn and then taken away on the next page.
   const on = stateOn(s);
   const d = snapshot();
-  if (on === false && !deviceQuiet(d, Date.now())) saveDevice({ offAt: Date.now() });
+  if (on === false && !deviceQuiet(d, Date.now(), IS_APPLE)) saveDevice({ offAt: Date.now() });
   else if (on === true && d.offAt !== null) saveDevice({ offAt: null });
   stateListeners.forEach((l) => l());
 }

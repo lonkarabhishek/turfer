@@ -141,7 +141,10 @@ test("FAQ: answers from the data, no 'all N' promise, no booking claim", () => {
     "Where can I play badminton?",
     "How much does a badminton court cost?",
     "Is there a booking fee?",
+    // The site owner, 19 Dec 2026: the app, and claiming a turf so it shows there, in every turf FAQ (lib/appFaq.ts).
+    "Is there a TapTurf app?",
   ]);
+  assert.match(faq.at(-1)?.a ?? "", /on the App Store for iPhone.*Android is on the way.*lists only turfs their owners have claimed.*claim its page now on myTapturf/);
   assert.equal(faq[0].a, 'Tap "Use my location" on this page. TapTurf sorts badminton courts by distance from you, closest first. You can also browse them by city on this page.');
   assert.equal(faq[1].a, "TapTurf lists 3 badminton courts in 2 cities, the most in Bangalore (2) and Pune (1).");
   assert.equal(
@@ -149,7 +152,7 @@ test("FAQ: answers from the data, no 'all N' promise, no booking claim", () => {
     "1 of the 3 badminton courts on TapTurf lists a badminton rate, shown on its card and page. 2 more list prices only with other sports, so ask for the badminton rate. Rates depend on the venue, the time slot and the day; confirm yours when you call or WhatsApp.",
   );
   const unpriced = courtFaq({ sport: sport("tennis"), count: 1, cities: [], prices: { shown: 0, otherSports: 0 } });
-  assert.deepEqual(unpriced.map((f) => f.q), ["How do I find a tennis court near me?", "How much does a tennis court cost?", "Is there a booking fee?"]);
+  assert.deepEqual(unpriced.map((f) => f.q), ["How do I find a tennis court near me?", "How much does a tennis court cost?", "Is there a booking fee?", "Is there a TapTurf app?"]);
   assert.equal(unpriced[1].a, "No tennis court on TapTurf lists a tennis rate yet. Rates depend on the venue, the time slot and the day; confirm yours when you call or WhatsApp.");
   // Production on 29 Oct: the venues that list a court sport all list turf sports too.
   const turfRates = courtFaq({ sport: sport("tennis"), count: 14, cities: [], prices: { shown: 0, otherSports: 11 } });

@@ -13,6 +13,7 @@ import { CITY_IDS, isCity, labelFor } from "../city";
 import { SPORT_PAGES, citySportHref, sportBySlug, sportVenues, venueWord, type SportPage } from "../sports";
 import { cardPrice } from "../utils/cardSport";
 import { summarisePrice } from "../utils/prices";
+import { APP_FAQ } from "../appFaq";
 
 /** The sports with a court near-me page, in link order. No other near-me pages. */
 export const COURT_NEAR_ME_SPORTS = ["badminton", "pickleball", "tennis"] as const;
@@ -161,6 +162,8 @@ export function courtFaq(f: { sport: SportPage; count: number; cities: readonly 
       q: "Is there a booking fee?",
       a: "No. TapTurf puts you in touch with the venue directly by call or WhatsApp, so you pay the venue and nothing extra.",
     },
+    // The site owner, 19 Dec 2026: the app, and claiming a turf so it shows there, in every turf FAQ (lib/appFaq.ts).
+    APP_FAQ,
   ];
 }
 

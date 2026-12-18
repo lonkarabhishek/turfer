@@ -374,8 +374,8 @@ export function countAt(from: number, to: number, t: number): number {
 // What this device remembers (first-party, no identifier but the person's own referral code)
 
 export const DEVICE_KEY = "tapturf_app_waitlist_v1";
-export type Device = { joined: boolean; code: string | null; platform: Platform | null; account: boolean; founding: boolean; closedAt: number | null; offAt: number | null; askedAt: number | null; askedFor: string | null };
-export const NO_DEVICE: Device = { joined: false, code: null, platform: null, account: false, founding: false, closedAt: null, offAt: null, askedAt: null, askedFor: null };
+export type Device = { joined: boolean; code: string | null; platform: Platform | null; account: boolean; founding: boolean; closedAt: number | null; iosClosedAt: number | null; offAt: number | null; askedAt: number | null; askedFor: string | null };
+export const NO_DEVICE: Device = { joined: false, code: null, platform: null, account: false, founding: false, closedAt: null, iosClosedAt: null, offAt: null, askedAt: null, askedFor: null };
 
 export function toDevice(raw: string | null | undefined): Device {
   try {
@@ -389,6 +389,7 @@ export function toDevice(raw: string | null | undefined): Device {
       account: d.account === true,
       founding: d.founding === true,
       closedAt: t(d.closedAt),
+      iosClosedAt: t(d.iosClosedAt),
       offAt: t(d.offAt),
       askedAt: t(d.askedAt),
       askedFor: typeof d.askedFor === "string" && /^[0-9a-f-]{36}$/i.test(d.askedFor) ? d.askedFor : null,
@@ -406,6 +407,29 @@ export const ANNOUNCE_COPY = {
   link: "Join the TapTurf app waitlist",
   close: "Hide this",
 } as const;
+
+/**
+ * The same bar for an iPhone, an iPad, or Safari on any Apple device (the
+ * site owner, 19 Dec 2026: "if someone is opening from safari or iphone,
+ * show the app store link at the top"): it says the app is on the App
+ * Store and its link is the store's.
+ */
+export const ANNOUNCE_IOS_COPY = {
+  line: "The TapTurf app is on the App Store.",
+  link: "Get it for iPhone",
+  close: "Hide this",
+} as const;
+
+const APPLE_DEVICE = /iPhone|iPad|iPod/;
+const SAFARI = /Safari\//;
+/** Browsers that also say "Safari" and are not: Chrome, Edge, Opera, and Android's. On an iPhone they are caught by the device's own name first. */
+const NOT_SAFARI = /Chrome|Chromium|Edg|OPR|Android/;
+
+/** Whether a browser's own name says iPhone, iPad or iPod (any browser there), or Safari (a Mac's, and an iPad's, which says it is a Mac). */
+export function appleVisitor(ua: string | null | undefined): boolean {
+  const u = ua ?? "";
+  return APPLE_DEVICE.test(u) || (SAFARI.test(u) && !NOT_SAFARI.test(u));
+}
 
 /** Which page the bar was tapped on, for the waitlist's "which link" count. Any other page is "top". */
 export type Place = "home" | "auction" | "toss" | "scorecard" | "tournament" | "profile" | "top";
@@ -447,9 +471,15 @@ export function placeOf(path: string): Place {
  * the app is out). The page's own script and the few lines that run
  * before the first paint (APP_PREPAINT_JS) both go by this, so the bar is
  * never drawn and then taken away for someone who should not see it.
+ *
+ * `ios`: the bar is the App Store's (appleVisitor). It has a close of its
+ * own (iosClosedAt), so having joined the waitlist or closed the waitlist's
+ * bar before the app was out does not hide it.
  */
-export function deviceQuiet(d: Device, now: number): boolean {
-  return d.joined || (d.closedAt !== null && now - d.closedAt < CLOSED_FOR_MS) || (d.offAt !== null && now - d.offAt < OFF_FOR_MS);
+export function deviceQuiet(d: Device, now: number, ios = false): boolean {
+  const off = d.offAt !== null && now - d.offAt < OFF_FOR_MS;
+  if (ios) return off || (d.iosClosedAt !== null && now - d.iosClosedAt < CLOSED_FOR_MS);
+  return d.joined || (d.closedAt !== null && now - d.closedAt < CLOSED_FOR_MS) || off;
 }
 
 /** Whether the admin's switch, as last read, has the bar on: on, and the app not yet out on both platforms. null: not read yet. */
@@ -459,13 +489,17 @@ export function stateOn(s: AppState | null): boolean | null {
 
 /**
  * The bar is in every page's HTML (so nothing moves when the page's
- * script starts), and these lines, first in <head>, mark <html> before
- * the first paint for a device that keeps it away; app/globals.css hides
- * the bar under that mark. ES5, reads one localStorage key, writes
- * nothing, and any error leaves the bar as it is.
+ * script starts), with both sets of words, and these lines, first in
+ * <head>, mark <html> before the first paint: with IOS_ATTR for an
+ * iPhone, iPad or Safari (app/globals.css then shows the App Store's
+ * words and hides the waitlist's), and with QUIET_ATTR for a device that
+ * keeps the bar away (it hides the bar). ES5, reads the browser's name and
+ * one localStorage key, writes nothing, and any error leaves the bar as
+ * it is.
  */
 export const QUIET_ATTR = "data-app-quiet";
-export const APP_PREPAINT_JS = `(function(){try{var r=window.localStorage.getItem("${DEVICE_KEY}");if(!r)return;var d=JSON.parse(r),n=Date.now();if(d&&(d.joined===true||(typeof d.closedAt==="number"&&n-d.closedAt<${CLOSED_FOR_MS})||(typeof d.offAt==="number"&&n-d.offAt<${OFF_FOR_MS})))document.documentElement.setAttribute("${QUIET_ATTR}","1")}catch(e){}})();`;
+export const IOS_ATTR = "data-app-ios";
+export const APP_PREPAINT_JS = `(function(){try{var h=document.documentElement,u=(window.navigator&&window.navigator.userAgent)||"",i=/${APPLE_DEVICE.source}/.test(u)||(/${SAFARI.source}/.test(u)&&!/${NOT_SAFARI.source}/.test(u));if(i)h.setAttribute("${IOS_ATTR}","1");var r=window.localStorage.getItem("${DEVICE_KEY}");if(!r)return;var d=JSON.parse(r),n=Date.now();if(!d)return;var o=typeof d.offAt==="number"&&n-d.offAt<${OFF_FOR_MS};if(o||(i?typeof d.iosClosedAt==="number"&&n-d.iosClosedAt<${CLOSED_FOR_MS}:d.joined===true||(typeof d.closedAt==="number"&&n-d.closedAt<${CLOSED_FOR_MS})))h.setAttribute("${QUIET_ATTR}","1")}catch(x){}})();`;
 
 /** The link an announcement or a nav entry opens: the page, saying which placement was tapped. */
 export const appHref = (from: string): string => `${APP_PATH}?from=${from}`;
