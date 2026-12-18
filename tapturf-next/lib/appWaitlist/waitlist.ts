@@ -21,7 +21,23 @@ import { arrivalOf } from "../traffic/traffic";
  * No screenshot of the build is shown anywhere (the site owner, 11 Dec:
  * "dont include current screenshots ... still under building"): the
  * pictures are drawings, never the app's screens.
+ *
+ * 19 Dec 2026: the iPhone app is on the App Store, and the site owner said
+ * of this page: "take waitlist for only android not apple / For apple just
+ * give them the link" (IOS_STORE_URL below is the link he gave). So the
+ * page gives an iPhone its App Store link and the waitlist is Android's
+ * alone: the form asks no phone and joins as "android". The words that
+ * said the app was still to come on iPhone are changed here; nothing says
+ * when Android is out.
  */
+
+/**
+ * The iPhone app's page on the App Store, as the site owner gave it. The
+ * page uses the link saved in the admin when there is one (iosLink), so he
+ * can change it there; this one stands until then, and when the database
+ * could not be read.
+ */
+export const IOS_STORE_URL = "https://apps.apple.com/us/app/tapturf/id6846764214";
 
 export const PLATFORMS = ["ios", "android", "both"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -32,46 +48,52 @@ export const NAME_MAX = 60;
 export const EMAIL_MAX = 254;
 
 export const APP_COPY = {
-  eyebrow: "THE NEXT INNINGS",
+  eyebrow: "NOW ON IPHONE",
   headline: ["Your game.", "Your turf.", "Your app."],
   sub: "Everything you love about TapTurf, right in your pocket. A whole new way to play, compete and connect.",
-  primary: "Get early access",
-  secondary: "Explore what's coming",
+  /** The hero's first button and every other link to the App Store. */
+  iosGet: "Get it on the App Store",
+  androidGet: "Get it on Google Play",
+  /** The hero's second button, to the waitlist on the same page; and what it says to someone already on it. */
+  primary: "On Android? Join the waitlist",
+  primaryJoined: "You're on the Android list",
+  secondary: "See what's inside",
   soon: "Coming soon",
   ios: "iPhone",
   android: "Android",
-  storyKicker: "WHAT'S COMING",
+  storyKicker: "WHAT'S INSIDE",
   storyTitle: "One app for your whole game.",
   storyNote: "The app is still being built, so its screens stay under wraps for now. This is what's planned for the first release, and it can change before launch.",
   /** The same small print once a real screen is on the page (lib/appWaitlist/shots.ts). */
-  storyNoteShots: "The screens here are from the iPhone build. The app is still being built, so what you see can change before launch.",
+  storyNoteShots: "The screens here are from the iPhone app. The Android app is still being built, so what you see there can change before launch.",
   owners: "Run a turf? myTapturf stays on tapturf.in for now.",
   ownersLink: "Open myTapturf",
   foundingKicker: "FOUNDING PLAYERS",
   foundingTitle: "Here before the first ball.",
   foundingLines: [
-    "Join the waitlist before the app launches and you're a Founding Player.",
+    "Join the Android waitlist before the app is out there and you're a Founding Player.",
     "The badge goes on your TapTurf profile and stays there.",
     "No countdown and no cap. It's for everyone who was here before the app was.",
   ],
   foundingGuest: "Joining without an account? Sign in later with the same email and the badge is yours.",
-  foundingClosed: "Founding Players are the people who joined before the app launched. The waitlist is still open.",
+  foundingClosed: "Founding Players are the people who joined before the app launched. The Android waitlist is still open.",
   badge: "Founding Player",
   proofKicker: "ALREADY ON TAPTURF",
   proofTitle: "The game is already on.",
-  formTitle: "Get early access",
-  formLine: "Tell us where to find you. We'll tell you when the app is out.",
+  formTitle: "Android is next",
+  formLine: "Tell us where to find you. We'll tell you when the app is out on Android.",
+  /** Under the form and on the confirmation: an iPhone needs no list. */
+  iosLine: "On iPhone? The app is on the App Store.",
   nameLabel: "Your name",
   emailLabel: "Email",
   /** Under the email field, for a guest and for an account that types one: the address is not checked by a code or a link. */
   emailHint: "We'll send the launch email here. We don't check this address, so make sure it's the right one.",
-  platformLabel: "Your phone",
-  submit: "Join the waitlist",
+  submit: "Join the Android waitlist",
   submitAccount: "Join with my TapTurf account",
   sending: "Adding you",
-  consent: "By joining you ask us to email you when the TapTurf app is out on your platform. That's the only email this list sends, and every one has a link to stop it.",
-  consentAccount: "By joining you ask us to tell you when the TapTurf app is out: in the app, and by email if your account has a confirmed one. That's the only message this list sends.",
-  consentAccountEmail: "By joining you ask us to tell you when the TapTurf app is out: in the app, and by email at this address. That's the only message this list sends, and every email has a link to stop it.",
+  consent: "By joining you ask us to email you when the TapTurf app is out on Android. That's the only email this list sends, and every one has a link to stop it.",
+  consentAccount: "By joining you ask us to tell you when the TapTurf app is out on Android: on TapTurf, and by email if your account has a confirmed one. That's the only message this list sends.",
+  consentAccountEmail: "By joining you ask us to tell you when the TapTurf app is out on Android: on TapTurf, and by email at this address. That's the only message this list sends, and every email has a link to stop it.",
   privacy: "How we handle this",
   signedIn: (name: string) => `Signed in as ${name}. One tap and you're on the list.`,
   /** An account with no confirmed address (a phone sign-in): it types one. */
@@ -79,6 +101,11 @@ export const APP_COPY = {
   notMe: "Join with a different email",
   doneTitle: "You're on the team.",
   doneLine: "You're officially on the TapTurf app waitlist. We'll let you know when it's time to play.",
+  /** On the confirmation of someone who joined for iPhone (or both) before the app was out there. */
+  doneIosTitle: "The iPhone app is here.",
+  doneIosLine: "You asked for iPhone, and it's on the App Store.",
+  /** For an account that joined for iPhone alone: its place on Android's list as well. */
+  addAndroid: "I use Android too. Add me to that list",
   doneFounding: "You're a Founding Player. The badge is on your profile.",
   doneFoundingGuest: "You're in line for the Founding Player badge. Sign in with this email and it goes on your profile.",
   shareTitle: "Bring your teammates",
@@ -86,7 +113,6 @@ export const APP_COPY = {
   whatsapp: "Share on WhatsApp",
   copy: "Copy my link",
   copied: "Link copied",
-  changePlatform: "Change my phone",
   /** On the confirmation, for an account already on the list whose row has no address to send to. */
   addEmailTitle: "Where should we email you?",
   addEmailLine: "Your account has no email, so we have nowhere to send the launch email yet.",
@@ -234,7 +260,7 @@ export function mergeArrival(first: Arrival | null, now: Arrival): Arrival {
 // Sharing
 
 export const referralUrl = (site: string, code: string): string => `${site}${APP_PATH}?ref=${code}`;
-export const shareText = (url: string): string => `The TapTurf app is coming: games, turfs, live scores and player auctions on your phone. I'm on the waitlist. Join me: ${url}`;
+export const shareText = (url: string): string => `The TapTurf app is on the App Store, and Android is next: games, turfs, live scores and player auctions on your phone. Have a look: ${url}`;
 export const whatsappUrl = (text: string): string => `https://wa.me/?text=${encodeURIComponent(text)}`;
 export function referredWords(n: number): string | null {
   if (!Number.isFinite(n) || n < 1) return null;
@@ -258,6 +284,17 @@ const store = (x: unknown, host: string): string | null => {
     return null;
   }
 };
+
+/** The App Store link the page gives an iPhone: the one saved in the admin, else the one the site owner gave. */
+export const iosLink = (s: Pick<AppState, "ios"> | null | undefined): string => s?.ios ?? IOS_STORE_URL;
+
+/**
+ * The phone a join from the page is for. The waitlist is Android's alone,
+ * so a new join is "android"; an account that joined for iPhone before the
+ * app was out there and now adds Android is "both", so it keeps its place
+ * for the iPhone launch email if that has not gone yet.
+ */
+export const joinPlatform = (d: Pick<Device, "joined" | "platform">): Platform => (d.joined && d.platform && d.platform !== "android" ? "both" : "android");
 
 /** What public.app_waitlist_state answered, read without trusting it. null: not an answer. */
 export function toState(data: unknown, turfs: number | null = null, cities: number | null = null): AppState | null {

@@ -3838,15 +3838,18 @@ several messages.
 
 ### The app page (`/app`)
 
-- **What it does**: The phone app's coming-soon page. It shows what the first release does in seven chapters, real
-  screens of the iPhone build inside phone frames, live counts of what is already on TapTurf, the Founding Player
-  badge and the waitlist form. It promises no date and never says the app can be had today. Static, rebuilt every 5
-  minutes.
-- **Screens and tabs**: one long dark page: hero ("THE NEXT INNINGS", "Your game. Your turf. Your app.", buttons "Get
-  early access" to `#join` and "Explore what's coming" to `#story`, iPhone and Android each "Coming soon" or the
-  store's link once the admin saves one); the story (`#story`, "One app for your whole game.") with chapters Turfs,
+- **What it does**: The phone app's page. Since 19 Dec 2026 (the site owner: "take waitlist for only android not
+  apple / For apple just give them the link"; on the working branch, not deployed when this was written) it gives an
+  iPhone the App Store's link and keeps the waitlist for Android only. It shows what the app does in seven chapters,
+  real screens of the iPhone app inside phone frames, live counts of what is already on TapTurf, the Founding Player
+  badge and the Android waitlist form. It promises no date for Android. Static, rebuilt every 5 minutes.
+- **Screens and tabs**: one long dark page: hero ("NOW ON IPHONE", "Your game. Your turf. Your app.", buttons "Get
+  it on the App Store" (the link saved in the admin, else `IOS_STORE_URL`; `iosLink`) and "On Android? Join the
+  waitlist" to `#join`, a link "See what's inside" to `#story`, and Android "Coming soon" until the admin saves
+  Google Play's link); the story (`#story`, "One app for your whole game.") with chapters Turfs,
   Games, Players, Live scores, Tournaments, Player auctions, Match day tools (`CHAPTERS`); small print "The screens
-  here are from the iPhone build. The app is still being built, so what you see can change before launch."; "Run a
+  here are from the iPhone app. The Android app is still being built, so what you see there can change before
+  launch."; "Run a
   turf? myTapturf stays on tapturf.in for now." (link "Open myTapturf"); "ALREADY ON TAPTURF" figures that count up;
   "FOUNDING PLAYERS" with the badge; the form (`#join`). No phone bottom bar and no announcement bar on this page.
   Pictures come from `public/app/shots/` by `APP_SHOTS` in `lib/appWaitlist/shots.ts`; Player auctions keeps a
@@ -3871,20 +3874,25 @@ several messages.
 
 ### App waitlist: joining, the confirmation, the referral link
 
-- **What it does**: Anyone can join the list. Signed in with Google it is one tap and nothing typed is read. Signed
+- **What it does**: Anyone can join the list, which since 19 Dec 2026 is Android's alone: the form asks no phone
+  and sends `platform: "android"` (`joinPlatform`; an account that joined for iPhone earlier and adds Android sends
+  "both"). Signed in with Google it is one tap and nothing typed is read. Signed
   in by phone (no Google-confirmed email) an Email field is required; the address is not verified. Signed out, a
-  name, an email and the phone picked (iPhone, Android or Both, prefilled from the device). No account is made and
+  name and an email. No account is made and
   joining sends no email. One row per account or address; a second try answers as the first. After joining, the
   person sees a confirmation with their own link and how many joined with it.
-- **Screens and tabs**: the form on `/app#join`: "Get early access", "Tell us where to find you. We'll tell you when
-  the app is out."; fields "Your name", "Email" (hint "We'll send the launch email here. We don't check this address,
-  so make sure it's the right one."), "Your phone" chips; button "Join the waitlist" or "Join with my TapTurf
-  account"; signed in: "Signed in as <name>. One tap and you're on the list." or "Signed in as <name>. Add your email
+- **Screens and tabs**: the form on `/app#join`: "Android is next", "Tell us where to find you. We'll tell you when
+  the app is out on Android."; fields "Your name", "Email" (hint "We'll send the launch email here. We don't check
+  this address, so make sure it's the right one."); button "Join the Android waitlist" or "Join with my TapTurf
+  account"; under it "On iPhone? The app is on the App Store." with "Get it on the App Store"; signed in: "Signed in as <name>. One tap and you're on the list." or "Signed in as <name>. Add your email
   and you're on the list.", with "Join with a different email"; consent line and "How we handle this" to
   `/privacy#app-waitlist`. The confirmation: "You're on the team.", "You're officially on the TapTurf app waitlist.
   We'll let you know when it's time to play.", the badge line ("You're a Founding Player. The badge is on your
   profile." or, for a guest, "Sign in with this email and it goes on your profile."), "Bring your teammates" with
-  "Share on WhatsApp" and "Copy my link" ("Link copied"), "Change my phone", and for an account with no address
+  "Share on WhatsApp" and "Copy my link" ("Link copied"); for someone who joined for iPhone or both, "The iPhone
+  app is here." with the App Store link (and "You asked for iPhone, and it's on the App Store." in place of the
+  second line for iPhone alone, plus "I use Android too. Add me to that list" for an account); and for an account
+  with no address
   "Where should we email you?" with "Save email" ("Saved. The launch email will come to that address.").
 - **States and empty states**: field errors "Type your name, letters only."; "That doesn't look like an email
   address."; "Add your email, so we know where to send the launch email."; `busy` "That's a lot of tries from here.

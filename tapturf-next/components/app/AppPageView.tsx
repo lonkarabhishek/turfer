@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Smartphone } from "lucide-react";
-import { APP_COPY, CHAPTERS, statsShown, type AppState } from "@/lib/appWaitlist/waitlist";
+import { APP_COPY, CHAPTERS, iosLink, statsShown, type AppState } from "@/lib/appWaitlist/waitlist";
 import { hasShots, shotOf } from "@/lib/appWaitlist/shots";
 import { Phone, Screen } from "./AppArt";
 import { FoundingBadge } from "./FoundingBadge";
@@ -10,20 +10,19 @@ import { Reveal } from "./Reveal";
 import { WaitlistForm } from "./WaitlistForm";
 
 /**
- * The app's coming-soon page, drawn from one state (app/app/page.tsx reads
- * it; lib/appWaitlist/waitlist.ts has every word). A server component with
+ * The app's page, drawn from one state (app/app/page.tsx reads it;
+ * lib/appWaitlist/waitlist.ts has every word). A server component with
  * four client parts: the hero's buttons, the blocks that rise into place,
- * and the waitlist. No screenshot of the app: the phones hold drawings.
+ * and the waitlist. An iPhone is given the App Store's link; the waitlist
+ * is Android's alone (the site owner, 19 Dec 2026). The phones hold the
+ * screens he supplied (lib/appWaitlist/shots.ts), else drawings.
  */
 
 const KICKER = "text-[12px] font-bold uppercase tracking-[0.26em] text-accent-400";
 
 export function AppPageView({ state }: { state: AppState }) {
   const stats = statsShown(state);
-  const stores = [
-    { key: "ios", word: APP_COPY.ios, url: state.ios, get: "Get it on the App Store" },
-    { key: "android", word: APP_COPY.android, url: state.android, get: "Get it on Google Play" },
-  ];
+  const ios = iosLink(state);
 
   return (
     <div className="overflow-x-clip bg-[#040705] text-white">
@@ -54,27 +53,17 @@ export function AppPageView({ state }: { state: AppState }) {
               {APP_COPY.sub}
             </p>
             <div className="app-rise mt-8" style={{ "--app-delay": "580ms" } as React.CSSProperties}>
-              <HeroCtas />
+              <HeroCtas ios={ios} android={state.android} />
             </div>
-            <ul className="app-rise mt-8 flex flex-wrap gap-2.5" style={{ "--app-delay": "680ms" } as React.CSSProperties} aria-label="Platforms">
-              {stores.map((s) =>
-                s.url ? (
-                  <li key={s.key}>
-                    <a href={s.url} rel="noopener" className="flex min-h-[44px] items-center gap-2 rounded-full bg-white px-4 text-[14px] font-bold text-[#111113]">
-                      <Smartphone className="h-4 w-4" aria-hidden />
-                      {s.get}
-                    </a>
-                  </li>
-                ) : (
-                  <li key={s.key} className="flex min-h-[44px] items-center gap-2.5 rounded-full border border-white/12 bg-white/[0.04] pl-3.5 pr-4 text-[14px] text-white/85" data-app-platform={s.key}>
-                    <Smartphone className="h-4 w-4 text-white/60" aria-hidden />
-                    <span className="font-semibold">{s.word}</span>
-                    <span aria-hidden className="h-3.5 w-px bg-white/20" />
-                    <span className="text-[12px] font-bold uppercase tracking-[0.14em] text-accent-300">{APP_COPY.soon}</span>
-                  </li>
-                ),
-              )}
-            </ul>
+            {/* The one platform still to come says so; the App Store's link is the first button above. */}
+            {!state.android && (
+              <p className="app-rise mt-5 inline-flex min-h-[44px] items-center gap-2.5 rounded-full border border-white/12 bg-white/[0.04] pl-3.5 pr-4 text-[14px] text-white/85" style={{ "--app-delay": "680ms" } as React.CSSProperties} data-app-platform="android">
+                <Smartphone className="h-4 w-4 text-white/60" aria-hidden />
+                <span className="font-semibold">{APP_COPY.android}</span>
+                <span aria-hidden className="h-3.5 w-px bg-white/20" />
+                <span className="text-[12px] font-bold uppercase tracking-[0.14em] text-accent-300">{APP_COPY.soon}</span>
+              </p>
+            )}
           </div>
 
           {/* Three phones: a real screen of the iPhone build where there is one (lib/appWaitlist/shots.ts), else a drawing. Decoration here: the chapters below name each screen. */}
@@ -184,7 +173,7 @@ export function AppPageView({ state }: { state: AppState }) {
         <Reveal className="relative mx-auto max-w-lg">
           <div aria-hidden className="pointer-events-none absolute -inset-10 rounded-[3rem] bg-[radial-gradient(closest-side,rgba(34,197,94,0.22),transparent)]" />
           <div className="relative rounded-[2rem] border border-white/10 bg-[#0A0F0C]/90 p-6 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)] backdrop-blur sm:p-9">
-            <WaitlistForm foundingOpen={state.foundingOpen} />
+            <WaitlistForm foundingOpen={state.foundingOpen} ios={ios} />
           </div>
         </Reveal>
         <p className="mx-auto mt-10 max-w-lg text-center text-[14px] text-white/50">

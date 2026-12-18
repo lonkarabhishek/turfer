@@ -8,7 +8,7 @@ import { bannedCopy } from "../seo/defaults";
 import type { LiveWho } from "../live/gate";
 import {
   ANNOUNCE_COPY, APP_COPY, APP_PREPAINT_JS, CHAPTERS, CLOSED_FOR_MS, DEVICE_KEY, FOUNDING_MEANING, NO_DEVICE, NO_STATE, OFF_FOR_MS, QUIET_ATTR, STAT_FLOORS, appHref, barHidden, codeOf, countWords, deviceQuiet, emailOk, labelOf, mergeArrival, nameOk,
-  COUNT_MS, COUNT_STAGGER_MS, STATS_AGAIN_MS, countAt, parseJoin, placeOf, readArrival, referralUrl, referredWords, shareText, stateFromJson, stateOn, statsShown, stepOf, toArrival, toDevice, toMine, toState, whatsappUrl, type AppState,
+  COUNT_MS, COUNT_STAGGER_MS, IOS_STORE_URL, STATS_AGAIN_MS, countAt, iosLink, joinPlatform, parseJoin, placeOf, readArrival, referralUrl, referredWords, shareText, stateFromJson, stateOn, statsShown, stepOf, toArrival, toDevice, toMine, toState, whatsappUrl, type AppState,
 } from "./waitlist";
 import { APP_SHOTS, SHOTS_DIR, SIDE_ART, hasShots, shotOf, type ShotKey } from "./shots";
 import { CSV_HEADER, conversion, csvCell, csvOf, errorWords, foldLine, parseSendBody, parseSetBody, toRows, toTotals, whenWords } from "./admin";
@@ -37,12 +37,14 @@ test("every word a visitor reads keeps the house rules", () => {
   }
 });
 
-test("the hero says what the brief says, word for word", () => {
-  assert.equal(APP_COPY.eyebrow, "THE NEXT INNINGS");
+test("the hero keeps the brief's headline, and says the iPhone app is out", () => {
+  // The site owner's brief of 11 Dec 2026 for the headline and the confirmation; his words of 19 Dec 2026 for the rest.
   assert.deepEqual([...APP_COPY.headline], ["Your game.", "Your turf.", "Your app."]);
   assert.equal(APP_COPY.sub, "Everything you love about TapTurf, right in your pocket. A whole new way to play, compete and connect.");
-  assert.equal(APP_COPY.primary, "Get early access");
-  assert.equal(APP_COPY.secondary, "Explore what's coming");
+  assert.equal(APP_COPY.eyebrow, "NOW ON IPHONE");
+  assert.equal(APP_COPY.iosGet, "Get it on the App Store");
+  assert.equal(APP_COPY.primary, "On Android? Join the waitlist");
+  assert.equal(APP_COPY.submit, "Join the Android waitlist");
   assert.equal(APP_COPY.doneTitle, "You're on the team.");
   assert.equal(APP_COPY.doneLine, "You're officially on the TapTurf app waitlist. We'll let you know when it's time to play.");
   assert.equal(`${ANNOUNCE_COPY.line} ${ANNOUNCE_COPY.link}`, "Your favourite cricket companion is going mobile. Join the TapTurf app waitlist");
@@ -53,6 +55,41 @@ test("the story is what the app's build does, and nothing for turf owners", () =
   for (const c of CHAPTERS) assert.doesNotMatch(`${c.title} ${c.line} ${c.points.join(" ")}`, /owner tools|manage your turf|myTapturf|slots editor/i);
   assert.match(APP_COPY.owners, /myTapturf stays on tapturf\.in/);
   assert.match(APP_COPY.storyNote, /still being built/);
+});
+
+test("an iPhone is given the App Store's link, and the waitlist is Android's alone", () => {
+  // The site owner, 19 Dec 2026: "take waitlist for only android not apple / For apple just give them the link".
+  assert.equal(IOS_STORE_URL, "https://apps.apple.com/us/app/tapturf/id6846764214");
+  assert.equal(toState({ r: "ok", ios_url: IOS_STORE_URL })?.ios, IOS_STORE_URL, "the link is one the page's own rule takes");
+  assert.equal(iosLink(NO_STATE), IOS_STORE_URL, "with nothing saved in the admin, and when the database was not read");
+  assert.equal(iosLink(null), IOS_STORE_URL);
+  assert.equal(iosLink({ ios: "https://apps.apple.com/in/app/tapturf/id1" }), "https://apps.apple.com/in/app/tapturf/id1", "a link saved in the admin wins");
+  // A join from the page is for Android; an account that joined for iPhone and adds Android keeps both.
+  assert.equal(joinPlatform(NO_DEVICE), "android");
+  assert.equal(joinPlatform({ joined: false, platform: "ios" }), "android");
+  assert.equal(joinPlatform({ joined: true, platform: "ios" }), "both");
+  assert.equal(joinPlatform({ joined: true, platform: "both" }), "both");
+  assert.equal(joinPlatform({ joined: true, platform: "android" }), "android");
+  // Nothing a visitor reads says the iPhone app is still to come, and nothing asks which phone.
+  for (const s of ALL) assert.doesNotMatch(s, /coming to iPhone|iPhone and Android|^your phone$/i, s);
+  assert.equal("platformLabel" in APP_COPY, false);
+  const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8");
+  const form = read("components/app/WaitlistForm.tsx");
+  assert.doesNotMatch(form, /role="radio"|PLATFORMS|guessPlatform|userAgent/, "no phone is asked or guessed");
+  assert.match(form, /const platform = joinPlatform\(device\);/);
+  assert.match(form, /href=\{ios\}/);
+  assert.match(form, /data-app-ios/);
+  assert.match(form, /data-app-done-ios/);
+  const view = read("components/app/AppPageView.tsx");
+  assert.match(view, /const ios = iosLink\(state\);/);
+  assert.match(view, /<HeroCtas ios=\{ios\} android=\{state\.android\} \/>/);
+  assert.match(view, /<WaitlistForm foundingOpen=\{state\.foundingOpen\} ios=\{ios\} \/>/);
+  assert.doesNotMatch(view, /data-app-platform="ios"/, "no Coming soon for iPhone");
+  const hero = read("components/app/HeroCtas.tsx");
+  assert.match(hero, /<a href=\{ios\} rel="noopener"/);
+  assert.match(hero, /href="#join"/);
+  // The route is as it was: a join an older open page sends for iPhone still stands, and gets the launch email with the link.
+  assert.deepEqual(parseJoin({ platform: "ios", name: "Dev Patel", email: "dev@example.test" }, false) && "ok", "ok");
 });
 
 // ── A join ──
@@ -434,8 +471,8 @@ test("a screen of the app is on the page only through the list of supplied pictu
   assert.equal((art.match(/<img\b/g) ?? []).length, 1, "one <img>, in Screen");
   assert.match(art, /<img src=\{shot\.src\}/);
   assert.doesNotMatch(art, /next\/image|\.(png|jpe?g|webp|avif)\b/i);
-  // The small print says which it is: under wraps with no picture, from the iPhone build with one.
+  // The small print says which it is: under wraps with no picture, from the iPhone app with one.
   assert.match(APP_COPY.storyNote, /under wraps/);
-  assert.match(APP_COPY.storyNoteShots, /from the iPhone build/);
+  assert.match(APP_COPY.storyNoteShots, /from the iPhone app/);
   assert.match(fs.readFileSync(path.join(process.cwd(), "components/app/AppPageView.tsx"), "utf8"), /hasShots\(\) \? APP_COPY\.storyNoteShots : APP_COPY\.storyNote/);
 });

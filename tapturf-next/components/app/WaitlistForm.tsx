@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Check, Copy } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, Smartphone } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { gaEvent } from "@/lib/analytics/ga";
 import { SITE_URL } from "@/lib/seo/defaults";
-import { APP_COPY, PLATFORMS, PLATFORM_WORDS, emailOk, nameOk, referralUrl, referredWords, shareText, whatsappUrl, type JoinReply, type Platform } from "@/lib/appWaitlist/waitlist";
+import { APP_COPY, emailOk, joinPlatform, nameOk, referralUrl, referredWords, shareText, whatsappUrl, type JoinReply } from "@/lib/appWaitlist/waitlist";
 import { FoundingBadge } from "./FoundingBadge";
 import { checkAccountJoined, noteArrival, readMine, saveDevice, sendStep, useDevice, useHydrated } from "./useAppWaitlist";
 
@@ -19,10 +19,14 @@ import { checkAccountJoined, noteArrival, readMine, saveDevice, sendStep, useDev
  * no confirmed email (a phone sign-in): then an email is asked for and must
  * be given, because it is where the launch email goes. It is kept as typed,
  * not checked by a code or a link, and the form says so under the field.
- * Signed out: a name, an email and the phone they use, and no account is
- * asked for or made.
- * Either way the phone is prefilled from the device (iPhone, Android, or
- * Both on a computer) and can be changed.
+ * Signed out: a name and an email, and no account is asked for or made.
+ *
+ * The waitlist is Android's alone (the site owner, 19 Dec 2026: "take
+ * waitlist for only android not apple / For apple just give them the
+ * link"): no phone is asked, a join is for "android", and under the form
+ * an iPhone is given the App Store's link (`ios`). Someone who joined for
+ * iPhone before the app was out there sees that link on their
+ * confirmation; an account that joined for iPhone alone can add Android.
  *
  * Someone who already joined on this device sees the confirmation at
  * once, with their own link and how many joined with it; an account that
@@ -31,22 +35,14 @@ import { checkAccountJoined, noteArrival, readMine, saveDevice, sendStep, useDev
  * hydration.
  */
 
-function guessPlatform(): Platform {
-  const ua = navigator.userAgent;
-  if (/iPhone|iPad|iPod/i.test(ua)) return "ios";
-  if (/Android/i.test(ua)) return "android";
-  return "both";
-}
-
-const noop = () => () => {};
 const INPUT = "w-full min-h-[52px] rounded-2xl border bg-white/5 px-4 text-[16px] text-white placeholder:text-white/35 outline-none transition-colors focus:border-accent-400 focus:bg-white/[0.07]";
 
-export function WaitlistForm({ foundingOpen }: { foundingOpen: boolean }) {
+const STORE_LINK = "flex min-h-[50px] items-center justify-center gap-2 rounded-full bg-white px-6 text-[15px] font-bold text-[#111113] transition-colors hover:bg-white/90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400";
+
+export function WaitlistForm({ foundingOpen, ios }: { foundingOpen: boolean; ios: string }) {
   const { user, loading, getToken, signedInWith } = useAuth();
   const device = useDevice();
   const hydrated = useHydrated();
-  const guess = useSyncExternalStore<Platform>(noop, guessPlatform, () => "both");
-  const [picked, setPicked] = useState<Platform | null>(null);
   const [asGuest, setAsGuest] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -66,7 +62,8 @@ export function WaitlistForm({ foundingOpen }: { foundingOpen: boolean }) {
   const doneRef = useRef<HTMLDivElement>(null);
   const wasJoined = useRef(false);
 
-  const platform = picked ?? (device.joined ? device.platform : null) ?? guess;
+  // Android's list alone; an account that joined for iPhone and adds Android keeps both.
+  const platform = joinPlatform(device);
   const account = !!user && !asGuest;
   // An account with no confirmed address (a phone sign-in) types one. Changing the phone of a row that has one asks for none.
   const noProven = user?.emailProven === false || (user?.emailProven === undefined && signedInWith === "phone");
@@ -206,30 +203,11 @@ export function WaitlistForm({ foundingOpen }: { foundingOpen: boolean }) {
     }
   }
 
-  const chips = (
-    <fieldset>
-      <legend className="text-[13px] font-semibold text-white/70 mb-2">{APP_COPY.platformLabel}</legend>
-      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={APP_COPY.platformLabel}>
-        {PLATFORMS.map((p) => {
-          const on = platform === p;
-          return (
-            <button
-              key={p}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => {
-                start();
-                setPicked(p);
-              }}
-              className={`min-h-[48px] rounded-2xl border text-[15px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 ${on ? "border-accent-400 bg-accent-500/20 text-white" : "border-white/15 bg-white/5 text-white/75 hover:border-white/30"}`}
-            >
-              {PLATFORM_WORDS[p]}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
+  const storeLink = (place: string) => (
+    <a href={ios} rel="noopener" onClick={() => gaEvent("app_store_open", { platform: "ios", place })} data-app-store="ios" className={STORE_LINK}>
+      <Smartphone className="h-[18px] w-[18px]" aria-hidden />
+      {APP_COPY.iosGet}
+    </a>
   );
 
   // ── The confirmation ──
@@ -237,6 +215,9 @@ export function WaitlistForm({ foundingOpen }: { foundingOpen: boolean }) {
     const url = referralUrl(SITE_URL, device.code);
     const text = shareText(url);
     const joined = referredWords(referred ?? 0);
+    // Joined for iPhone (or both) before the app was out there: the wait is over, here is the link.
+    const forIos = device.platform !== "android";
+    const iosOnly = device.platform === "ios";
     const copy = async () => {
       try {
         await navigator.clipboard.writeText(url);
@@ -254,8 +235,15 @@ export function WaitlistForm({ foundingOpen }: { foundingOpen: boolean }) {
           <FoundingBadge size={132} title={device.founding ? APP_COPY.badge : undefined} className={device.founding || foundingOpen ? "" : "opacity-90"} />
         </div>
         <h2 className="mt-6 font-display text-[34px] leading-[1.05] sm:text-[44px] text-white">{APP_COPY.doneTitle}</h2>
-        <p className="mt-3 text-[16px] leading-relaxed text-white/75 max-w-md mx-auto">{APP_COPY.doneLine}</p>
+        <p className="mt-3 text-[16px] leading-relaxed text-white/75 max-w-md mx-auto">{iosOnly ? APP_COPY.doneIosLine : APP_COPY.doneLine}</p>
         {device.founding && <p className="mt-3 text-[15px] font-semibold text-amber-200">{device.account ? APP_COPY.doneFounding : APP_COPY.doneFoundingGuest}</p>}
+
+        {forIos && (
+          <div className="mt-8 rounded-3xl border border-white/10 bg-white/[0.04] p-5" data-app-done-ios>
+            <h3 className="text-[17px] font-bold text-white">{APP_COPY.doneIosTitle}</h3>
+            <div className="mt-3">{storeLink("done")}</div>
+          </div>
+        )}
 
         {device.account && emailMissing === true && (
           <form onSubmit={saveEmail} noValidate data-app-add-email className="mt-8 rounded-3xl border border-amber-300/30 bg-amber-300/[0.06] p-5 text-left">
@@ -318,9 +306,9 @@ export function WaitlistForm({ foundingOpen }: { foundingOpen: boolean }) {
             </p>
           )}
         </div>
-        {device.account && (
-          <button type="button" onClick={() => setChanging(true)} className="mt-5 min-h-[44px] px-3 text-[14px] text-white/60 underline underline-offset-4 hover:text-white cursor-pointer">
-            {APP_COPY.changePlatform}: {PLATFORM_WORDS[device.platform ?? "both"]}
+        {device.account && iosOnly && (
+          <button type="button" onClick={() => setChanging(true)} data-app-add-android className="mt-5 min-h-[44px] px-3 text-[14px] text-white/60 underline underline-offset-4 hover:text-white cursor-pointer">
+            {APP_COPY.addAndroid}
           </button>
         )}
       </div>
@@ -375,7 +363,6 @@ export function WaitlistForm({ foundingOpen }: { foundingOpen: boolean }) {
             </div>
           </>
         )}
-        {chips}
       </div>
 
       {error && (
@@ -397,10 +384,15 @@ export function WaitlistForm({ foundingOpen }: { foundingOpen: boolean }) {
           {APP_COPY.privacy}
         </Link>
       </p>
-      {changing && (
+      {changing ? (
         <button type="button" onClick={() => setChanging(false)} className="mt-2 min-h-[44px] text-[14px] text-white/60 underline underline-offset-4 cursor-pointer">
           Cancel
         </button>
+      ) : (
+        <div className="mt-5 border-t border-white/10 pt-5 text-center" data-app-ios>
+          <p className="text-[14px] text-white/65">{APP_COPY.iosLine}</p>
+          <div className="mt-3">{storeLink("form")}</div>
+        </div>
       )}
     </form>
   );

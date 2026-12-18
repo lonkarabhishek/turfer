@@ -3,11 +3,15 @@ import { OG_BASE, ROBOTS_INDEX, SITE_URL, TWITTER_CARD } from "@/lib/seo/default
 import { readAppState } from "@/lib/appWaitlist/state.server";
 import { AppPageView } from "@/components/app/AppPageView";
 
-// /app: the TapTurf app's coming-soon page and waitlist (the site owner, 11 Dec 2026; lib/appWaitlist/waitlist.ts has
-// every word and rule). Static, built again every five minutes for its counts (real ones, from readAppState: never
-// typed in). It promises no date and never says the app can be had today; once the admin sets a store's link, that
-// platform's "Coming soon" becomes the store's own link. No screenshot of the app is shown: the pictures are
-// drawings (components/app/AppArt.tsx). The waitlist itself is the client part (components/app/WaitlistForm.tsx).
+// /app: the TapTurf app's page and waitlist (the site owner, 11 Dec 2026; lib/appWaitlist/waitlist.ts has every word
+// and rule). Static, built again every five minutes for its counts (real ones, from readAppState: never typed in).
+// Since 19 Dec 2026 the iPhone app is out: the page gives an iPhone the App Store's link and the waitlist is
+// Android's alone (his words that day: "take waitlist for only android not apple / For apple just give them the
+// link"). It promises no date for Android; once the admin sets Google Play's link, Android's "Coming soon" becomes
+// that link. The screens shown are the ones he supplied (lib/appWaitlist/shots.ts). The waitlist itself is the
+// client part (components/app/WaitlistForm.tsx).
+// The title, description and share image below still say "Coming Soon to iPhone and Android": a head changes only
+// on his word, and he has been asked.
 
 export const revalidate = 300;
 
