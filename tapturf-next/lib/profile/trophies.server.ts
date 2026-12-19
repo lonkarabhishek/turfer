@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { accountRpcIfThere } from "../account/server";
-import { auctionOfTournament, auctionTags, getAuction } from "../auction/server";
+import { auctionOfTournament, auctionOwnerPlays, auctionOwnerTags, auctionTags, getAuction } from "../auction/server";
 import { tournamentAwardLeaders } from "../ask/tournament.server";
 import { derive, type Match } from "../cricket/scoring";
 import { isLiveBoard, sanitizeLive } from "../live/match";
@@ -21,7 +21,11 @@ import { trophiesIn, type Trophy } from "./trophies";
 const TOURNAMENTS_MAX = 12;
 const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
-/** The names this username carries in one tournament: tagged in its scorecards, or on its auction's list. */
+/**
+ * The names this username carries in one tournament: tagged in its scorecards, on its auction's list, or as the
+ * tagged owner of an auction team whose owner also plays (lib/stats/tournament.server.ts counts that owner's stats
+ * the same way; the site owner, 19 Dec 2026: an owner who was the Tri-Series' best bowler had no award on his profile).
+ */
 async function namesIn(username: string, fixtures: { live: string | null }[], tournament: string): Promise<string[]> {
   const names = new Set<string>();
   for (const f of fixtures) {
@@ -38,11 +42,21 @@ async function namesIn(username: string, fixtures: { live: string | null }[], to
   }
   const code = await auctionOfTournament(tournament).catch(() => null);
   if (code) {
-    const [tags, a] = await Promise.all([auctionTags(code).catch(() => ({})), getAuction(code).catch(() => null)]);
+    const [tags, owners, plays, a] = await Promise.all([
+      auctionTags(code).catch(() => ({})),
+      auctionOwnerTags(code).catch(() => ({})),
+      auctionOwnerPlays(code).catch(() => [] as number[]),
+      getAuction(code).catch(() => null),
+    ]);
     for (const [id, tag] of Object.entries(tags)) {
       if (tag?.u !== username) continue;
       const p = a?.players.find((x) => String(x.id) === id);
       if (p?.name.trim()) names.add(p.name.trim());
+    }
+    for (const [id, tag] of Object.entries(owners)) {
+      if (tag?.u !== username || !plays.includes(Number(id))) continue;
+      const team = a?.teams.find((t) => String(t.id) === id);
+      if (team?.owner?.trim()) names.add(team.owner.trim());
     }
   }
   return [...names];
