@@ -1,6 +1,6 @@
 "use client";
 
-import { preselectedOf, teamMoney } from "@/lib/auction/rules";
+import { money, preselectedOf, teamMoney } from "@/lib/auction/rules";
 import type { Auction } from "@/lib/auction/types";
 import { ownerText } from "./OwnerTag";
 import { usePlayerCards } from "./PlayerCard";
@@ -16,6 +16,13 @@ import { Amount, TeamMark } from "./ui";
 const preLine = (names: string[]) => `★ ${names.join(", ")}`;
 /** The projector's row of cards: one row up to 8 teams, two up to 16, three up to 30 (MAX_TEAMS), so a card stays readable on a TV. */
 export const stripColumns = (n: number) => (n <= 8 ? Math.max(1, n) : n <= 16 ? Math.ceil(n / 2) : Math.ceil(n / 3));
+/**
+ * Over 16 teams a card is two lines, not three (the money and the squad side by side), so three rows of cards leave
+ * the stage its room on a 1280 by 720 screen (checked 19 Dec 2026: three rows of full cards cut the player's name off).
+ */
+export const stripCompact = (n: number) => n > 16;
+/** Narrower than a TV (a phone or a tablet opening the big screen), more than 4 teams are one row that scrolls sideways. */
+export const stripScrolls = (n: number) => n > 4;
 export function TeamsRail({ auction, layout = "list", me = null, onPick, className = "" }: { auction: Auction; layout?: "strip" | "list"; me?: number | null; onPick?: (team: number) => void; className?: string }) {
   const { settings, lot } = auction;
   // Team owners tagged with a public TapTurf profile (inside <PlayerCards>; none outside it).
@@ -23,24 +30,44 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
   const rows = auction.teams.map((t) => ({ t, m: teamMoney(t, auction.players, settings), pre: preselectedOf(auction, t.id).map((p) => p.name) }));
   if (layout === "strip") {
     return (
-      <ul className={`grid gap-[clamp(0.4rem,0.8vw,0.9rem)] ${className}`} style={{ gridTemplateColumns: `repeat(${stripColumns(rows.length)}, minmax(0, 1fr))` }}>
+      <ul
+        className={`${stripScrolls(rows.length) ? "flex overflow-x-auto lg:grid lg:overflow-visible" : "grid"} ${stripCompact(rows.length) ? "gap-[clamp(0.3rem,0.55vw,0.7rem)]" : "gap-[clamp(0.4rem,0.8vw,0.9rem)]"} ${className}`}
+        style={{ gridTemplateColumns: `repeat(${stripColumns(rows.length)}, minmax(0, 1fr))` }}
+      >
         {rows.map(({ t, m, pre }) => {
           const leads = lot?.team === t.id;
+          const compact = stripCompact(rows.length);
           return (
-            <li key={t.id} className={`auction-panel relative min-w-0 overflow-hidden px-[clamp(0.5rem,0.9vw,1rem)] py-[clamp(0.4rem,0.8vw,0.9rem)] ${leads ? "auction-leading" : ""}`} style={{ ["--au-team" as string]: t.color, borderColor: leads ? t.color : undefined, background: leads ? `${t.color}2e` : undefined }}>
+            <li key={t.id} className={`auction-panel relative min-w-0 overflow-hidden ${compact ? "px-[clamp(0.4rem,0.6vw,0.85rem)] py-[clamp(0.3rem,0.55vw,0.7rem)]" : "px-[clamp(0.5rem,0.9vw,1rem)] py-[clamp(0.4rem,0.8vw,0.9rem)]"} ${stripScrolls(rows.length) ? "w-[9.5rem] shrink-0 lg:w-auto" : ""} ${leads ? "auction-leading" : ""}`} style={{ ["--au-team" as string]: t.color, borderColor: leads ? t.color : undefined, background: leads ? `${t.color}2e` : undefined }}>
               <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: t.color }} aria-hidden />
-              <div className="flex items-center gap-[0.5em] text-[clamp(0.7rem,1.05vw,1.15rem)]">
-                <TeamMark code={auction.code} team={t} size={28} className="!h-[2em] !w-[2em] !text-[0.7em]" />
+              <div className={`flex items-center ${compact ? "gap-[0.35em] text-[clamp(0.66rem,0.98vw,1.12rem)]" : "gap-[0.5em] text-[clamp(0.7rem,1.05vw,1.15rem)]"}`}>
+                <TeamMark code={auction.code} team={t} size={28} className={compact ? "!h-[1.5em] !w-[1.5em] !text-[0.6em]" : "!h-[2em] !w-[2em] !text-[0.7em]"} />
                 <span className="truncate font-bold">{t.name}</span>
               </div>
-              <p className="auction-num mt-[0.2em] text-[clamp(0.95rem,1.7vw,2rem)] font-extrabold leading-tight">
-                <Amount value={m.left} unit={settings.unit} />
-              </p>
-              <p className="text-[clamp(0.6rem,0.85vw,0.95rem)]" style={{ color: "var(--au-dim)" }}>
-                {m.squad}/{settings.maxSquad} players
-              </p>
+              {compact ? (
+                // Over 16 teams: the money and the squad on one line. The money is never cut ("pts" is left off here: the
+                // stage and the rest of the screen say it), and the name keeps the whole first line.
+                <p className="mt-[0.1em] flex items-baseline justify-between gap-[0.35em] whitespace-nowrap">
+                  <span className="auction-num shrink-0 text-[clamp(0.8rem,1.25vw,1.55rem)] font-extrabold leading-tight" aria-label={money(m.left, settings.unit)}>
+                    {money(m.left, settings.unit).replace(/ pts$/, "")}
+                  </span>
+                  <span className="min-w-0 truncate text-[clamp(0.6rem,0.85vw,0.95rem)] font-semibold" style={{ color: "var(--au-dim)" }}>
+                    {m.squad}/{settings.maxSquad}
+                    <span className="sr-only"> players</span>
+                  </span>
+                </p>
+              ) : (
+                <>
+                  <p className="auction-num mt-[0.2em] text-[clamp(0.95rem,1.7vw,2rem)] font-extrabold leading-tight">
+                    <Amount value={m.left} unit={settings.unit} />
+                  </p>
+                  <p className="text-[clamp(0.6rem,0.85vw,0.95rem)]" style={{ color: "var(--au-dim)" }}>
+                    {m.squad}/{settings.maxSquad} players
+                  </p>
+                </>
+              )}
               {pre.length > 0 && (
-                <p className="mt-[0.15em] line-clamp-2 text-[clamp(0.6rem,0.85vw,0.95rem)] font-semibold leading-snug text-amber-200/90" title={`Pre-selected: ${pre.join(", ")}`}>
+                <p className={`mt-[0.15em] ${compact ? "line-clamp-1" : "line-clamp-2"} text-[clamp(0.6rem,0.85vw,0.95rem)] font-semibold leading-snug text-amber-200/90`} title={`Pre-selected: ${pre.join(", ")}`}>
                   <span className="sr-only">Pre-selected: </span>
                   {preLine(pre)}
                 </p>
