@@ -87,10 +87,18 @@ export function readRole(v: unknown): Role | null | undefined {
   return typeof v === "string" && (ROLES as readonly string[]).includes(v) ? (v as Role) : undefined;
 }
 
+/**
+ * A name that is no person's name: broken characters (what a picture or other non-text file turns into when it is read
+ * as text) or markup. The site owner, 19 Dec 2026: an auction got 400 "players" read out of an image file.
+ */
+export function junkName(name: string): boolean {
+  return /[\uFFFD<>]/.test(name);
+}
+
 export function readPlayer(v: unknown): PlayerInput | Bad {
   if (!isObj(v)) return bad("player");
   const name = cleanText(v.name, PLAYER_MAX);
-  if (!name) return bad("name");
+  if (!name || junkName(name)) return bad("name");
   const role = readRole(v.role);
   if (role === undefined) return bad("role");
   const set = optional(v.set, SET_MAX);

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { fileBase, historyLine, playerRows, reportSheets, squadRows, squadText, summaryRows, topRows, unsoldRows } from "./report";
 import { money } from "./rules";
-import { parseCsv, readAmount, readHeadings, readRoleText, SAMPLE_ROWS, sheetPlayers, toCsv } from "./sheet";
+import { parseCsv, readAmount, readHeadings, readRoleText, SAMPLE_ROWS, sheetPlayers, toCsv, notASheet, notSheetText } from "./sheet";
 import { defaultSettings, type Auction, type Player } from "./types";
 import { crc32, readXlsx, writeXlsx, zipStored, type Inflate } from "./xlsx";
 
@@ -168,4 +168,28 @@ test("the whole workbook writes and reads back", async () => {
   const book = writeXlsx(reportSheets(A, []));
   const first = await readXlsx(book, inflate);
   assert.deepEqual(first[1], ["Titans", "Asha", "2", "10000", "5500", "4500", "Rohan", "4000"]);
+});
+
+test("a picture, a PDF or picture text is refused before it is read; a real sheet is not (19 Dec 2026)", () => {
+  const bytes = (...b: number[]) => new Uint8Array([...b, ...new Array(16).fill(0)].slice(0, 16));
+  const text = (s: string) => new Uint8Array([...Buffer.from(s.padEnd(16, " "))].slice(0, 16));
+  assert.match(notASheet(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a), "players.csv", "") ?? "", /picture/);
+  assert.match(notASheet(bytes(0xff, 0xd8, 0xff, 0xe0), "x", "") ?? "", /picture/);
+  assert.match(notASheet(text("GIF89a"), "x", "") ?? "", /picture/);
+  assert.match(notASheet(text("Name,Role"), "logo.svg", "") ?? "", /picture/);
+  assert.match(notASheet(text("Name,Role"), "x", "image/png") ?? "", /picture/);
+  assert.match(notASheet(text("%PDF-1.7"), "x", "") ?? "", /PDF/);
+  assert.equal(notASheet(text("Name,Role,Base"), "players.csv", "text/csv"), null);
+  assert.equal(notASheet(bytes(0x50, 0x4b, 0x03, 0x04), "players.xlsx", ""), null);
+  assert.equal(notASheet(text("BMW Strikers,Bat"), "players.csv", ""), null);
+  assert.match(notSheetText('<svg xmlns="http://www.w3.org/2000/svg"></svg>') ?? "", /picture/);
+  assert.match(notSheetText('﻿<?xml version="1.0"?><svg/>') ?? "", /picture/);
+  assert.match(notSheetText("\uFFFDPNG\n\uFFFD\uFFFDD\uFFFD\uFFFD\nabc") ?? "", /isn't a players sheet/);
+  assert.equal(notSheetText("Name,Role,Base\nAsha,Bat,2000\nRavi,Bowl,1500\n"), null);
+});
+
+test("rows of broken characters or markup are skipped as not a name", () => {
+  const r = sheetPlayers([["\uFFFDPNG"], ["</svg>"], ["Asha Rao"], ["270324025302Z0G1 0 U US1 0 U"]]);
+  assert.deepEqual(r.players.map((p) => p.name), ["Asha Rao", "270324025302Z0G1 0 U US1 0 U"]);
+  assert.deepEqual(r.skipped.map((s) => s.why), ["That row isn't a name.", "That row isn't a name."]);
 });

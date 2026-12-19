@@ -1,4 +1,4 @@
-import { cleanText } from "./payload";
+import { cleanText, junkName } from "./payload";
 import { PHOTO_LINK_HEADING, photoLinkOf } from "./photoLink";
 import { MAX_AMOUNT, MAX_IMPORT, NOTE_MAX, PLAYER_MAX, SET_MAX, STAT_MAX, type PlayerInput, type Role } from "./types";
 import type { Cell } from "./xlsx";
@@ -135,6 +135,37 @@ export type SheetRead = {
   badPhotos: { row: number; name: string }[];
 };
 
+/**
+ * Why a chosen file can't be a players sheet, from its first bytes, name and type, or null when it may be one (a CSV,
+ * a text file or an Excel workbook). The site owner, 19 Dec 2026: a picture chosen in the import was read as text and
+ * became 400 "players". Pictures, PDFs and other files that aren't text are refused here, before anything is read.
+ */
+export function notASheet(head: Uint8Array, name: string, type: string): string | null {
+  const b = (i: number) => head[i] ?? -1;
+  const ascii = (from: number, s: string) => [...s].every((c, i) => b(from + i) === c.charCodeAt(0));
+  const picture =
+    /^image\//i.test(type) ||
+    /\.(png|jpe?g|gif|webp|heic|heif|bmp|svg|ico|tiff?)$/i.test(name) ||
+    (b(0) === 0x89 && ascii(1, "PNG")) ||
+    (b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff) ||
+    ascii(0, "GIF8") ||
+    (ascii(0, "RIFF") && ascii(8, "WEBP")) ||
+    ascii(4, "ftyp");
+  if (picture) return "That's a picture, not a players sheet. Choose the .csv or .xlsx file with your players' names.";
+  if (ascii(0, "%PDF") || /\.pdf$/i.test(name)) return "That's a PDF. Save the players' list as .csv or .xlsx and choose that.";
+  return null;
+}
+
+/** Whether text read from a file is really something else: a picture drawn in SVG or HTML, or bytes that aren't text. */
+export function notSheetText(text: string): string | null {
+  const start = text.replace(/^\uFEFF/, "").trimStart().slice(0, 300).toLowerCase();
+  if (/^<(\?xml|svg|!doctype|html)/.test(start) || start.includes("<svg")) return "That's a picture, not a players sheet. Choose the .csv or .xlsx file with your players' names.";
+  const sample = text.slice(0, 20000);
+  const broken = (sample.match(/[\uFFFD\u0000]/g) ?? []).length;
+  if (broken > 0 && broken / Math.max(1, sample.length) > 0.002) return "That file isn't a players sheet. Choose a .csv or .xlsx file with your players' names.";
+  return null;
+}
+
 /** The sheet's rows as players. Names already on the list (pass them, lower case) are skipped as doubles, as are doubles inside the sheet. */
 export function sheetPlayers(rows: (string | Cell)[][], have: Set<string> = new Set()): SheetRead {
   const text = rows.map((r) => r.map((c) => (c === null || c === undefined ? "" : String(c))));
@@ -155,6 +186,7 @@ export function sheetPlayers(rows: (string | Cell)[][], have: Set<string> = new 
     const rowNo = i + offset;
     const name = cleanText(at("name"), PLAYER_MAX);
     if (!name) return void skipped.push({ row: rowNo, why: at("name") ? "The name is too long." : "No name." });
+    if (junkName(name)) return void skipped.push({ row: rowNo, why: "That row isn't a name." });
     if (seen.has(name.toLowerCase())) return void skipped.push({ row: rowNo, why: `${name} is already on the list.` });
     if (players.length >= MAX_IMPORT) return void over++;
     const baseText = at("base");
