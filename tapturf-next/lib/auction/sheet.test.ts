@@ -52,8 +52,8 @@ test("a sheet with no headings, names already on the list, and the limit", () =>
   assert.equal(r.headed, false);
   assert.deepEqual(r.players, [{ name: "Asha", role: "bowl", set: "Set B", base: 1500, stats: {}, username: null }]);
   assert.deepEqual(r.skipped, [{ row: 2, why: "Ravi is already on the list." }]);
-  const big = sheetPlayers([["Name"], ...Array.from({ length: 405 }, (_, i) => [`P${i}`])]);
-  assert.equal(big.players.length, 400);
+  const big = sheetPlayers([["Name"], ...Array.from({ length: 505 }, (_, i) => [`P${i}`])]);
+  assert.equal(big.players.length, 500, "a sheet reads 500 rows (the site owner, 19 Dec 2026: \"Atleast 500 players should be able to add\")");
   assert.equal(big.over, 5);
   assert.equal(sheetPlayers(SAMPLE_ROWS).players.length, 2, "the sample sheet reads back");
 });

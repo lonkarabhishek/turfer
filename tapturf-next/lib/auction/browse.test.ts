@@ -82,7 +82,7 @@ test("a card is read back without trusting it", () => {
       c.players,
       c.sold,
     ]),
-    [[16, 500, 500]],
+    [[30, 500, 500]],
   );
   assert.equal(toCard({ ...card(), players: 10, sold: 40 })!.sold, 10);
   assert.equal(toCard({ ...card(), teams: -1, logo: "x" })!.teams, 0);

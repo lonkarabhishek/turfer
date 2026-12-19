@@ -14,6 +14,8 @@ import { Amount, TeamMark } from "./ui";
  * card from the start, so the hall sees who each team already has.
  */
 const preLine = (names: string[]) => `★ ${names.join(", ")}`;
+/** The projector's row of cards: one row up to 8 teams, two up to 16, three up to 30 (MAX_TEAMS), so a card stays readable on a TV. */
+export const stripColumns = (n: number) => (n <= 8 ? Math.max(1, n) : n <= 16 ? Math.ceil(n / 2) : Math.ceil(n / 3));
 export function TeamsRail({ auction, layout = "list", me = null, onPick, className = "" }: { auction: Auction; layout?: "strip" | "list"; me?: number | null; onPick?: (team: number) => void; className?: string }) {
   const { settings, lot } = auction;
   // Team owners tagged with a public TapTurf profile (inside <PlayerCards>; none outside it).
@@ -21,7 +23,7 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
   const rows = auction.teams.map((t) => ({ t, m: teamMoney(t, auction.players, settings), pre: preselectedOf(auction, t.id).map((p) => p.name) }));
   if (layout === "strip") {
     return (
-      <ul className={`grid gap-[clamp(0.4rem,0.8vw,0.9rem)] ${className}`} style={{ gridTemplateColumns: `repeat(${Math.min(rows.length, rows.length > 8 ? Math.ceil(rows.length / 2) : rows.length)}, minmax(0, 1fr))` }}>
+      <ul className={`grid gap-[clamp(0.4rem,0.8vw,0.9rem)] ${className}`} style={{ gridTemplateColumns: `repeat(${stripColumns(rows.length)}, minmax(0, 1fr))` }}>
         {rows.map(({ t, m, pre }) => {
           const leads = lot?.team === t.id;
           return (

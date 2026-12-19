@@ -631,8 +631,8 @@ export function drawSquadPoster(canvas: HTMLCanvasElement, a: Auction, team: Tea
 /**
  * The all-teams poster: the auction's dearest buy as the headline, then
  * every team as a tile with its colour, players held, what it spent and
- * its own dearest player. Up to 16 teams, the tiles made smaller as they
- * grow in number. False when the canvas can't be drawn on.
+ * its own dearest player. Up to 30 teams (three columns from 17), the
+ * tiles made smaller as they grow in number. False when the canvas can't be drawn on.
  */
 export function drawTeamsPoster(canvas: HTMLCanvasElement, a: Auction, images: PosterImages = NO_IMAGES): boolean {
   try {
@@ -659,7 +659,8 @@ export function drawTeamsPoster(canvas: HTMLCanvasElement, a: Auction, images: P
     // The teams' grid is sized first: room it can't use goes to the headline, so the poster is never half empty.
     const bottom = 1236;
     const n = a.teams.length;
-    const cols = n <= 3 ? 1 : 2;
+    // Up to 16 teams in two columns, then three (30 at most, MAX_TEAMS), so a tile keeps room for its two lines.
+    const cols = n <= 3 ? 1 : n <= 16 ? 2 : 3;
     const rows = Math.max(1, Math.ceil(n / cols));
     const gap = rows > 6 ? 10 : 16;
     const cap = cols === 1 ? 236 : 320;

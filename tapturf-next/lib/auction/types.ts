@@ -33,11 +33,12 @@ export const AUCTION_SECRET_RE = /^[0-9a-f]{64}$/;
 export const OWNER_TOKEN_RE = /^[0-9a-f]{32}$/;
 
 export const MIN_TEAMS = 2;
-export const MAX_TEAMS = 16;
+/** Teams in one auction (the site owner, 19 Dec 2026: "Allow 30 teams to be in an auction"; 16 before). */
+export const MAX_TEAMS = 30;
 /** Players on the list (waiting registrations among them). */
 export const MAX_PLAYERS = 500;
-/** In one sheet. */
-export const MAX_IMPORT = 400;
+/** In one sheet: a whole list at once (the site owner, 19 Dec 2026: "Atleast 500 players should be able to add"; 400 before). */
+export const MAX_IMPORT = 500;
 export const NAME_MAX = 60;
 export const TEAM_MAX = 30;
 export const SHORT_MAX = 4;
@@ -286,7 +287,7 @@ export const AUCTION_CDN_FRESH_S = 1;
 export const AUCTION_CDN_STALE_S = 4;
 
 /** Team colours offered on the setup screen (any #rrggbb is stored). */
-export const TEAM_COLORS = ["#e11d48", "#f59e0b", "#16a34a", "#0ea5e9", "#7c3aed", "#db2777", "#ea580c", "#0d9488", "#2563eb", "#65a30d", "#c026d3", "#475569", "#b91c1c", "#ca8a04", "#059669", "#4f46e5"] as const;
+export const TEAM_COLORS = ["#e11d48", "#f59e0b", "#16a34a", "#0ea5e9", "#7c3aed", "#db2777", "#ea580c", "#0d9488", "#2563eb", "#65a30d", "#c026d3", "#475569", "#b91c1c", "#ca8a04", "#059669", "#4f46e5", "#be123c", "#d97706", "#15803d", "#0284c7", "#6d28d9", "#be185d", "#c2410c", "#0f766e", "#1d4ed8", "#4d7c0f", "#a21caf", "#334155", "#9f1239", "#a16207"] as const;
 
 export function defaultSettings(): Settings {
   return {

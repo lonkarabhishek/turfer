@@ -36,7 +36,7 @@ const inflate: Inflate = async (data) => {
   } catch {
     throw new NoInflate();
   }
-  // A sheet of 400 players is well under a megabyte unpacked: anything that swells past this is not one.
+  // A sheet of 500 players is well under a megabyte unpacked: anything that swells past this is not one.
   const reader = stream.getReader();
   const parts: Uint8Array[] = [];
   let size = 0;
@@ -195,7 +195,9 @@ export function ImportSheet({ desk, onClose }: { desk: DeskCtx; onClose: () => v
     }
     setSending(false);
     setErr(
-      r.error === "bad"
+      r.error === "bad" && r.field === "size"
+        ? "That sheet is too big to send in one go, so nothing was added. Split it into two sheets and import each."
+        : r.error === "bad"
         ? "A row in the sheet was refused, so nothing was added. Check the sheet and try again."
         : r.error === "limit"
           ? `That would take the list past ${MAX_PLAYERS} players, so nothing was added.`

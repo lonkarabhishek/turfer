@@ -1356,7 +1356,7 @@ export function createAuctionLimiter(now: () => number = Date.now) {
   const settles = windowCounter(6_000, 60_000, now);
   // Pictures are kept at the CDN, so only a miss comes here: a new picture, or an address someone made up.
   const images = windowCounter(600, 60_000, now);
-  // A photo fetched from a sheet's link: a sheet is 400 players at most, three at a time from one desk.
+  // A photo fetched from a sheet's link: a sheet is 500 players at most, three at a time from one desk.
   const photoLinks = windowCounter(300, 60_000, now);
   return {
     create: (net: string) => creates(net),

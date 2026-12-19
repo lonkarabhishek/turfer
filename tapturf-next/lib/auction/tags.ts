@@ -1,3 +1,4 @@
+import { MAX_TEAMS } from "./types";
 /**
  * A player on an auction's list who is tagged with a TapTurf profile: the
  * profile's username, its best medal (an id in lib/profile/medals.ts) and
@@ -51,7 +52,7 @@ export function toOwnerTags(v: unknown): OwnerTags {
   for (const t of v) {
     if (!isObj(t)) continue;
     const id = t.t;
-    if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || id > 16) continue;
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || id > MAX_TEAMS) continue;
     const one = toTags([{ p: id, u: t.u, m: t.m, n: t.n }]);
     if (one[id]) out[id] = one[id];
   }
@@ -61,7 +62,7 @@ export function toOwnerTags(v: unknown): OwnerTags {
 /** The same shape again from a route's JSON ({ "<team id>": { u, medal, medals } }). */
 export function readOwnerTags(v: unknown): OwnerTags {
   const out: OwnerTags = {};
-  for (const [id, t] of Object.entries(readTags(v))) if (Number(id) >= 1 && Number(id) <= 16) out[Number(id)] = t;
+  for (const [id, t] of Object.entries(readTags(v))) if (Number(id) >= 1 && Number(id) <= MAX_TEAMS) out[Number(id)] = t;
   return out;
 }
 
@@ -86,11 +87,11 @@ export const PLAYS_COPY = {
   owner: "Owner",
 } as const;
 
-/** The ids of the teams whose owner also plays, as the database or a route's JSON answers them: whole numbers 1 to 16, each once, in order. */
+/** The ids of the teams whose owner also plays, as the database or a route's JSON answers them: whole numbers 1 to MAX_TEAMS (30), each once, in order. */
 export function toPlays(v: unknown): number[] {
   if (!Array.isArray(v)) return [];
   const out = new Set<number>();
-  for (const x of v) if (typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= 16) out.add(x);
+  for (const x of v) if (typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= MAX_TEAMS) out.add(x);
   return [...out].sort((a, b) => a - b);
 }
 

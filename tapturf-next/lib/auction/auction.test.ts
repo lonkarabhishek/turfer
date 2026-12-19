@@ -189,7 +189,7 @@ test("ops: each read whole, anything else refused", () => {
   assert.equal(op({ op: "open", player: "7" }), "player");
   assert.deepEqual(op({ op: "bid", player: 7, team: 2, amount: 5000 }), { op: "bid", player: 7, team: 2, amount: 5000 });
   assert.equal(op({ op: "bid", player: 7, team: 2, amount: 0.5 }), "bid");
-  assert.equal(op({ op: "bid", player: 7, team: 17, amount: 5 }), "bid");
+  assert.equal(op({ op: "bid", player: 7, team: 31, amount: 5 }), "bid");
   assert.deepEqual(op({ op: "draw" }), { op: "draw", set: null });
   assert.deepEqual(op({ op: "draw", set: " Marquee " }), { op: "draw", set: "Marquee" });
   assert.deepEqual(op({ op: "extend", seconds: 30 }), { op: "extend", seconds: 30 });
@@ -201,7 +201,8 @@ test("ops: each read whole, anything else refused", () => {
   assert.equal(op({ op: "player_add", name: "X", stats: { runs: 100_000 } }), "stats");
   assert.equal(op({ op: "player_add", name: "X", username: "Not A Username" }), "username");
   assert.equal(op({ op: "players_add", players: [] }), "players");
-  assert.equal(op({ op: "players_add", players: Array.from({ length: 401 }, () => ({ name: "P" })) }), "players");
+  assert.equal(op({ op: "players_add", players: Array.from({ length: 501 }, () => ({ name: "P" })) }), "players");
+  assert.equal(("ok" in readOp({ secret: SECRET, op: "players_add", players: Array.from({ length: 500 }, (_, i) => ({ name: `P${i}` })) })), true, "500 in one sheet are taken");
   assert.equal(op({ op: "players_add", players: [{ name: "Good" }, { name: "" }] }), "name");
   assert.equal(op({ op: "team_edit", id: 2, ...TEAM }), "purse", "an edit says the purse");
   assert.deepEqual(op({ op: "approve", ids: [3, 4] }), { op: "approve", ids: [3, 4] });
@@ -414,17 +415,17 @@ test("a team owner's tag: the change, the organiser's read and what followers re
   assert.deepEqual(op({ op: "team_tag", id: 3, username: "asha_rao" }), { ok: { secret: SECRET, op: { op: "team_tag", id: 3, username: "asha_rao" } } });
   for (const none of [null, undefined, ""]) assert.deepEqual(op({ op: "team_tag", id: 3, username: none }), { ok: { secret: SECRET, op: { op: "team_tag", id: 3, username: null } } }, "no username clears the tag");
   for (const bad of ["Asha Rao", "ab", "x".repeat(21), 7, {}]) assert.deepEqual(op({ op: "team_tag", id: 3, username: bad }), { error: "bad", field: "username" });
-  for (const bad of [0, 17, 1.5, "1", null]) assert.deepEqual(op({ op: "team_tag", id: bad, username: "asha_rao" }), { error: "bad", field: "id" });
+  for (const bad of [0, 31, 1.5, "1", null]) assert.deepEqual(op({ op: "team_tag", id: bad, username: "asha_rao" }), { error: "bad", field: "id" });
 
-  assert.deepEqual(toOwners({ "1": "asha_rao", "16": "meera_p", "0": "x_y_z", "17": "x_y_z", "2": "Not A Name", x: "asha_rao", "3": 4 }), { "1": "asha_rao", "16": "meera_p" });
+  assert.deepEqual(toOwners({ "1": "asha_rao", "30": "meera_p", "0": "x_y_z", "31": "x_y_z", "2": "Not A Name", x: "asha_rao", "3": 4 }), { "1": "asha_rao", "30": "meera_p" });
   for (const none of [null, undefined, [], "x"]) assert.deepEqual(toOwners(none), {});
 
-  const db = [{ t: 1, u: "asha_rao", m: "turf-veteran", n: 7 }, { t: 2, u: "meera_p", m: null, n: 0 }, { t: 0, u: "asha_rao" }, { t: 17, u: "asha_rao" }, { t: 3, u: "Bad Name" }, { p: 4, u: "asha_rao" }, null];
+  const db = [{ t: 1, u: "asha_rao", m: "turf-veteran", n: 7 }, { t: 2, u: "meera_p", m: null, n: 0 }, { t: 0, u: "asha_rao" }, { t: 31, u: "asha_rao" }, { t: 3, u: "Bad Name" }, { p: 4, u: "asha_rao" }, null];
   const tags = toOwnerTags(db);
   assert.deepEqual(tags, { 1: { u: "asha_rao", medal: "turf-veteran", medals: 7 }, 2: { u: "meera_p", medal: null, medals: 0 } });
   assert.deepEqual(toOwnerTags(null), {});
   assert.deepEqual(readOwnerTags(JSON.parse(JSON.stringify(tags))), tags, "the route's JSON reads back the same");
-  assert.deepEqual(readOwnerTags({ "17": { u: "asha_rao" }, "200": { u: "asha_rao" }, "4": { u: "ravi_k", medal: null, medals: 0 } }), { 4: { u: "ravi_k", medal: null, medals: 0 } }, "only a team's number");
+  assert.deepEqual(readOwnerTags({ "31": { u: "asha_rao" }, "200": { u: "asha_rao" }, "4": { u: "ravi_k", medal: null, medals: 0 } }), { 4: { u: "ravi_k", medal: null, medals: 0 } }, "only a team's number");
   assert.deepEqual(readOwnerTags(undefined), {}, "a route from before the file answers none");
 
   assert.deepEqual(ownerWords("Asha", tags[1]), { name: "Asha", handle: "@asha_rao", href: "/u/asha_rao", plays: false });
@@ -439,9 +440,9 @@ test("the owner also plays: the change, what is read, the words and the team's l
   assert.deepEqual(op({ op: "team_owner_plays", id: 3, plays: true }), { ok: { secret: SECRET, op: { op: "team_owner_plays", id: 3, plays: true } } });
   assert.deepEqual(op({ op: "team_owner_plays", id: 3, plays: false }), { ok: { secret: SECRET, op: { op: "team_owner_plays", id: 3, plays: false } } });
   for (const bad of [null, undefined, "yes", 1]) assert.deepEqual(op({ op: "team_owner_plays", id: 3, plays: bad }), { error: "bad", field: "plays" });
-  for (const bad of [0, 17, "1"]) assert.deepEqual(op({ op: "team_owner_plays", id: bad, plays: true }), { error: "bad", field: "id" });
+  for (const bad of [0, 31, "1"]) assert.deepEqual(op({ op: "team_owner_plays", id: bad, plays: true }), { error: "bad", field: "id" });
 
-  assert.deepEqual(toPlays([3, 1, 3, 0, 17, 2.5, "2", null]), [1, 3]);
+  assert.deepEqual(toPlays([3, 1, 3, 0, 31, 30, 2.5, "2", null]), [1, 3, 30]);
   for (const none of [null, undefined, {}, "x"]) assert.deepEqual(toPlays(none), []);
   const m = toManage({ r: "ok", view: VIEW, tokens: {}, pending: [], writes: 0, ownerPlays: [2, 1, 99] });
   assert.deepEqual(m?.ownerPlays, [1, 2]);
