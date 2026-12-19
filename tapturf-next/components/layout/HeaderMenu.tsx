@@ -22,8 +22,8 @@ const LINKS = [
   { href: "/tools", label: "Free sports tools", icon: Calculator },
   { href: "/blog", label: "Blog", icon: BookOpen },
   { href: "/my", label: "myTapturf for turf owners", icon: Store },
-  // The app's coming-soon page and waitlist (lib/appWaitlist/waitlist.ts).
-  { href: "/app?from=menu", label: "The TapTurf app (coming soon)", icon: Smartphone },
+  // The app's page: the App Store's link and Android's waitlist (lib/appWaitlist/waitlist.ts). It said "(coming soon)" until the iPhone app was out (19 Dec 2026).
+  { href: "/app?from=menu", label: "The TapTurf app", icon: Smartphone },
 ];
 
 /**

@@ -402,9 +402,16 @@ export function toDevice(raw: string | null | undefined): Device {
 // ---------------------------------------------------------------------------
 // The announcement
 
+/**
+ * The bar's words for everyone but an iPhone, an iPad or Safari. Until 19
+ * Dec 2026 they were the brief's ("Your favourite cricket companion is
+ * going mobile. Join the TapTurf app waitlist"); the site owner's word that
+ * day, of the bar, the header and the page's title no longer saying the
+ * iPhone app is still to come: "Yes to both".
+ */
 export const ANNOUNCE_COPY = {
-  line: "Your favourite cricket companion is going mobile.",
-  link: "Join the TapTurf app waitlist",
+  line: "The TapTurf app is on iPhone. Android is next.",
+  link: "Join the Android waitlist",
   close: "Hide this",
 } as const;
 

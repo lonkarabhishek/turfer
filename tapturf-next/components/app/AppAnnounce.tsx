@@ -19,8 +19,8 @@ import { checkAccountJoined, saveDevice, sendStep, useAppState, useAppleVisitor,
  * opening from safari or iphone, show the app store link at the top"):
  * - on an iPhone, an iPad, or Safari: "The TapTurf app is on the App
  *   Store. Get it for iPhone", a link to the App Store;
- * - everywhere else: "Your favourite cricket companion is going mobile.
- *   Join the TapTurf app waitlist", a link to the app's page.
+ * - everywhere else: "The TapTurf app is on iPhone. Android is next. Join
+ *   the Android waitlist", a link to the app's page.
  * Both are in the HTML and the page's CSS shows one (html[data-app-ios],
  * set before the first paint), so the words never change in front of
  * anyone. The App Store's has a close of its own: having joined the

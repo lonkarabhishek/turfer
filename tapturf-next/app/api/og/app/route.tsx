@@ -3,14 +3,13 @@ import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { APP_COPY } from "@/lib/appWaitlist/waitlist";
 
-// GET /api/og/app: the share card of the app's coming-soon page (/app), a 1200x630 PNG. Built at deploy and served
+// GET /api/og/app: the share card of the app's page (/app), a 1200x630 PNG. Built at deploy and served
 // as a static file. Text in the bundled Noto Sans and the app icon read from public/, so nothing is fetched to draw
 // it (as /api/og/blog/<slug>). It says what the page says and no more: no date, no store badge, no screen of the app.
 
-// The card's top line as it has been since 11 Dec 2026. The page's own top line changed on 19 Dec 2026 ("NOW ON
-// IPHONE"), but the share image is part of the page's head, which changes only on the site owner's word: it is kept
-// here until he says, together with the "Coming soon" line below.
-const EYEBROW = "THE NEXT INNINGS";
+// The card says what the page says since the site owner's word of 19 Dec 2026 ("Yes to both"): the page's own top
+// line ("NOW ON IPHONE") and, at its foot, that Android is still to come.
+const EYEBROW = APP_COPY.eyebrow;
 
 export const dynamic = "force-static";
 
@@ -36,7 +35,7 @@ export async function GET() {
           <div style={{ display: "flex", color: "#4ADE80" }}>{APP_COPY.headline[2]}</div>
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 28, color: "rgba(255,255,255,0.75)" }}>
-          <div style={{ display: "flex" }}>The TapTurf app. Coming soon to iPhone and Android.</div>
+          <div style={{ display: "flex" }}>On the App Store. Coming soon to Android.</div>
           <div style={{ display: "flex", color: "#F5C542" }}>tapturf.in/app</div>
         </div>
       </div>

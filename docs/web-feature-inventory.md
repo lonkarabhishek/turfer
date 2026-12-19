@@ -3845,6 +3845,11 @@ several messages.
   "Claim your turf now so it shows in the TapTurf app. The app lists only claimed turfs." (`CLAIM_APP_LINE` in
   `lib/appFaq.ts`), and the turf FAQs (`/turf-near-me`, sport-in-a-city, court-near-me) end with "Is there a TapTurf
   app?" (`APP_FAQ`). Both sentences depend on the app listing claimed turfs only.
+- **19 Dec 2026, later (on the working branch, not deployed when this was written)**: the app page's title is "The
+  TapTurf App: Now on iPhone, Coming Soon to Android" with a description and share image to match; the bar for
+  everyone but an iPhone or Safari reads "The TapTurf app is on iPhone. Android is next. Join the Android waitlist";
+  the header's label says "New" (it said "Soon"); and "Is there a TapTurf app?" is also the last question of every
+  tool page, the auction page and a tournament's page (there with id `app` and a link to `/app`).
 
 - **What it does**: The phone app's page. Since 19 Dec 2026 (the site owner: "take waitlist for only android not
   apple / For apple just give them the link"; on the working branch, not deployed when this was written) it gives an

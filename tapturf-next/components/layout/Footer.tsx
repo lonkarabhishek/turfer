@@ -136,7 +136,7 @@ export async function Footer() {
               </li>
               <li>
                 <Link href="/app?from=footer" className="hover:text-white transition-colors">
-                  TapTurf App (coming soon)
+                  TapTurf App
                 </Link>
               </li>
               <li>

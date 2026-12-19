@@ -1,5 +1,6 @@
 import { AUCTIONS_A_MONTH } from "./quota";
 import { MAX_PLAYERS, MAX_SQUAD, MAX_TEAMS } from "./types";
+import { APP_FAQ } from "../appFaq";
 
 /**
  * The player auction's front door (/auction) in words: the page's title and
@@ -37,6 +38,8 @@ export const AUCTION_FAQ: readonly { q: string; a: string }[] = [
   { q: "Can a team's owner also play?", a: "Yes. Mark the owner as also playing and they are listed first in their team's squad, without using a squad place or any of the purse." },
   { q: "What do we get at the end?", a: "Every team's final squad with what each player went for, reports you can download, and posters to share." },
   { q: "What happens after the auction?", a: "Start the tournament on TapTurf with the same teams: fixtures, a points table and live ball by ball scoring, with each squad's names ready in the scorer." },
+  // The site owner, 19 Dec 2026 ("Yes to both"): the app's question here too (lib/appFaq.ts). It stays the last one.
+  APP_FAQ,
 ];
 
 /** "An auction for your own league": the page's plain account of who it is for and how the night goes. */

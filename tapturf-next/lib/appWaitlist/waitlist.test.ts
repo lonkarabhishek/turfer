@@ -49,7 +49,15 @@ test("the hero keeps the brief's headline, and says the iPhone app is out", () =
   assert.equal(APP_COPY.submit, "Join the Android waitlist");
   assert.equal(APP_COPY.doneTitle, "You're on the team.");
   assert.equal(APP_COPY.doneLine, "You're officially on the TapTurf app waitlist. We'll let you know when it's time to play.");
-  assert.equal(`${ANNOUNCE_COPY.line} ${ANNOUNCE_COPY.link}`, "Your favourite cricket companion is going mobile. Join the TapTurf app waitlist");
+  // The bar's words for everyone but an iPhone or Safari: the brief's until 19 Dec 2026, then his "Yes to both" (no page says the iPhone app is still to come).
+  assert.equal(`${ANNOUNCE_COPY.line} ${ANNOUNCE_COPY.link}`, "The TapTurf app is on iPhone. Android is next. Join the Android waitlist");
+  const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8");
+  const page = read("app/app/page.tsx");
+  assert.match(page, /const TITLE = "The TapTurf App: Now on iPhone, Coming Soon to Android";/);
+  assert.doesNotMatch(`${page.replace(/^\/\/.*$/gm, "")}${read("app/api/og/app/route.tsx").replace(/^\/\/.*$/gm, "")}`, /Coming Soon to iPhone|coming to iPhone|Coming soon to iPhone|THE NEXT INNINGS/);
+  assert.match(read("app/api/og/app/route.tsx"), /const EYEBROW = APP_COPY\.eyebrow;/);
+  assert.match(read("components/layout/Header.tsx"), />New<\/span>/);
+  assert.doesNotMatch(`${read("components/layout/Header.tsx")}${read("components/layout/HeaderMenu.tsx")}${read("components/layout/Footer.tsx")}`.replace(/\/\/.*$|\{\/\*.*\*\/\}/gm, ""), /coming soon\)|>Soon</);
 });
 
 test("the story is what the app's build does, and nothing for turf owners", () => {
@@ -116,6 +124,10 @@ test("claiming a turf says it then shows in the app, and the turf FAQs say there
   assert.match(read("app/turf-near-me/page.tsx"), /\n    APP_FAQ,\n  \];/);
   assert.match(read("lib/sportCity.ts"), /faq\.push\(APP_FAQ\);/);
   assert.match(read("lib/near/courtNearMe.ts"), /\n    APP_FAQ,\n  \];/);
+  // And, on his "Yes to both" the same day, the other FAQs: every tool's page, the auction page, a tournament's page.
+  assert.match(read("components/tools/ToolPage.tsx"), /const faq = ownFaq\.length \? \[\.\.\.ownFaq, APP_FAQ\] : ownFaq;/);
+  assert.match(read("lib/auction/home.ts"), /\n  APP_FAQ,\n\];/);
+  assert.match(read("lib/tournament/faq.ts"), /out\.push\(\{ id: "app", q: APP_FAQ\.q, a: APP_FAQ\.a, link: \{ href: "\/app", label: "The TapTurf app" \} \}\);\n  return out;/);
 });
 
 // ── A join ──

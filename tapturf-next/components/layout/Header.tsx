@@ -201,10 +201,10 @@ export function Header() {
           <Link {...navLink("/blog")} className={NAV_LINK}>
             Blog
           </Link>
-          {/* The app's coming-soon page and waitlist (lib/appWaitlist/waitlist.ts). */}
+          {/* The app's page: the App Store's link and Android's waitlist (lib/appWaitlist/waitlist.ts). "New" since the iPhone app is out (the site owner, 19 Dec 2026); it said "Soon" before. */}
           <Link href="/app?from=nav" className={`${NAV_LINK} inline-flex items-center gap-1.5`}>
             The app
-            <span className="rounded-full bg-accent-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-accent-700">Soon</span>
+            <span className="rounded-full bg-accent-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-accent-700">New</span>
           </Link>
 
           {loading ? (

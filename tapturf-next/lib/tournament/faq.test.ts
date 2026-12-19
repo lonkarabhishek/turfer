@@ -7,7 +7,7 @@ const league: FaqInput = { series: false, points: { win: 2, tie: 1, nr: 1, loss:
 const ids = (i: FaqInput) => tournamentFaq(i).map((x) => x.id);
 
 test("a league's questions, in order, with its own points and playoffs", () => {
-  assert.deepEqual(ids(league), ["points", "nrr", "playoffs", "awards", "who", "follow", "wrong", "share", "see", "own", "organiser"]);
+  assert.deepEqual(ids(league), ["points", "nrr", "playoffs", "awards", "who", "follow", "wrong", "share", "see", "own", "organiser", "app"]);
   const by = Object.fromEntries(tournamentFaq(league).map((x) => [x.id, x]));
   assert.equal(by.points.q, "How is the points table worked out?");
   assert.equal(by.points.a, "A win is 2 points, a tie 1 point, no result 1 point and a loss 0 points. Teams level on points are split by net run rate, then by wins.");
@@ -21,7 +21,7 @@ test("a league's questions, in order, with its own points and playoffs", () => {
 
 test("a series has no table, net run rate or playoffs to explain", () => {
   const series = { ...league, series: true };
-  assert.deepEqual(ids(series), ["points", "awards", "who", "follow", "wrong", "share", "see", "own", "organiser"]);
+  assert.deepEqual(ids(series), ["points", "awards", "who", "follow", "wrong", "share", "see", "own", "organiser", "app"]);
   assert.equal(tournamentFaq(series)[0].q, "How is the series decided?");
   assert.match(tournamentFaq(series)[0].a, /^On matches won\./);
   // Asked what a series does not list: how it is decided, never an empty answer.
@@ -82,6 +82,11 @@ test("which question a message is: only how the page works, never who or what th
     ["can i make a tournament like this", "own"],
     ["i want to start a new league", "own"],
     ["i am the organiser where do i change the settings", "organiser"],
+    // The app's own question (the site owner, 19 Dec 2026); "do I need an app" keeps its own answer, read first.
+    ["is there a tapturf app", "app"],
+    ["is there an app", "app"],
+    ["is it on the app store", "app"],
+    ["when is the android app coming", "app"],
   ];
   for (const [q, id] of asked) assert.equal(faqAsked(q), id, q);
   for (const q of ["who is the mvp", "who won the mvp", "player of the match in match 2", "who's the top scorer", "show me the points table", "who is leading", "who won the last match", "what is the score", "when is the next match", "what is the nrr of titans", "who scored the most runs", "best bowler", "how many matches are left", "who plays for titans", "how many runs did ravi score", "hello", "football turf near me"]) assert.equal(faqAsked(q), null, q);

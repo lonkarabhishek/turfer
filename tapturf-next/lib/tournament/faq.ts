@@ -1,5 +1,6 @@
 import { AWARDS_COPY, PLAYER_POINTS } from "./awards";
 import type { Points } from "./types";
+import { APP_FAQ } from "../appFaq";
 
 /**
  * The questions people ask about a tournament's page, and their answers
@@ -30,7 +31,7 @@ export type FaqInput = {
 
 export const FAQ_DEFAULT: FaqInput = { series: false, points: { win: 2, tie: 1, nr: 1, loss: 0 }, qualify: 0, awards: false, once: false };
 
-export type FaqId = "points" | "nrr" | "playoffs" | "awards" | "who" | "follow" | "wrong" | "share" | "see" | "own" | "organiser";
+export type FaqId = "points" | "nrr" | "playoffs" | "awards" | "who" | "follow" | "wrong" | "share" | "see" | "own" | "organiser" | "app";
 export type FaqItem = { id: FaqId; q: string; a: string; link?: { href: string; label: string } };
 
 export const FAQ_HEADING = "Questions people ask";
@@ -80,6 +81,8 @@ export function tournamentFaq(i: FaqInput): FaqItem[] {
   out.push({ id: "see", q: "Who can see this tournament?", a: "Anyone with its link. A tournament its organiser keeps Public can also show on TapTurf's Live page and on its venue's page; a Private one is seen by its link only." });
   out.push({ id: "own", q: "How do I run a tournament like this?", a: "Start one on TapTurf: it takes a sign-in, then you add your teams, and TapTurf makes the fixtures, keeps the table and gives you a page like this one to share.", link: { href: "/tournament/new", label: "Start a tournament" } });
   out.push({ id: "organiser", q: "I'm the organiser. Where do I change things?", a: "Under Manage on this page, on the phone that set the tournament up or signed in with the account it is kept with: the settings, teams, matches, results, awards and the people who help you score." });
+  // The site owner, 19 Dec 2026 ("Yes to both"): the app's question on a tournament's page too (lib/appFaq.ts). It stays the last one.
+  out.push({ id: "app", q: APP_FAQ.q, a: APP_FAQ.a, link: { href: "/app", label: "The TapTurf app" } });
   return out;
 }
 
@@ -112,6 +115,9 @@ const OWN =
 
 const ORGANISER = /\b(i am|i'm|im|we are|we're) (the |an? )?(organi[sz]er|host|admin|owner)s?\b.{0,60}\b(where|how|change|edit|manage|settings?)\b|\bwhere (is|are|do i find) (the )?(manage|settings|organi[sz]er)('s)? ?(tab|page|section|options?|settings?|controls?)?\b/;
 
+// "Is there an app", "the TapTurf app", "on the App Store": the app's own question. Read last, so "do I need an app to follow" keeps its answer (no).
+const APP = /\bis there (an?|any|a tapturf|a mobile|an android|an iphone) app\b|\b(tapturf|android|iphone|ios) app\b|\b(app|play) store\b/;
+
 /**
  * Which of the page's questions a message is, or null. `t`: the message
  * lower-cased with its spaces collapsed (lib/ask/liveKind.ts normAsk).
@@ -129,6 +135,7 @@ export function faqAsked(t: string): FaqId | null {
   if (SHARE.test(t)) return "share";
   if (SEE.test(t)) return "see";
   if (ORGANISER.test(t)) return "organiser";
+  if (APP.test(t)) return "app";
   return null;
 }
 

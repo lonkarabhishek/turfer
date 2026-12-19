@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { TOOLS, TOOLS_BASE, toolPath, type ToolDef } from "@/lib/tools/registry";
 import { jsonLdHtml } from "@/lib/seo/jsonLd";
+import { APP_FAQ } from "@/lib/appFaq";
 
 export type Faq = { q: string; a: string };
 export type Explainer = { title: string; body: ReactNode };
@@ -15,7 +16,9 @@ export type Explainer = { title: string; body: ReactNode };
  * `compact` tightens the top on phones, for a tool whose buttons should
  * show without scrolling.
  */
-export function ToolPage({ tool, intro, children, explainer, faq, compact = false, afterTool }: { /** A tool of the registry, or a page shaped like one (a sport's own scoreboard page, lib/tools/sportBoards.ts). */ tool: Pick<ToolDef, "name" | "h1" | "related"> & { slug: string }; intro: string; children: ReactNode; explainer: Explainer[]; faq: Faq[]; compact?: boolean; /** Under the tool and before the explainer, clear of the tool's own buttons (the Cricket Toss page's one ad, components/ads/TossAd.tsx). */ afterTool?: ReactNode }) {
+export function ToolPage({ tool, intro, children, explainer, faq: ownFaq, compact = false, afterTool }: { /** A tool of the registry, or a page shaped like one (a sport's own scoreboard page, lib/tools/sportBoards.ts). */ tool: Pick<ToolDef, "name" | "h1" | "related"> & { slug: string }; intro: string; children: ReactNode; explainer: Explainer[]; faq: Faq[]; compact?: boolean; /** Under the tool and before the explainer, clear of the tool's own buttons (the Cricket Toss page's one ad, components/ads/TossAd.tsx). */ afterTool?: ReactNode }) {
+  // Every tool's questions end with the app's (the site owner, 19 Dec 2026: "Yes to both"; lib/appFaq.ts). A page with no questions of its own has none.
+  const faq = ownFaq.length ? [...ownFaq, APP_FAQ] : ownFaq;
   const url = `${TOOLS_BASE}/${tool.slug}`;
   const jsonLd = [
     {

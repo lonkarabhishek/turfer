@@ -10,14 +10,14 @@ import { AppPageView } from "@/components/app/AppPageView";
 // link"). It promises no date for Android; once the admin sets Google Play's link, Android's "Coming soon" becomes
 // that link. The screens shown are the ones he supplied (lib/appWaitlist/shots.ts). The waitlist itself is the
 // client part (components/app/WaitlistForm.tsx).
-// The title, description and share image below still say "Coming Soon to iPhone and Android": a head changes only
-// on his word, and he has been asked.
+// The title, description and share image say the same since his word of 19 Dec 2026 ("Yes to both", of the title
+// "The TapTurf App: Now on iPhone, Coming Soon to Android"); a head changes only on his word.
 
 export const revalidate = 300;
 
-const TITLE = "The TapTurf App: Coming Soon to iPhone and Android";
-const DESCRIPTION = "The TapTurf app is coming to iPhone and Android: turfs near you, games to host and join, live scores, tournaments, player auctions and free match day tools. Join the waitlist.";
-const IMAGE = { url: `${SITE_URL}/api/og/app`, width: 1200, height: 630, alt: "The TapTurf app: your game, your turf, your app. Coming soon." };
+const TITLE = "The TapTurf App: Now on iPhone, Coming Soon to Android";
+const DESCRIPTION = "The TapTurf app is on the App Store for iPhone and coming soon to Android: turfs near you, games to host and join, live scores, tournaments, player auctions and free match day tools. Get it for iPhone or join the Android waitlist.";
+const IMAGE = { url: `${SITE_URL}/api/og/app`, width: 1200, height: 630, alt: "The TapTurf app: your game, your turf, your app. Now on iPhone, coming soon to Android." };
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
