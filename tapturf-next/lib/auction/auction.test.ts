@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { mintAuctionCode, verifyAuctionCode } from "./codes";
-import { cleanText, opData, readBid, readCreate, readImage, readOp, readRegister } from "./payload";
+import { cleanText, junkName, opData, readBid, readCreate, readImage, readOp, readPlayer, readRegister } from "./payload";
 import { toAuction, toHistory, toManage, toMine } from "./read";
 import { OWNER_ROW, PLAYS_COPY, PLAYS_WORD, namesWithOwner, ownerWords, playingOwner, readOwnerTags, readTags, toOwnerTags, toPlays, toTags } from "./tags";
 import { toOwners } from "./read";
@@ -473,4 +473,13 @@ test("an owner who also plays is one of the squad: a row of their own first, or 
   for (const none of [null, undefined, "", "   "]) assert.equal(playingOwner(none, true, squad), null);
   assert.deepEqual(OWNER_ROW, { tag: "Owner", plays: "Owner, also plays" });
   assert.match(PLAYS_COPY.toggleSub, /listed first in the team's squad/);
+});
+
+test("a player name of broken characters or markup is refused by the server's reading (19 Dec 2026)", () => {
+  for (const name of ["\uFFFDPNG", "</svg>", "a<b"]) {
+    assert.equal(junkName(name), true, name);
+    assert.deepEqual(readPlayer({ name, role: null }), { error: "bad", field: "name" }, name);
+  }
+  assert.equal(junkName("Asha Rao"), false);
+  assert.ok(!("error" in (readPlayer({ name: "Asha Rao", role: null }) as object)));
 });

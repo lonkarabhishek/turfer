@@ -5,7 +5,7 @@ import { ClipboardPaste, Download, FileSpreadsheet, ImageIcon, Upload } from "lu
 import { Sheet } from "@/components/account/Sheet";
 import { money } from "@/lib/auction/rules";
 import { PHOTO_FETCH_TOGETHER, PHOTO_LINK_HEADING, PHOTO_LINK_WORDS, photosSummary, type PhotoLinkWhy } from "@/lib/auction/photoLink";
-import { SAMPLE_ROWS, SAMPLE_WIDTHS, SHEET_COLUMNS, parseCsv, sheetPlayers, toCsv, type SheetRead } from "@/lib/auction/sheet";
+import { SAMPLE_ROWS, SAMPLE_WIDTHS, SHEET_COLUMNS, notASheet, notSheetText, parseCsv, sheetPlayers, toCsv, type SheetRead } from "@/lib/auction/sheet";
 import { MAX_IMPORT, MAX_PLAYERS, ROLE_SHORT } from "@/lib/auction/types";
 import { readXlsx, writeXlsx, type Inflate } from "@/lib/auction/xlsx";
 import { errorText, photoFromLink } from "../../api";
@@ -124,14 +124,21 @@ export function ImportSheet({ desk, onClose }: { desk: DeskCtx; onClose: () => v
     if (file.size > FILE_MAX) return setErr("That file is too big to read here. Keep the sheet to the players' rows and try again.");
     setWorking(true);
     try {
-      const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+      const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
       const zip = head[0] === 0x50 && head[1] === 0x4b;
-      if (zip || /\.xlsx$/i.test(file.name)) {
+      // A picture, a PDF or another file that isn't a sheet is refused before it is read (lib/auction/sheet.ts).
+      const wrong = notASheet(head, file.name, file.type);
+      if (wrong) {
+        setErr(wrong);
+      } else if (zip || /\.xlsx$/i.test(file.name)) {
         take(await readXlsx(new Uint8Array(await file.arrayBuffer()), inflate), file.name);
       } else if (/\.xls$/i.test(file.name) || (head[0] === 0xd0 && head[1] === 0xcf)) {
         setErr("Old .xls files can't be read here. Save the sheet as .xlsx or CSV and choose that.");
       } else {
-        take(parseCsv(await file.text()), file.name);
+        const text = await file.text();
+        const notText = notSheetText(text);
+        if (notText) setErr(notText);
+        else take(parseCsv(text), file.name);
       }
     } catch (e) {
       setErr(e instanceof NoInflate ? "Excel files can't be read in this browser. Save the sheet as CSV and choose that." : "That file couldn't be read as a sheet. Save it as CSV and try again.");
@@ -294,7 +301,7 @@ export function ImportSheet({ desk, onClose }: { desk: DeskCtx; onClose: () => v
                 Paste rows copied from a spreadsheet
               </label>
               <textarea id={`${uid}-paste`} value={pasted} onChange={(e) => setPasted(e.target.value)} rows={5} spellCheck={false} autoCapitalize="off" placeholder={"Name\tRole\tBase price\tSet"} className={`${fieldCls} h-auto resize-y py-2.5 font-mono text-[16px] leading-snug`} />
-              <button type="button" disabled={!pasted.trim()} onClick={() => take(parseCsv(pasted), "the rows you pasted")} className={`${primaryBtn} mt-2 w-full`}>
+              <button type="button" disabled={!pasted.trim()} onClick={() => { const no = notSheetText(pasted); if (no) setErr(no); else take(parseCsv(pasted), "the rows you pasted"); }} className={`${primaryBtn} mt-2 w-full`}>
                 Read these rows
               </button>
             </div>
