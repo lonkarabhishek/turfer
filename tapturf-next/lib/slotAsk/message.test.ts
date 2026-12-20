@@ -106,7 +106,16 @@ test("the words a player reads on TapTurf: none is banned copy", () => {
   for (const l of [...lines, ASK_COPY.hours(60), ASK_COPY.hours(90), ASK_COPY.hours(120), ASK_COPY.hours(180)]) assert.equal(bannedCopy(String(l)), null, String(l));
   assert.deepEqual([60, 90, 120, 180].map(ASK_COPY.hours), ["1 h", "1.5 h", "2 h", "3 h"]);
   assert.equal(ASK_COPY.entry, "Ask for a slot");
-  assert.equal(ASK_COPY.send, "Send on WhatsApp");
+  // The notice before the form: an enquiry, never a hold, a confirmation or a sign the turf is free.
+  for (const l of [ASK_COPY.noticeTitle, ASK_COPY.noticeLead, ASK_COPY.noticeWhat, ASK_COPY.noticeNot, ASK_COPY.noticeYes, ASK_COPY.noticeOk, ASK_COPY.askOnly]) assert.ok(l.length > 0 && l.length <= 140, l);
+  assert.equal(ASK_COPY.noticeLead, "This is not slot availability.");
+  assert.match(ASK_COPY.noticeNot, /Nothing is held or confirmed/);
+  assert.match(ASK_COPY.noticeNot, /not available slots/);
+  // While picking, too ("in the time when someone is picking a slot").
+  assert.match(ASK_COPY.askOnly, /only asking if this time is open/);
+  assert.match(ASK_COPY.askOnly, /not available slots/);
+  assert.equal(ASK_COPY.time, "Time to ask about");
+  assert.equal(ASK_COPY.send, "Ask the turf on WhatsApp");
   assert.equal(ASK_COPY.justMessage, "Just message them");
   assert.match(ASK_COPY.freeLegend, /marked by the owner/);
   assert.match(ASK_COPY.freeRequest, /marked by the owner/);

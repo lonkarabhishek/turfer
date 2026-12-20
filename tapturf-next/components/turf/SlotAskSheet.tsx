@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { MessageCircle, Minus, Plus, X } from "lucide-react";
+import { Check, Info, MessageCircle, MessageCircleQuestion, Minus, Plus, X } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { Sheet } from "@/components/account/Sheet";
 import { logContactClick } from "@/lib/analytics/contactClicks";
@@ -20,7 +20,7 @@ import { buildWhatsAppLink } from "@/lib/utils/whatsapp";
  * own JavaScript does not grow). The player picks a day and a start time
  * (two taps: a time, then Send; the day opens on today, or the next day
  * with an hour left), may change how long, the sport and the group size,
- * and "Send on WhatsApp" opens WhatsApp with the question written to the
+ * and "Ask the turf on WhatsApp" opens WhatsApp with the question written to the
  * turf (lib/slotAsk/message.ts). The turf answers there; TapTurf promises
  * nothing and takes no money. "Just message them" is the plain chat the
  * WhatsApp button used to open.
@@ -93,6 +93,8 @@ export function SlotAskSheet({
 }) {
   const uid = useId();
   const { user, login } = useAuth();
+  // First, every time: what this is and is not (ASK_COPY.notice*). Back from the sign-in with a time picked, it was seen.
+  const [notice, setNotice] = useState(!draft);
   const [now, setNow] = useState(openedAt);
   const [avail, setAvail] = useState<PublicAvailability | null>(null);
   const days = useMemo(() => askDays(hours, now), [hours, now]);
@@ -221,6 +223,55 @@ export function SlotAskSheet({
   const early = day ? day.times.filter((t) => !t.afterMidnight) : [];
   const late = day ? day.times.filter((t) => t.afterMidnight) : [];
 
+  if (notice)
+    return (
+      <Sheet labelledBy={`${uid}-ntitle`} describedBy={`${uid}-nbody`} onClose={onClose}>
+        <div data-slot-ask-notice="" className="pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={C.close}
+            className="absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-full text-primary-500 hover:bg-primary-100 focus-neon cursor-pointer"
+          >
+            <X className="h-5 w-5" aria-hidden />
+          </button>
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-100 text-amber-800" aria-hidden>
+            <MessageCircleQuestion className="h-9 w-9" />
+          </span>
+          <h2 id={`${uid}-ntitle`} className="mt-3 px-8 text-center font-display text-[28px] leading-tight text-primary-900 outline-none sm:text-[32px]">
+            {C.noticeTitle}
+          </h2>
+          <p className="mt-1 truncate text-center text-[15px] text-primary-600">{turfName}</p>
+          <p className="mt-4 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-center text-[19px] font-bold leading-snug text-amber-950">{C.noticeLead}</p>
+          <ul id={`${uid}-nbody`} className="mt-4 space-y-3.5">
+            {(
+              [
+                [MessageCircle, C.noticeWhat, "text-primary-700"],
+                [Info, C.noticeNot, "text-amber-700"],
+                [Check, C.noticeYes, "text-primary-700"],
+              ] as const
+            ).map(([Icon, line, tone]) => (
+              <li key={line} className="flex gap-3 text-[17px] leading-snug text-primary-900">
+                <Icon className={`mt-0.5 h-6 w-6 shrink-0 ${tone}`} aria-hidden />
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => setNotice(false)}
+            data-notice-ok=""
+            className="mt-6 flex h-14 w-full items-center justify-center rounded-full bg-accent-500 text-[18px] font-semibold text-white transition-colors hover:bg-accent-600 active:bg-accent-600 touch-manipulation focus-neon cursor-pointer"
+          >
+            {C.noticeOk}
+          </button>
+          <button type="button" onClick={onClose} className="mt-1 flex min-h-12 w-full items-center justify-center rounded-full text-[16px] font-semibold text-primary-700 hover:bg-primary-50 focus-neon cursor-pointer">
+            {C.noticeCancel}
+          </button>
+        </div>
+      </Sheet>
+    );
+
   return (
     <Sheet labelledBy={`${uid}-title`} describedBy={`${uid}-lead`} onClose={onClose}>
       <div data-slot-ask="">
@@ -238,6 +289,11 @@ export function SlotAskSheet({
         <p className="mt-1 truncate pr-10 text-[14px] text-primary-600">{turfName}</p>
         <p id={`${uid}-lead`} className="mt-0.5 text-[13px] text-primary-500">
           {draft && user ? C.back : C.lead}
+        </p>
+        {/* While picking, all the time: these times are questions, not free slots (the site owner, 20 Dec 2026). */}
+        <p data-ask-only="" className="mt-3 flex gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-[15px] font-semibold leading-snug text-amber-950">
+          <Info className="mt-0.5 h-5 w-5 shrink-0 text-amber-800" aria-hidden />
+          <span>{C.askOnly}</span>
         </p>
 
         <p id={`${uid}-day`} className={`mt-4 ${LABEL}`}>

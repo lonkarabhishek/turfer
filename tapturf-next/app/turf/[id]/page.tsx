@@ -40,6 +40,7 @@ import { TurfAmenities } from "@/components/turf/TurfAmenities";
 import { TurfMap } from "@/components/turf/TurfMap";
 import { turfLocationText } from "@/lib/utils/shareLocation";
 import { TurfOnMapCard } from "@/components/turf/TurfOnMapCard";
+import { UnclaimedNotice } from "@/components/turf/UnclaimedNotice";
 import { TurfJsonLd } from "@/components/turf/TurfJsonLd";
 import { TurfReviews } from "@/components/turf/TurfReviews";
 import { OwnerBadge } from "@/components/turf/OwnerBadge";
@@ -296,6 +297,9 @@ export default async function TurfDetailPage({
               {normPlace(meta.name) !== normPlace(listedName) ? `${listedName}, ${turf.address}` : turf.address}
             </span>
           </div>
+
+          {/* Not claimed: where these details come from, that we can't vouch for them, and how to report the turf. */}
+          {!claimed && <UnclaimedNotice turf={{ id: turf.id, name: meta.name, area: turf.area ?? null, city: turf.city ? labelFor(turf.city) : null, url: turfUrl(turf) }} />}
 
           {/* Price and hours up front: on a phone the booking card is at
               the bottom of the page, and these are what a searcher came for. */}

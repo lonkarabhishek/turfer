@@ -241,6 +241,15 @@ const SECTIONS: LegalSection[] = [
           hours, prices and that phone number then show for players, and we may call or WhatsApp the number
           about the listing. To have what you sent removed, email info@tapturf.in.
         </p>
+        <p id="turf-listings" className="scroll-mt-24">
+          <strong>Turf listings from public sources.</strong> Many turf pages on TapTurf are put together from
+          what the turf itself makes public, such as its Google Maps listing: its name, address and place on the
+          map, its sports, its hours and prices where listed, its public rating, and the phone number it lists
+          publicly. Until the turf&rsquo;s owner claims its page, we can&rsquo;t check these details, they may be
+          out of date, and the page says so. If you own or run a turf, or a number on a listing is yours, tap
+          &ldquo;Report this turf&rdquo; on its page or write to <Email /> to have a detail corrected or the
+          listing taken off. We read every request, and we take a listing off when its owner asks.
+        </p>
         <p id="corporate-requests" className="scroll-mt-24">
           <strong>If you ask us for a turf for a corporate match.</strong> On the corporate matches page you
           can send us a request: your office or company&rsquo;s name, your name, your email address and mobile

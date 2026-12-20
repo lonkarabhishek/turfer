@@ -9,9 +9,9 @@ export const ASK_COPY = {
   /** The turf page's button, where WhatsApp used to be. */
   entry: "Ask for a slot",
   title: "Ask for a slot",
-  lead: "Pick a time. WhatsApp opens with your message, ready to edit. The turf replies there.",
+  lead: "Pick a time to ask about. WhatsApp opens with your question, ready to edit. The turf replies there.",
   day: "Day",
-  time: "Start time",
+  time: "Time to ask about",
   howLong: "How long",
   sport: "Sport",
   players: "Players",
@@ -19,8 +19,8 @@ export const ASK_COPY = {
   fewer: "Fewer players",
   more: "More players",
   noPlayers: "Not set",
-  send: "Send on WhatsApp",
-  pickTime: "Pick a start time",
+  send: "Ask the turf on WhatsApp",
+  pickTime: "Pick a time to ask about",
   /** The plain chat, one tap away. */
   justMessage: "Just message them",
   close: "Close",
@@ -39,4 +39,19 @@ export const ASK_COPY = {
   /** In the lead's place, back from that sign-in. */
   back: "You're signed in. Send your message.",
   hours: (minutes: number) => (minutes === 60 ? "1 h" : minutes === 90 ? "1.5 h" : `${minutes / 60} h`),
+  /**
+   * Shown first, every time the sheet opens from the button (the site owner, 20 Dec 2026: "Ask for a Slot option make
+   * it very clear when user taps that this is just enquiry and not availability of turfs. Give a good popup before they
+   * see"). Not shown again on the way back from the sign-in, where the player already saw it.
+   */
+  noticeTitle: "You're only asking the turf",
+  /** The prompt's highlighted line (the site owner, 20 Dec 2026: "a good big prompt ... This is not slots availability"). */
+  noticeLead: "This is not slot availability.",
+  noticeWhat: "We open WhatsApp with your question to the turf: is this time free?",
+  noticeNot: "Nothing is held or confirmed. The times you pick from are not available slots.",
+  noticeYes: "The slot is yours only when the turf replies yes.",
+  noticeOk: "OK, ask the turf",
+  noticeCancel: "Cancel",
+  /** Above the day and times, all the time the form is open ("in the time when someone is picking a slot"). */
+  askOnly: "You're only asking if this time is open. These are not available slots.",
 } as const;
