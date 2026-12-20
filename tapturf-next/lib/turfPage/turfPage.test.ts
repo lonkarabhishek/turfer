@@ -193,3 +193,28 @@ test("unread checks on focus: now, unless one just ran or the database is failin
   assert.equal(wakeWait(t + 60_000, t, 2), 20 * 60_000 - 60_000);
   assert.equal(wakeWait(t + 21 * 60_000, t, 2), 0);
 });
+
+// The notice on an unclaimed turf's page (lib/turfPage/unclaimed.ts, the site owner, 20 Dec 2026).
+import { UNCLAIMED_NOTICE, unclaimedClaimHref, unclaimedReportMail } from "./unclaimed";
+import { bannedCopy } from "../seo/defaults";
+
+test("unclaimed notice: says where the details come from, that we can't vouch for them, and how to report", () => {
+  assert.match(UNCLAIMED_NOTICE.body, /public sources/);
+  assert.match(UNCLAIMED_NOTICE.body, /hasn't claimed this page/);
+  assert.match(UNCLAIMED_NOTICE.body, /isn't responsible for them/);
+  assert.equal(UNCLAIMED_NOTICE.report, "Report this turf");
+  for (const line of Object.values(UNCLAIMED_NOTICE)) {
+    assert.equal(bannedCopy(line), null, line);
+    assert.doesNotMatch(line, /[—–]/, line);
+  }
+  const turf = { id: "abc-1", name: "Kings & Co Turf", area: "Panchavati", city: "Nashik", url: "https://www.tapturf.in/turf/kings-co-turf" };
+  const wrong = unclaimedReportMail("wrong", turf);
+  assert.ok(wrong.startsWith("mailto:info@tapturf.in?subject="));
+  const q = new URLSearchParams(wrong.split("?")[1]);
+  assert.equal(q.get("subject"), "Listing problem: Kings & Co Turf");
+  assert.match(q.get("body") ?? "", /Turf: Kings & Co Turf \(Panchavati, Nashik\)\nPage: https:\/\/www\.tapturf\.in\/turf\/kings-co-turf\nTapTurf id: abc-1/);
+  const remove = new URLSearchParams(unclaimedReportMail("remove", { ...turf, area: null, city: null }).split("?")[1]);
+  assert.equal(remove.get("subject"), "Remove listing: Kings & Co Turf");
+  assert.match(remove.get("body") ?? "", /^Turf: Kings & Co Turf\nPage:/);
+  assert.equal(unclaimedClaimHref("abc 1"), "/my?claim=abc%201&owner=1");
+});

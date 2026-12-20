@@ -13,8 +13,10 @@
  * the foot of an auction's public page too; the notice's words say both
  * pages and its id is kept, so someone who dismissed it is not asked
  * again for one more page of the same thing (the site owner's to change).
+ * 20 Dec 2026: #turf-listings, where unclaimed turf pages' details come from and how to report or remove one (the
+ * site owner: "Update privacy accordingly if necessary"). It collects nothing new from anyone, so no notice.
  */
-export const PRIVACY_UPDATED = "2026-12-19";
+export const PRIVACY_UPDATED = "2026-12-20";
 
 /** The latest change that needs a notice on the site, as the policy promises. */
 export const PRIVACY_NOTICE = {
