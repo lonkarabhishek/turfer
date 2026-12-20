@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CircuitOpenError, createGuardedFetch, defaultGuardOptions } from "./guard";
+import { CircuitOpenError, createGuardedFetch, defaultGuardOptions, safeToRepeat } from "./guard";
 
 function harness(statuses: number[] = []) {
   let t = 0;
@@ -203,4 +203,201 @@ test("with the build options, failures never open it", async () => {
   for (let i = 0; i < 20; i++) assert.equal((await g("https://db/x")).status, 500);
   assert.equal(calls, 20);
   assert.deepEqual(logs, []);
+});
+
+// 20 Dec 2026: a timeout that fires long after it was due is the instance
+// having been paused (Vercel, between requests), not the database.
+function paused(opts: { lateFirst?: number; status?: number; onTime?: boolean } = {}) {
+  let t = 0;
+  let calls = 0;
+  const logs: string[] = [];
+  const kept: Promise<unknown>[] = [];
+  const lateFirst = opts.lateFirst ?? Infinity;
+  const fetchImpl = ((_: RequestInfo | URL, init?: RequestInit) => {
+    calls++;
+    if (calls <= lateFirst) {
+      // The clock runs a minute on while the request is in flight: the pause.
+      if (!opts.onTime) t += 60_000;
+      return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+    }
+    return Promise.resolve(new Response("{}", { status: opts.status ?? 200 }));
+  }) as typeof fetch;
+  const g = createGuardedFetch({ fetchImpl, now: () => t, log: (m) => logs.push(m), timeoutMs: 20, threshold: 2, keepAlive: (p) => kept.push(p) });
+  // AbortSignal.timeout's timer does not hold the process open.
+  const timer = setTimeout(() => {}, 5000);
+  return { g, logs, kept, calls: () => calls, tick: (ms: number) => (t += ms), done: () => clearTimeout(timer) };
+}
+
+const WRITE = "https://db/rest/v1/rpc/game_request_send";
+const READ = "https://db/rest/v1/rpc/live_match_get_k";
+const post = { method: "POST", body: "{}" };
+const LATE = "supabase guard: a timeout came late, the instance was paused (not counted)";
+
+test("late timeouts never open the breaker, however many there are", async () => {
+  const h = paused();
+  for (let i = 0; i < 6; i++) await assert.rejects(h.g(WRITE, post), { name: "TimeoutError" });
+  // Six requests, each sent once (a write is never sent again), no breaker.
+  assert.equal(h.calls(), 6);
+  // The harness's clock runs a minute per request, so each is said; never "open".
+  assert.deepEqual(h.logs, Array(6).fill(LATE));
+  h.done();
+});
+
+test("a timeout that comes on time still counts, with the same options", async () => {
+  const h = paused({ onTime: true });
+  await assert.rejects(h.g(READ, post));
+  await assert.rejects(h.g(READ, post));
+  assert.deepEqual(h.logs, ["supabase breaker: open"]);
+  await assert.rejects(h.g(READ, post), CircuitOpenError);
+  assert.equal(h.calls(), 2);
+  h.done();
+});
+
+test("a read that timed out late goes out once more, and its answer is the caller's", async () => {
+  const h = paused({ lateFirst: 1 });
+  assert.equal((await h.g(READ, post)).status, 200);
+  assert.equal(h.calls(), 2);
+  assert.deepEqual(h.logs, [LATE]);
+  // GET and HEAD read by definition.
+  const h2 = paused({ lateFirst: 1 });
+  assert.equal((await h2.g("https://db/rest/v1/turfs?select=id")).status, 200);
+  assert.equal(h2.calls(), 2);
+  h.done();
+  h2.done();
+});
+
+test("only once: a second late timeout is the caller's error, and still no breaker", async () => {
+  const h = paused();
+  await assert.rejects(h.g(READ, post), { name: "TimeoutError" });
+  assert.equal(h.calls(), 2);
+  await assert.rejects(h.g(READ, post), { name: "TimeoutError" });
+  await assert.rejects(h.g(READ, post), { name: "TimeoutError" });
+  assert.equal(h.calls(), 6);
+  assert.deepEqual(h.logs, Array(6).fill(LATE));
+  h.done();
+});
+
+test("the second go counts like any request: a 5xx from it is a failure", async () => {
+  const h = paused({ lateFirst: 1, status: 503 });
+  assert.equal((await h.g(READ, post)).status, 503);
+  assert.equal((await h.g(READ, post)).status, 503);
+  assert.deepEqual(h.logs, [LATE, "supabase breaker: open"]);
+  await assert.rejects(h.g(READ, post), CircuitOpenError);
+  h.done();
+});
+
+test("a write, a body that is not text and a Request are never sent twice", async () => {
+  for (const send of [
+    (g: typeof fetch) => g(WRITE, post),
+    (g: typeof fetch) => g("https://db/rest/v1/turfs", { method: "PATCH", body: "{}" }),
+    (g: typeof fetch) => g(READ, { method: "POST", body: new Uint8Array([1]) }),
+    (g: typeof fetch) => g(new Request(READ, post)),
+  ]) {
+    const h = paused({ lateFirst: 1 });
+    await assert.rejects(send(h.g));
+    assert.equal(h.calls(), 1);
+    h.done();
+  }
+});
+
+test("a probe that timed out late hands its turn back: the breaker neither closes nor starts a new period", async () => {
+  let t = 0;
+  let n = 0;
+  const logs: string[] = [];
+  const fetchImpl = ((_: RequestInfo | URL, init?: RequestInit) => {
+    n++;
+    if (n <= 2) return Promise.resolve(new Response("", { status: 500 }));
+    if (n === 3) {
+      t += 60_000;
+      return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+    }
+    return Promise.resolve(new Response("", { status: 200 }));
+  }) as typeof fetch;
+  const g = createGuardedFetch({ fetchImpl, now: () => t, log: (m) => logs.push(m), timeoutMs: 20, threshold: 2, keepAlive: () => {} });
+  const timer = setTimeout(() => {}, 5000);
+  await g(WRITE, post);
+  await g(WRITE, post);
+  await assert.rejects(g(WRITE, post), CircuitOpenError);
+  t += 30_000;
+  // The probe: paused in flight, not sent again (a write).
+  await assert.rejects(g(WRITE, post), { name: "TimeoutError" });
+  // The next request is the probe now, at once.
+  assert.equal((await g(WRITE, post)).status, 200);
+  assert.deepEqual(logs, ["supabase breaker: open", LATE, "supabase breaker: closed"]);
+  assert.equal(n, 4);
+  clearTimeout(timer);
+});
+
+test("the late line is said once a minute, with how many there were", async () => {
+  const seen: (Record<string, unknown> | undefined)[] = [];
+  let t = 0;
+  const fetchImpl = ((_: RequestInfo | URL, init?: RequestInit) => {
+    t += 10_000;
+    return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+  }) as typeof fetch;
+  const g = createGuardedFetch({ fetchImpl, now: () => t, log: (_, extra) => seen.push(extra), timeoutMs: 20, keepAlive: () => {} });
+  const timer = setTimeout(() => {}, 5000);
+  for (let i = 0; i < 8; i++) await assert.rejects(g(WRITE, post));
+  // At 10 s (said), 20 to 60 s (five, quiet), 70 s (said: six since), 80 s (quiet).
+  assert.deepEqual(seen, [
+    { waitedMs: 10_000, again: false, seen: 1 },
+    { waitedMs: 10_000, again: false, seen: 6 },
+  ]);
+  clearTimeout(timer);
+});
+
+test("every request is handed to keepAlive as a promise that never rejects", async () => {
+  const h = paused({ lateFirst: 1 });
+  await h.g(READ, post);
+  await assert.rejects(h.g(WRITE, post).then(() => h.g(WRITE, post)).then(() => Promise.reject(new Error("done"))), { message: "done" });
+  // Two goes of the read, then two writes.
+  assert.equal(h.kept.length, 4);
+  await Promise.all(h.kept);
+  h.done();
+  // A fetch that fails outright settles too.
+  const kept: Promise<unknown>[] = [];
+  const g = createGuardedFetch({ fetchImpl: (() => Promise.reject(new Error("no network"))) as typeof fetch, keepAlive: (p) => kept.push(p), log: () => {} });
+  await assert.rejects(g(READ, post));
+  await Promise.all(kept);
+  assert.equal(kept.length, 1);
+});
+
+test("a keepAlive that throws, or a host without one, never fails a read", async () => {
+  const g = createGuardedFetch({ fetchImpl: (async () => new Response("{}")) as typeof fetch });
+  assert.equal((await g(READ, post)).status, 200);
+  const key = Symbol.for("@vercel/request-context");
+  const world = globalThis as unknown as Record<symbol, unknown>;
+  const got: Promise<unknown>[] = [];
+  try {
+    world[key] = { get: () => ({ waitUntil: (p: Promise<unknown>) => got.push(p) }) };
+    assert.equal((await g(READ, post)).status, 200);
+    assert.equal(got.length, 1);
+    world[key] = {
+      get: () => {
+        throw new Error("no context");
+      },
+    };
+    assert.equal((await g(READ, post)).status, 200);
+    world[key] = { get: () => undefined };
+    assert.equal((await g(READ, post)).status, 200);
+  } finally {
+    delete world[key];
+  }
+});
+
+test("what may be sent again: GET, HEAD and read-only database functions, nothing else", () => {
+  assert.equal(safeToRepeat("https://db/rest/v1/turfs?select=id", "GET"), true);
+  assert.equal(safeToRepeat("https://db/storage/v1/object/public/turf-photos/a.jpg", "HEAD"), true);
+  assert.equal(safeToRepeat(READ, "POST"), true);
+  assert.equal(safeToRepeat("https://db/rest/v1/rpc/tournament_get", "POST"), true);
+  assert.equal(safeToRepeat("https://db/rest/v1/rpc/auction_get?x=1", "POST"), true);
+  for (const fn of ["game_request_send", "auction_bid", "live_match_put", "ask_ai_take", "ask_begin_v2", "traffic_add", "live_view_add", "tournament_update"]) {
+    assert.equal(safeToRepeat(`https://db/rest/v1/rpc/${fn}`, "POST"), false, fn);
+  }
+  assert.equal(safeToRepeat("https://db/rest/v1/turfs", "POST"), false);
+  assert.equal(safeToRepeat("https://db/rest/v1/turfs?id=eq.1", "PATCH"), false);
+  assert.equal(safeToRepeat("https://db/rest/v1/turfs?id=eq.1", "DELETE"), false);
+  assert.equal(safeToRepeat("https://db/storage/v1/object/turf-photos/a.jpg", "PUT"), false);
+  assert.equal(safeToRepeat("https://db/rest/v1/rpc/live_match_get_k/more", "POST"), false);
+  assert.equal(safeToRepeat("not a url", "POST"), false);
 });

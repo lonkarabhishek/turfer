@@ -8,6 +8,16 @@
 // 5 s, and after 5 failures within 30 s this instance fails every request
 // at once for 30 s, then lets one probe through. Cached pages keep serving
 // their last copy meanwhile: a failed refresh leaves the old one in place.
+//
+// 20 Dec 2026: a timeout that comes late is not the database's. Vercel
+// pauses an instance between requests; a refresh still in flight then
+// sits until the next request wakes the instance, its 5 s are long gone
+// and it is abandoned, though the database answered in time (12 Dec:
+// about 1,700 such timeouts and open breakers on live scores, tournaments
+// and auctions while Supabase logged no call over 3 s). So a timeout that
+// arrives a second or more after it was due (by the wall clock) counts
+// for nothing, and a plain read is sent once more. And every request is
+// handed to Vercel's waitUntil, so the instance stays up until it ends.
 
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +37,68 @@ export type GuardOptions = {
   log?: (msg: string, extra?: Record<string, unknown>) => void;
   /** Sees each request's URL before it goes out; a throw stops it (the build tripwire, below). */
   onRequest?: (url: string) => void;
+  /** A timeout this long after it was due means the instance was paused, not that the database was slow. */
+  lateMs?: number;
+  /** May this request go out once more after a late timeout? Reads only, by default (safeToRepeat). */
+  repeat?: (url: string, method: string) => boolean;
+  /** Keeps the instance running until the request has ended. Vercel's waitUntil, by default. */
+  keepAlive?: (ended: Promise<unknown>) => void;
 };
+
+/**
+ * Database functions that only read: each is `stable` in production
+ * (pg_proc.provolatile, read 20 Dec 2026), and Postgres lets a stable
+ * function write nothing. Only these, and GET or HEAD, are sent again
+ * after a late timeout: the first call may well have run, and a write run
+ * twice is a second join request or a second count. A new read function
+ * that is missing here is simply not sent again. Never add one that is
+ * not `stable`.
+ */
+const READ_FUNCTIONS = new Set(
+  (
+    "auction_browse,auction_follow_state,auction_get,auction_host,auction_image,auction_listed_get,auction_manage_get," +
+    "auction_mine,auction_owner,auction_pause_state,auction_quota,auction_tags,check_revalidate_secret,event_logo," +
+    "event_logo_v,free_slots_now,game_series_public,game_tags_shown,live_browse,live_link_starter_known," +
+    "live_match_get_k,live_tags_check,live_tournament,live_view_count,map_turf_heat,map_turf_trending," +
+    "map_turf_trending_auto,player_badges_for,profile_get,tournament_activity,tournament_get,tournament_host," +
+    "tournament_times,tournament_view_count,turf_availability,turf_claim_status,turf_events_now," +
+    "turf_ground_size_peers,turf_list_part,turf_list_version,turf_managers,turf_page,turf_takes_requests,users_verified"
+  ).split(","),
+);
+
+/** Whether sending a request a second time can change nothing: GET, HEAD, or a call of a read-only database function. */
+export function safeToRepeat(url: string, method: string): boolean {
+  if (method === "GET" || method === "HEAD") return true;
+  if (method !== "POST") return false;
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return false;
+  }
+  const fn = /\/rest\/v1\/rpc\/([a-z0-9_]+)$/.exec(path);
+  return !!fn && READ_FUNCTIONS.has(fn[1]);
+}
+
+type RequestContext = { waitUntil?: (p: Promise<unknown>) => void };
+type ContextHolder = { get?: () => RequestContext | undefined };
+
+/**
+ * Vercel's waitUntil, found the way @vercel/functions 4.0.5 finds it
+ * (get-context.js: the request context under a global symbol), without
+ * the package. Outside a request on Vercel (the build, a test, another
+ * host) there is no context and this does nothing.
+ */
+export function vercelKeepAlive(ended: Promise<unknown>): void {
+  try {
+    const holder = (globalThis as unknown as Record<symbol, ContextHolder | undefined>)[Symbol.for("@vercel/request-context")];
+    holder?.get?.()?.waitUntil?.(ended);
+  } catch {
+    // Keeping the instance up is a help, never a reason to fail a read.
+  }
+}
+
+const settled = () => {};
 
 export class CircuitOpenError extends Error {
   constructor() {
@@ -54,6 +125,9 @@ export function createGuardedFetch(opts: GuardOptions = {}): typeof fetch {
   const openMs = opts.openMs ?? 30_000;
   const now = opts.now ?? Date.now;
   const log = opts.log ?? ((msg, extra) => console.warn(msg, extra ?? ""));
+  const lateMs = opts.lateMs ?? 1000;
+  const repeat = opts.repeat ?? safeToRepeat;
+  const keepAlive = opts.keepAlive ?? vercelKeepAlive;
 
   let failures: number[] = [];
   let openedAt: number | null = null;
@@ -89,8 +163,21 @@ export function createGuardedFetch(opts: GuardOptions = {}): typeof fetch {
     failures = [];
   };
 
+  // Late timeouts are said once a minute per instance, with how many there were.
+  let lateSeen = 0;
+  let lateSaidAt = -Infinity;
+  const late = (waitedMs: number, again: boolean) => {
+    lateSeen++;
+    const t = now();
+    if (t - lateSaidAt < 60_000) return;
+    log("supabase guard: a timeout came late, the instance was paused (not counted)", { waitedMs, again, seen: lateSeen });
+    lateSaidAt = t;
+    lateSeen = 0;
+  };
+
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
-    opts.onRequest?.(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    opts.onRequest?.(url);
     let probe = false;
     if (openedAt !== null) {
       // One request at a time may test the database once the period is over.
@@ -103,28 +190,51 @@ export function createGuardedFetch(opts: GuardOptions = {}): typeof fetch {
     // failing late must not count as a failed probe (or a second probe
     // would start while the real one runs).
     const counts = () => probe || openedAt === null;
-    const timeout = AbortSignal.timeout(timeoutMs);
     const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
-    let res: Response;
-    try {
-      // Resolved per call so Next's patched fetch is the one used.
-      res = await (opts.fetchImpl ?? globalThis.fetch)(input, { ...init, signal: combine(timeout, callerSignal) });
-    } catch (e) {
-      // A caller's own abort says nothing about the database.
-      if (callerSignal?.aborted && !timeout.aborted) {
-        if (probe) probing = false;
+    // One more go after a late timeout, for a request that reads only and
+    // whose body can be sent again (a string, or none: what supabase-js sends).
+    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    let again = !(input instanceof Request) && (init?.body == null || typeof init.body === "string") && repeat(url, method);
+    for (;;) {
+      const timeout = AbortSignal.timeout(timeoutMs);
+      const startedAt = now();
+      let res: Response;
+      try {
+        // Resolved per call so Next's patched fetch is the one used.
+        const sent = (opts.fetchImpl ?? globalThis.fetch)(input, { ...init, signal: combine(timeout, callerSignal) });
+        keepAlive(Promise.resolve(sent).then(settled, settled));
+        res = await sent;
+      } catch (e) {
+        // A caller's own abort says nothing about the database.
+        if (callerSignal?.aborted && !timeout.aborted) {
+          if (probe) probing = false;
+          throw e;
+        }
+        // Nor does a timeout that fires long after it was due: the instance
+        // was paused with the request in flight. The breaker is left as it
+        // is (a probe hands its turn back), and a read goes out once more.
+        const waitedMs = now() - startedAt;
+        if (timeout.aborted && waitedMs >= timeoutMs + lateMs) {
+          const retry = again && !callerSignal?.aborted;
+          late(waitedMs, retry);
+          if (retry) {
+            again = false;
+            continue;
+          }
+          if (probe) probing = false;
+          throw e;
+        }
+        if (counts()) fail(timeout.aborted ? `timeout ${timeoutMs} ms` : String((e as Error)?.message ?? e));
         throw e;
       }
-      if (counts()) fail(timeout.aborted ? `timeout ${timeoutMs} ms` : String((e as Error)?.message ?? e));
-      throw e;
+      // 5xx covers statement timeouts (57014), PGRST002 schema reloads and
+      // gateway timeouts. 4xx is the caller's problem, not the database's.
+      if (counts()) {
+        if (res.status >= 500) fail(`HTTP ${res.status}`);
+        else succeed();
+      }
+      return res;
     }
-    // 5xx covers statement timeouts (57014), PGRST002 schema reloads and
-    // gateway timeouts. 4xx is the caller's problem, not the database's.
-    if (counts()) {
-      if (res.status >= 500) fail(`HTTP ${res.status}`);
-      else succeed();
-    }
-    return res;
   }) as typeof fetch;
 }
 
