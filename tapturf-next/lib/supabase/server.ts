@@ -31,7 +31,9 @@ export async function requestServerClient(): Promise<SupabaseClient> {
  * Requests go through guardedFetch (lib/supabase/guard.ts): abandoned
  * after 5 s, and failed at once for 30 s after repeated failures, so a
  * slow database (20 Oct) gets less traffic instead of a queue of waiting
- * renders. Cached pages keep their last copy while it is open.
+ * renders. Cached pages keep their last copy while it is open. A timeout
+ * that comes late (the instance was paused) is not counted, and a plain
+ * read goes out once more (20 Dec).
  */
 export function createReadOnlyClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
