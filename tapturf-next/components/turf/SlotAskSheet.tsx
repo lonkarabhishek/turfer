@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { MessageCircle, Minus, Plus, X } from "lucide-react";
+import { Check, Info, MessageCircle, Minus, Plus, X } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { Sheet } from "@/components/account/Sheet";
 import { logContactClick } from "@/lib/analytics/contactClicks";
@@ -93,6 +93,8 @@ export function SlotAskSheet({
 }) {
   const uid = useId();
   const { user, login } = useAuth();
+  // First, every time: what this is and is not (ASK_COPY.notice*). Back from the sign-in with a time picked, it was seen.
+  const [notice, setNotice] = useState(!draft);
   const [now, setNow] = useState(openedAt);
   const [avail, setAvail] = useState<PublicAvailability | null>(null);
   const days = useMemo(() => askDays(hours, now), [hours, now]);
@@ -220,6 +222,51 @@ export function SlotAskSheet({
   };
   const early = day ? day.times.filter((t) => !t.afterMidnight) : [];
   const late = day ? day.times.filter((t) => t.afterMidnight) : [];
+
+  if (notice)
+    return (
+      <Sheet labelledBy={`${uid}-ntitle`} describedBy={`${uid}-nbody`} onClose={onClose}>
+        <div data-slot-ask-notice="">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={C.close}
+            className="absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-full text-primary-500 hover:bg-primary-100 focus-neon cursor-pointer"
+          >
+            <X className="h-5 w-5" aria-hidden />
+          </button>
+          <h2 id={`${uid}-ntitle`} className="pr-10 font-display text-2xl leading-tight text-primary-900 outline-none">
+            {C.noticeTitle}
+          </h2>
+          <p className="mt-1 truncate pr-10 text-[14px] text-primary-600">{turfName}</p>
+          <ul id={`${uid}-nbody`} className="mt-4 space-y-3">
+            {(
+              [
+                [MessageCircle, C.noticeWhat, "text-primary-700"],
+                [Info, C.noticeNot, "text-amber-700"],
+                [Check, C.noticeYes, "text-primary-700"],
+              ] as const
+            ).map(([Icon, line, tone]) => (
+              <li key={line} className="flex gap-3 text-[16px] leading-snug text-primary-900">
+                <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${tone}`} aria-hidden />
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => setNotice(false)}
+            data-notice-ok=""
+            className="mt-6 flex h-12 w-full items-center justify-center rounded-full bg-accent-500 text-[17px] font-semibold text-white transition-colors hover:bg-accent-600 active:bg-accent-600 touch-manipulation focus-neon cursor-pointer"
+          >
+            {C.noticeOk}
+          </button>
+          <button type="button" onClick={onClose} className="mt-1 flex min-h-12 w-full items-center justify-center rounded-full text-[15px] font-semibold text-primary-700 hover:bg-primary-50 focus-neon cursor-pointer">
+            {C.noticeCancel}
+          </button>
+        </div>
+      </Sheet>
+    );
 
   return (
     <Sheet labelledBy={`${uid}-title`} describedBy={`${uid}-lead`} onClose={onClose}>

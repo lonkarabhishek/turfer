@@ -106,6 +106,10 @@ test("the words a player reads on TapTurf: none is banned copy", () => {
   for (const l of [...lines, ASK_COPY.hours(60), ASK_COPY.hours(90), ASK_COPY.hours(120), ASK_COPY.hours(180)]) assert.equal(bannedCopy(String(l)), null, String(l));
   assert.deepEqual([60, 90, 120, 180].map(ASK_COPY.hours), ["1 h", "1.5 h", "2 h", "3 h"]);
   assert.equal(ASK_COPY.entry, "Ask for a slot");
+  // The notice before the form: an enquiry, never a hold, a confirmation or a sign the turf is free.
+  for (const l of [ASK_COPY.noticeTitle, ASK_COPY.noticeWhat, ASK_COPY.noticeNot, ASK_COPY.noticeYes, ASK_COPY.noticeOk]) assert.ok(l.length > 0 && l.length <= 140, l);
+  assert.match(ASK_COPY.noticeNot, /does not hold the slot or confirm it/);
+  assert.match(ASK_COPY.noticeNot, /don't mean the turf is free/);
   assert.equal(ASK_COPY.send, "Send on WhatsApp");
   assert.equal(ASK_COPY.justMessage, "Just message them");
   assert.match(ASK_COPY.freeLegend, /marked by the owner/);
