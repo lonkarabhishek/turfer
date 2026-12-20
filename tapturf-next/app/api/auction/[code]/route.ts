@@ -20,8 +20,9 @@ import { AUCTION_CDN_FRESH_S, AUCTION_CDN_STALE_S, type ActResponse } from "@/li
 type Ctx = { params: Promise<{ code: string }> };
 
 const limits = createAuctionLimiter();
-/** A sheet of 400 players is about 60 KB; a picture up to 80 KB as base64. */
-const PATCH_MAX_BYTES = 140_000;
+/** A sheet of 500 players is about 70 KB, and about 150 KB with every field at its longest; a picture up to 80 KB as
+ * base64. The same 200 KB public.auction_act takes. */
+const PATCH_MAX_BYTES = 200_000;
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const POLL_HEADERS = { "Cache-Control": `public, max-age=0, s-maxage=${AUCTION_CDN_FRESH_S}, stale-while-revalidate=${AUCTION_CDN_STALE_S}, stale-if-error=30`, "X-Robots-Tag": "noindex" };
 // At a rev: this answer is that rev or later and never goes back, so the CDN may keep it a minute.

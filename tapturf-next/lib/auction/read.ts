@@ -2,7 +2,7 @@ import { readAuctionListed } from "./browse";
 import { settingsWhy } from "./rules";
 import { toPlays } from "./tags";
 import { readAt } from "./when";
-import { AUCTION_CODE_RE, OWNER_TOKEN_RE, ROLES, defaultSettings, type Auction, type FeedItem, type HistoryItem, type Last, type Lot, type Manage, type MineItem, type Player, type Role, type Settings, type Stats, type Step, type Team, type Waiting } from "./types";
+import { AUCTION_CODE_RE, OWNER_TOKEN_RE, ROLES, defaultSettings, type Auction, type FeedItem, type HistoryItem, type Last, type Lot, type Manage, type MineItem, type Player, type Role, type Settings, type Stats, type Step, type Team, type Waiting, MAX_TEAMS } from "./types";
 
 /**
  * What the database answered, read into the shapes the pages use. Anything
@@ -66,7 +66,7 @@ const role = (v: unknown): Role | null => (typeof v === "string" && (ROLES as re
 
 function toTeam(v: unknown): Team | null {
   if (!isObj(v)) return null;
-  const id = int(v.id, 1, 16);
+  const id = int(v.id, 1, MAX_TEAMS);
   const name = str(v.name, 30);
   const purse = int(v.purse, 0);
   if (id === null || name === null || purse === null) return null;
@@ -80,7 +80,7 @@ function toPlayer(v: unknown): Player | null {
   const base = int(v.base, 1);
   const status = v.status === "upcoming" || v.status === "sold" || v.status === "unsold" ? v.status : null;
   if (id === null || name === null || base === null || status === null) return null;
-  const team = int(v.team, 1, 16);
+  const team = int(v.team, 1, MAX_TEAMS);
   const price = intOrNull(v.price);
   if (status === "sold" && (team === null || price === null)) return null;
   return {
@@ -106,7 +106,7 @@ function toLot(v: unknown): Lot | null {
   const openedAt = int(v.openedAt, 0);
   if (no === null || player === null || openedAt === null) return null;
   const bid = intOrNull(v.bid);
-  const team = int(v.team, 1, 16);
+  const team = int(v.team, 1, MAX_TEAMS);
   if ((bid === null) !== (team === null)) return null;
   return { no, player, bid, team, endsAt: intOrNull(v.endsAt), leftMs: intOrNull(v.leftMs), openedAt, bids: int(v.bids, 0) ?? 0 };
 }
@@ -120,7 +120,7 @@ function toFeed(v: unknown): FeedItem[] {
     const at = int(e.at, 0);
     const k = e.k === "open" || e.k === "bid" || e.k === "sold" || e.k === "unsold" || e.k === "retain" ? e.k : null;
     if (id === null || at === null || k === null) continue;
-    out.push({ id, at, k, lot: intOrNull(e.lot), player: int(e.player, 1, 5000), team: int(e.team, 1, 16), amount: intOrNull(e.amount), who: e.who === "owner" || e.who === "timer" ? e.who : "auctioneer" });
+    out.push({ id, at, k, lot: intOrNull(e.lot), player: int(e.player, 1, 5000), team: int(e.team, 1, MAX_TEAMS), amount: intOrNull(e.amount), who: e.who === "owner" || e.who === "timer" ? e.who : "auctioneer" });
   }
   return out;
 }
@@ -131,7 +131,7 @@ function toLast(v: unknown): Last | null {
   const player = int(v.player, 1, 5000);
   const at = int(v.at, 0);
   if (id === null || player === null || at === null || (v.k !== "sold" && v.k !== "unsold")) return null;
-  return { id, k: v.k, player, team: int(v.team, 1, 16), amount: intOrNull(v.amount), at };
+  return { id, k: v.k, player, team: int(v.team, 1, MAX_TEAMS), amount: intOrNull(v.amount), at };
 }
 
 /** null: not an auction's answer. An auction taken down reads with nothing but its name and status. */
@@ -189,7 +189,7 @@ function toWaiting(v: unknown): Waiting | null {
 /** Team owners' tags as stored ({ "<team id>": username }); anything else is left out. */
 export function toOwners(v: unknown): Record<string, string> {
   const out: Record<string, string> = {};
-  if (isObj(v)) for (const [id, u] of Object.entries(v)) if (/^([1-9]|1[0-6])$/.test(id) && typeof u === "string" && /^[a-z0-9_]{3,20}$/.test(u)) out[id] = u;
+  if (isObj(v)) for (const [id, u] of Object.entries(v)) if (/^[1-9][0-9]?$/.test(id) && Number(id) <= MAX_TEAMS && typeof u === "string" && /^[a-z0-9_]{3,20}$/.test(u)) out[id] = u;
   return out;
 }
 
@@ -222,7 +222,7 @@ export function toHistory(v: unknown): HistoryItem[] | null {
       k: e.k as HistoryItem["k"],
       lot: intOrNull(e.lot),
       player: int(e.player, 1, 5000),
-      team: int(e.team, 1, 16),
+      team: int(e.team, 1, MAX_TEAMS),
       amount: intOrNull(e.amount),
       who: e.who === "owner" || e.who === "timer" ? e.who : "auctioneer",
       undone: e.undone === true,

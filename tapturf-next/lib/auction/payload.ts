@@ -207,23 +207,23 @@ export function readOp(v: unknown): { ok: { secret: string; op: Op } } | Bad {
       return "error" in t ? t : done({ op: "team_add", ...t });
     }
     case "team_edit": {
-      const tid = id(v.id, 16);
+      const tid = id(v.id, MAX_TEAMS);
       const t = readTeam(v, true);
       if (tid === null) return bad("id");
       return "error" in t ? t : done({ op: "team_edit", id: tid, ...t, purse: t.purse as number });
     }
     case "team_remove":
     case "team_token": {
-      const tid = id(v.id, 16);
+      const tid = id(v.id, MAX_TEAMS);
       return tid === null ? bad("id") : done({ op: v.op, id: tid });
     }
     case "team_owner_plays": {
-      const tid = id(v.id, 16);
+      const tid = id(v.id, MAX_TEAMS);
       if (tid === null) return bad("id");
       return typeof v.plays === "boolean" ? done({ op: "team_owner_plays", id: tid, plays: v.plays }) : bad("plays");
     }
     case "team_tag": {
-      const tid = id(v.id, 16);
+      const tid = id(v.id, MAX_TEAMS);
       if (tid === null) return bad("id");
       if (v.username === null || v.username === undefined || v.username === "") return done({ op: "team_tag", id: tid, username: null });
       return typeof v.username === "string" && /^[a-z0-9_]{3,20}$/.test(v.username) ? done({ op: "team_tag", id: tid, username: v.username }) : bad("username");
@@ -262,14 +262,14 @@ export function readOp(v: unknown): { ok: { secret: string; op: Op } } | Bad {
     }
     case "retain": {
       const pid = id(v.id, 5000);
-      const team = id(v.team, 16);
+      const team = id(v.team, MAX_TEAMS);
       const price = whole(v.price, 0, MAX_AMOUNT);
       if (pid === null || team === null || price === null) return bad("retain");
       return done({ op: "retain", id: pid, team, price });
     }
     case "photo": {
       const kind = v.kind === "p" || v.kind === "t" ? v.kind : null;
-      const pid = id(v.id, kind === "t" ? 16 : 5000);
+      const pid = id(v.id, kind === "t" ? MAX_TEAMS : 5000);
       const img = readImage(v.mime, v.data);
       if (!kind || pid === null) return bad("id");
       if (!img) return bad("photo");
@@ -277,7 +277,7 @@ export function readOp(v: unknown): { ok: { secret: string; op: Op } } | Bad {
     }
     case "photo_clear": {
       const kind = v.kind === "p" || v.kind === "t" ? v.kind : null;
-      const pid = id(v.id, kind === "t" ? 16 : 5000);
+      const pid = id(v.id, kind === "t" ? MAX_TEAMS : 5000);
       if (!kind || pid === null) return bad("id");
       return done({ op: "photo_clear", kind, id: pid });
     }
@@ -304,7 +304,7 @@ export function readOp(v: unknown): { ok: { secret: string; op: Op } } | Bad {
     }
     case "bid": {
       const player = id(v.player, 5000);
-      const team = id(v.team, 16);
+      const team = id(v.team, MAX_TEAMS);
       const amount = whole(v.amount, 1, MAX_AMOUNT);
       if (player === null || team === null || amount === null) return bad("bid");
       return done({ op: "bid", player, team, amount });

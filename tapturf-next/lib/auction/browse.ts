@@ -1,3 +1,4 @@
+import { MAX_TEAMS } from "./types";
 import {
   DATE_WORDS,
   createdWords,
@@ -121,7 +122,7 @@ export function toCard(x: unknown): BrowseAuction | null {
     name,
     status: o.status,
     paused: o.status === "live" && o.paused === true,
-    teams: count(o.teams, 16),
+    teams: count(o.teams, MAX_TEAMS),
     players,
     sold: Math.min(count(o.sold, 500), players),
     at: readAt(o.at),
