@@ -420,6 +420,46 @@ test("phone: the database's answers, holder fields passed through", async () => 
   assert.deepEqual(net.calls("account_remove_phone").at(-1)?.args, { p_key: "test-account-key", p_auth_uid: GOOGLE_UID });
 });
 
+test("phone: an older Google or Apple sign-in with self, a fresh token of the same user (the app)", async () => {
+  net.reset();
+  const proof = phoneToken({ ageS: 20, phone: "+919000000099", sub: "fb-proof" });
+  const old = googleSession({ ageS: 3 * 3600 });
+  net.rpc.account_set_phone = () => dbProfile({ phone: "+919000000099", phone_confirmed: true, phone_settable: true });
+  net.rpc.account_remove_phone = () => dbProfile({ phone: null });
+  // Without self, as before: reauth, and nothing reaches the database.
+  const no = await addPhone(req("/api/account/phone", { method: "POST", token: old, body: { proof } }));
+  assert.deepEqual([no.status, await json(no)], [403, { error: "reauth" }]);
+  // self of another user: proof; self not fresh either: reauth; self not a token: reauth; self a phone token: reauth.
+  const other = googleSession({ ageS: 30, user: { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" } });
+  for (const [what, self, status, error] of [
+    ["another Google or Apple user", other, 422, "proof"],
+    ["self as old as the session", googleSession({ ageS: 2 * 3600 }), 403, "reauth"],
+    ["not a token", "a.b.c", 403, "reauth"],
+    ["a phone sign-in", phoneToken({ ageS: 20 }), 403, "reauth"],
+    ["not a string", 7, 400, "bad"],
+  ] as const) {
+    const res = await addPhone(req("/api/account/phone", { method: "POST", token: old, body: { proof, self } }));
+    assert.deepEqual([res.status, await json(res)], [status, { error }], what);
+    const del = await deletePhone(req("/api/account/phone", { method: "DELETE", token: old, body: { self } }));
+    assert.deepEqual([del.status, await json(del)], [status, { error }], `remove: ${what}`);
+  }
+  assert.equal(net.calls("account_set_phone").length, 0);
+  assert.equal(net.calls("account_remove_phone").length, 0);
+  // The same user, signed in again within 10 minutes: the number is set, then taken off.
+  const self = googleSession({ ageS: 40 });
+  const ok = await addPhone(req("/api/account/phone", { method: "POST", token: old, body: { proof, self } }));
+  assert.equal(ok.status, 200);
+  assert.equal(net.calls("account_set_phone")[0].args.p_auth_uid, GOOGLE_UID);
+  const gone = await deletePhone(req("/api/account/phone", { method: "DELETE", token: old, body: { self } }));
+  assert.equal(gone.status, 200);
+  assert.deepEqual(net.calls("account_remove_phone").at(-1)?.args, { p_key: "test-account-key", p_auth_uid: GOOGLE_UID });
+  // An Apple user is a Google identity here (kind google): the same rule.
+  const apple = googleSession({ ageS: 3 * 3600, user: { app_metadata: { provider: "apple", providers: ["apple"] } } });
+  const appleSelf = googleSession({ ageS: 30, user: { app_metadata: { provider: "apple", providers: ["apple"] } } });
+  const a = await deletePhone(req("/api/account/phone", { method: "DELETE", token: apple, body: { self: appleSelf } }));
+  assert.equal(a.status, 200, "Apple: removed with a fresh Apple self");
+});
+
 /* ------------------------------------------------------------------ */
 /* /api/account/me                                                     */
 /* ------------------------------------------------------------------ */
