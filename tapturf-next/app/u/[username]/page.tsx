@@ -12,6 +12,7 @@ import { MedalTile, PassportNumbers, ReviewedList } from "@/components/profile/P
 import { FlauntMedals } from "@/components/profile/FlauntMedals";
 import { NotOwner } from "@/components/profile/NotOwner";
 import { ShareProfile } from "@/components/profile/ShareProfile";
+import { ShareStats } from "@/components/profile/ShareStats";
 import { UsernameStreak } from "@/components/profile/StreakChip";
 import { ProfileActivity } from "@/components/profile/ProfileActivity";
 import { MEDALS, STARTER_MEDALS } from "@/lib/profile/medals";
@@ -199,6 +200,7 @@ export default async function PlayerProfilePage({ params }: Props) {
             <FlauntMedals username={u} from="profile" count={medals.length} />
             <ShareProfile username={u} />
           </div>
+          <ShareStats username={u} name={name} />
         </div>
       </div>
 
