@@ -12,6 +12,7 @@ import {
   canSortTournaments,
   readBrowse,
   sortTournaments,
+  tournamentArchived,
   tournamentCard,
   type BrowseMatch,
   type BrowseTournament,
@@ -92,6 +93,8 @@ export function LiveBrowse() {
   }
 
   const now = data.at;
+  const shown = tournaments.filter((t) => !tournamentArchived(t, now));
+  const archived = tournaments.filter((t) => tournamentArchived(t, now));
   return (
     <div data-nosnippet="" data-live-browse="full" className="space-y-10">
       <section aria-labelledby="live-now">
@@ -102,13 +105,13 @@ export function LiveBrowse() {
         {data.live.length ? <Matches list={data.live} now={now} live /> : <p className="text-[15px] text-primary-500">{W.noneLive}</p>}
       </section>
 
-      {data.tournaments.length > 0 && (
+      {shown.length > 0 && (
         <section aria-labelledby="live-tournaments">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <h2 id="live-tournaments" className="font-display text-[22px] font-bold text-primary-900">
               {W.tournaments}
             </h2>
-            {canSortTournaments(data.tournaments) && (
+            {canSortTournaments(shown) && (
               <div className="flex items-center gap-1" role="group" aria-label={W.sortLabel}>
                 <span className="text-[13px] font-semibold text-primary-500" aria-hidden>
                   {W.sortLabel}
@@ -129,7 +132,7 @@ export function LiveBrowse() {
             )}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {tournaments.map((t) => (
+            {shown.map((t) => (
               <Tournament key={t.code} t={t} now={now} />
             ))}
           </div>
@@ -144,6 +147,25 @@ export function LiveBrowse() {
           <p className="mb-3 text-[14px] text-primary-500">{W.resultsSub}</p>
           <Matches list={data.results} now={now} />
         </section>
+      )}
+
+      {archived.length > 0 && (
+        <details data-live-archived="" className="group rounded-3xl border border-primary-200 bg-white shadow-soft">
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-3 px-4 py-3 focus-neon [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-[20px] font-bold text-primary-900">
+                {W.archived} <span className="text-primary-500">({archived.length})</span>
+              </span>
+              <span className="block text-[14px] text-primary-500">{W.archivedSub}</span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-primary-400 transition-transform group-open:rotate-90" aria-hidden />
+          </summary>
+          <div className="grid grid-cols-1 gap-3 px-4 pb-4 sm:grid-cols-2">
+            {archived.map((t) => (
+              <Tournament key={t.code} t={t} now={now} />
+            ))}
+          </div>
+        </details>
       )}
 
       {failed && (

@@ -201,7 +201,24 @@ export const LIVE_PAGE = {
   sortLabel: "Sort",
   sorts: { updated: "Last updated", new: "Newest" },
   openMatch: "Open the scorecard",
+  /** The fold at the bottom for tournaments nobody changed lately (tournamentArchived). */
+  archived: "Archived",
+  archivedSub: "Tournaments with no update in the last 3 days",
 } as const;
+
+/**
+ * Archived (the site owner, 22 Dec 2026, of the app's Live tab: "Maybe add an Archived section for live", "Which havent
+ * had any updates in the last 3 days", then of the website: "Deploy with Archived"): a tournament with no match on and
+ * no change for this long, finished or not, sits in a fold at the bottom of the page. Only where the page lists it:
+ * nothing about the tournament changes, and its own page and link work as before. The app has the same rule
+ * (src/app/live/index.tsx in the phone app). One with no times (a database without public.tournament_times) is never
+ * archived.
+ */
+export const ARCHIVE_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
+export function tournamentArchived(t: Pick<BrowseTournament, "live" | "created" | "updated">, now: number): boolean {
+  const last = t.updated ?? t.created;
+  return now > 0 && t.live.length === 0 && last != null && now - last > ARCHIVE_AFTER_MS;
+}
 
 /**
  * A tournament's card in the words its turf's page uses, with where it
