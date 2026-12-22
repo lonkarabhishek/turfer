@@ -761,7 +761,7 @@ const SECTIONS: LegalSection[] = [
           there. From 17 December 2026 it also shows the tournament awards and titles you won (MVP, best batter
           and the like, and Champions with your team) in finished tournaments you played in, where a scorecard or
           the tournament&rsquo;s auction carries your username: the same awards the tournament&rsquo;s own page
-          shows by name. Once this part is switched on it also shows, under &ldquo;Runs on TapTurf&rdquo;, the
+          shows by name. From 22 December 2026 it also shows, under &ldquo;Runs on TapTurf&rdquo;, the
           tournaments you organise and the auctions you run that are public on TapTurf&rsquo;s Live and Auctions
           pages (never one you made private or one taken down), and a match you are scoring live right now,
           unless you turned off &ldquo;Scored by&rdquo; (see &ldquo;Live score links&rdquo;). That last one tells
