@@ -13,6 +13,7 @@ import { FlauntMedals } from "@/components/profile/FlauntMedals";
 import { NotOwner } from "@/components/profile/NotOwner";
 import { ShareProfile } from "@/components/profile/ShareProfile";
 import { UsernameStreak } from "@/components/profile/StreakChip";
+import { ProfileActivity } from "@/components/profile/ProfileActivity";
 import { MEDALS, STARTER_MEDALS } from "@/lib/profile/medals";
 import { medalLook } from "@/lib/profile/medalShapes";
 import { turfersMeaning, turfersWord } from "@/lib/profile/turfers";
@@ -241,6 +242,9 @@ export default async function PlayerProfilePage({ params }: Props) {
           )}
         </section>
       )}
+
+      {/* What they run (the site owner, 22 Dec 2026): read in the browser after load, so this render stays the same. */}
+      <ProfileActivity username={u} />
 
       {/* Earned medals show whatever they were earned from: someone with only tool medals has no game or review to count. */}
       {medals.length > 0 && (
