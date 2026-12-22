@@ -14,6 +14,15 @@ import { Amount, TeamMark } from "./ui";
  * card from the start, so the hall sees who each team already has.
  */
 const preLine = (names: string[]) => `★ ${names.join(", ")}`;
+/**
+ * Every team's max bid, on every screen (the site owner, 22 Dec 2026, from the Nashik Saraf auction's team: "show every
+ * team's max bid on the full screen as well as on phones, websites etc. Its shown on individual owner's screen but want
+ * to see on other as well. Should'nt occupy too much space but need to show"): teamMoney's maxBid, the most a team can bid
+ * on one player now (what is left, less the base price kept back for each place it must still fill). "Squad full" when
+ * it can buy no more; not shown once the auction is over.
+ */
+export const maxBidWords = (maxBid: number, slots: number, unit: Parameters<typeof money>[1], short = false) =>
+  slots === 0 ? "Squad full" : `Max ${short ? money(maxBid, unit).replace(/ pts$/, "") : money(maxBid, unit)}`;
 /** The projector's row of cards: one row up to 8 teams, two up to 16, three up to 30 (MAX_TEAMS), so a card stays readable on a TV. */
 export const stripColumns = (n: number) => (n <= 8 ? Math.max(1, n) : n <= 16 ? Math.ceil(n / 2) : Math.ceil(n / 3));
 /**
@@ -28,6 +37,7 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
   // Team owners tagged with a public TapTurf profile (inside <PlayerCards>; none outside it).
   const cards = usePlayerCards();
   const rows = auction.teams.map((t) => ({ t, m: teamMoney(t, auction.players, settings), pre: preselectedOf(auction, t.id).map((p) => p.name) }));
+  const showMax = auction.status !== "done";
   if (layout === "strip") {
     return (
       <ul
@@ -51,9 +61,16 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
                   <span className="auction-num shrink-0 text-[clamp(0.8rem,1.25vw,1.55rem)] font-extrabold leading-tight" aria-label={money(m.left, settings.unit)}>
                     {money(m.left, settings.unit).replace(/ pts$/, "")}
                   </span>
-                  <span className="min-w-0 truncate text-[clamp(0.6rem,0.85vw,0.95rem)] font-semibold" style={{ color: "var(--au-dim)" }}>
-                    {m.squad}/{settings.maxSquad}
-                    <span className="sr-only"> players</span>
+                  <span className="flex min-w-0 flex-col items-end text-[clamp(0.55rem,0.78vw,0.9rem)] font-semibold leading-[1.15]" style={{ color: "var(--au-dim)" }}>
+                    <span className="truncate">
+                      {m.squad}/{settings.maxSquad}
+                      <span className="sr-only"> players</span>
+                    </span>
+                    {showMax && (
+                      <span data-max-bid="" className="truncate font-bold text-amber-200/95" aria-label={`${maxBidWords(m.maxBid, m.slots, settings.unit)} bid`}>
+                        {maxBidWords(m.maxBid, m.slots, settings.unit, true)}
+                      </span>
+                    )}
                   </span>
                 </p>
               ) : (
@@ -63,6 +80,14 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
                   </p>
                   <p className="text-[clamp(0.6rem,0.85vw,0.95rem)]" style={{ color: "var(--au-dim)" }}>
                     {m.squad}/{settings.maxSquad} players
+                    {showMax && (
+                      <>
+                        {" · "}
+                        <span data-max-bid="" className="font-bold text-amber-200/95">
+                          {maxBidWords(m.maxBid, m.slots, settings.unit, true)}
+                        </span>
+                      </>
+                    )}
                   </p>
                 </>
               )}
@@ -102,6 +127,14 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
               </div>
               <p className="mt-1 break-words text-[12px] [overflow-wrap:anywhere]" style={{ color: "var(--au-dim)" }}>
                 {m.squad}/{settings.maxSquad} players{m.needed > 0 ? ` · needs ${m.needed} more` : ""}
+                {showMax && (
+                  <>
+                    {" · "}
+                    <span data-max-bid="" className="font-bold text-amber-200/95">
+                      {maxBidWords(m.maxBid, m.slots, settings.unit)}
+                    </span>
+                  </>
+                )}
                 {ownerText(t.owner, cards?.owners[t.id], cards?.ownerPlays.includes(t.id) ?? false)}
               </p>
               {pre.length > 0 && (
