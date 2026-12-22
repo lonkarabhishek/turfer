@@ -119,7 +119,8 @@ const repoDef = (fn, upTo = NAME) => {
 };
 eq([repoDef("public.turf_events_now")?.file, repoDef("public.live_browse")?.file], [PAGE_NAME, PAGE_NAME], "both reads were last made by the Live page's file");
 eq([repoDef("public.admin_live_hide"), repoDef("public.admin_live_visibility")], [null, null], "the two admin functions are new");
-for (const later of FILES.filter((f) => f > NAME)) ok(!/function\s+public\.(live_browse|turf_events_now|admin_live_hide|admin_live_visibility)\s*\(/i.test(fs.readFileSync(`${M}/${later}`, "utf8")), `no later file makes them again (${later})`);
+// 20270130_live_finished.sql makes live_browse and turf_events_now again on purpose (live_finished.check.mjs checks it).
+for (const later of FILES.filter((f) => f > NAME && f !== "20270130_live_finished.sql")) ok(!/function\s+public\.(live_browse|turf_events_now|admin_live_hide|admin_live_visibility)\s*\(/i.test(fs.readFileSync(`${M}/${later}`, "utf8")), `no later file makes them again (${later})`);
 
 const db = new PGlite();
 const q = async (sql, params) => (await db.query(sql, params)).rows;
