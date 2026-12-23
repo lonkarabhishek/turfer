@@ -3,7 +3,8 @@ import type { Career } from "../stats/career";
 import type { PublicPassport } from "../profile/passport";
 import { loadPublicPassport, readPublicProfile } from "../profile/publicProfile";
 import { loadPublicCricket } from "../stats/importServer";
-import { ogText } from "./gameCard";
+import { fitSize, ogText } from "./gameCard";
+import { STATS_PHOTO_PX, statsPhotoData } from "./statsPhoto";
 
 /**
  * GET /api/og/stats/<username>: a player's stats as a picture to share (the site owner, 22 Dec 2026: "a user should be
@@ -11,7 +12,9 @@ import { ogText } from "./gameCard";
  * yet? Make it available for web too pls"). 1080 x 1350 PNG, the phone app's stats card drawn on the server: the name,
  * @username, matches, runs and wickets, best batting and bowling, boundaries, catches, Turfers and medals, a number that
  * is 0 left out. Only what the public profile page already shows, and only for a public profile (readPublicProfile, the
- * page's own read); anyone else gets a 404. Nothing stored; no photo, font or picture fetched. noindex, a minute on the CDN.
+ * page's own read); anyone else gets a 404. The player's photo is drawn top right when the profile has one we can read
+ * (lib/og/statsPhoto.ts: our uploads and Google photos only), else the card is as before. Nothing stored; no font or
+ * other picture fetched. noindex, a minute on the CDN.
  */
 export const STATS_CARD_SIZE = { width: 1080, height: 1350 } as const;
 const FOREST = "#17241C";
@@ -19,12 +22,12 @@ const CREAM = "#F6F1E7";
 const MUTED = "#9DB8A4";
 const LILAC = "#B9A6E0";
 
-export type StatsFacts = { name: string; username: string; career: Career | null; passport: PublicPassport | null };
+export type StatsFacts = { name: string; username: string; career: Career | null; passport: PublicPassport | null; /** A data: URL (statsPhotoData), or none. */ photo?: string | null };
 
 const n0 = (x: number | null | undefined) => (typeof x === "number" && Number.isFinite(x) && x > 0 ? x : 0);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The card's words, pure (lib/og/statsCard.test.ts). */
+/** The card's words, pure. */
 export function statsLines(f: StatsFacts): { kicker: string; big: { n: number; label: string }[]; rows: [string, string][] } {
   const c = f.career;
   const p = f.passport?.numbers ?? null;
@@ -61,11 +64,24 @@ export function statsLines(f: StatsFacts): { kicker: string; big: { n: number; l
 function StatsCard({ f }: { f: StatsFacts }) {
   const l = statsLines(f);
   const name = ogText(f.name);
+  const shown = name.lost || !name.text ? `@${f.username}` : name.text;
+  // The name fits its column in two lines at most: 920 px wide, or 664 beside the photo (a long word is made smaller, never cut).
+  const nameSize = fitSize(shown, { width: f.photo ? 1080 - 160 - 36 - STATS_PHOTO_PX : 1080 - 160, max: 92, min: 48, lines: 2 });
   return (
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: FOREST, padding: 80, color: CREAM, fontFamily: "Noto Sans" }}>
-      <div style={{ display: "flex", fontSize: 30, fontWeight: 800, letterSpacing: 6, color: MUTED }}>{l.kicker}</div>
-      <div style={{ display: "flex", fontSize: 92, fontWeight: 900, lineHeight: 1.05, marginTop: 18 }}>{name.lost || !name.text ? `@${f.username}` : name.text}</div>
-      {!name.lost && name.text ? <div style={{ display: "flex", fontSize: 38, fontWeight: 700, color: "rgba(246,241,231,0.75)", marginTop: 10 }}>{`@${f.username}`}</div> : null}
+      <div style={{ display: "flex", alignItems: "flex-start" }}>
+        <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
+          <div style={{ display: "flex", fontSize: 30, fontWeight: 800, letterSpacing: 6, color: MUTED }}>{l.kicker}</div>
+          <div style={{ display: "flex", fontSize: nameSize, fontWeight: 900, lineHeight: 1.05, marginTop: 18 }}>{shown}</div>
+          {!name.lost && name.text ? <div style={{ display: "flex", fontSize: 38, fontWeight: 700, color: "rgba(246,241,231,0.75)", marginTop: 10 }}>{`@${f.username}`}</div> : null}
+        </div>
+        {f.photo ? (
+          <div style={{ display: "flex", marginLeft: 36, width: STATS_PHOTO_PX, height: STATS_PHOTO_PX, borderRadius: STATS_PHOTO_PX / 2, background: CREAM, padding: 8 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={f.photo} alt="" width={STATS_PHOTO_PX - 16} height={STATS_PHOTO_PX - 16} style={{ borderRadius: (STATS_PHOTO_PX - 16) / 2, objectFit: "cover" }} />
+          </div>
+        ) : null}
+      </div>
       {l.big.length ? (
         <div style={{ display: "flex", marginTop: 56, background: "rgba(0,0,0,0.25)", borderRadius: 40, padding: "36px 0" }}>
           {l.big.map((b) => (
@@ -104,8 +120,8 @@ export async function statsCardAnswer(raw: string): Promise<Response> {
   if (!found) return new Response("not found", { status: 404, headers: { "Cache-Control": "public, max-age=60, s-maxage=60", "X-Robots-Tag": "noindex" } });
   if ("movedTo" in found) return Response.redirect(new URL(`/api/og/stats/${encodeURIComponent(found.movedTo)}`, "https://www.tapturf.in"), 307);
   const u = found.profile.u;
-  const [cricket, passport] = await Promise.all([loadPublicCricket(u).catch(() => ({ career: null })), loadPublicPassport(u).catch(() => null)]);
-  return statsCardPng({ name: found.profile.name, username: u, career: cricket.career, passport }, HEADERS);
+  const [cricket, passport, photo] = await Promise.all([loadPublicCricket(u).catch(() => ({ career: null })), loadPublicPassport(u).catch(() => null), statsPhotoData(found.profile.photo)]);
+  return statsCardPng({ name: found.profile.name, username: u, career: cricket.career, passport, photo }, HEADERS);
 }
 
 export function statsCardPng(f: StatsFacts, headers: Record<string, string> = HEADERS): ImageResponse {
