@@ -19,10 +19,11 @@ const preLine = (names: string[]) => `★ ${names.join(", ")}`;
  * team's max bid on the full screen as well as on phones, websites etc. Its shown on individual owner's screen but want
  * to see on other as well. Should'nt occupy too much space but need to show"): teamMoney's maxBid, the most a team can bid
  * on one player now (what is left, less the base price kept back for each place it must still fill). "Squad full" when
- * it can buy no more; not shown once the auction is over.
+ * it can buy no more; not shown once the auction is over. Named "Max Bid" (23 Dec 2026: "Can we rename it to Max Bid"),
+ * without "pts" (it wrapped onto a second line on a phone) and never split across lines.
  */
 export const maxBidWords = (maxBid: number, slots: number, unit: Parameters<typeof money>[1], short = false) =>
-  slots === 0 ? "Squad full" : `Max ${short ? money(maxBid, unit).replace(/ pts$/, "") : money(maxBid, unit)}`;
+  slots === 0 ? "Squad full" : `Max Bid ${short ? money(maxBid, unit).replace(/ pts$/, "") : money(maxBid, unit)}`;
 /** The projector's row of cards: one row up to 8 teams, two up to 16, three up to 30 (MAX_TEAMS), so a card stays readable on a TV. */
 export const stripColumns = (n: number) => (n <= 8 ? Math.max(1, n) : n <= 16 ? Math.ceil(n / 2) : Math.ceil(n / 3));
 /**
@@ -67,7 +68,7 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
                       <span className="sr-only"> players</span>
                     </span>
                     {showMax && (
-                      <span data-max-bid="" className="truncate font-bold text-amber-200/95" aria-label={`${maxBidWords(m.maxBid, m.slots, settings.unit)} bid`}>
+                      <span data-max-bid="" className="truncate font-bold text-amber-200/95" aria-label={maxBidWords(m.maxBid, m.slots, settings.unit)}>
                         {maxBidWords(m.maxBid, m.slots, settings.unit, true)}
                       </span>
                     )}
@@ -83,7 +84,7 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
                     {showMax && (
                       <>
                         {" · "}
-                        <span data-max-bid="" className="font-bold text-amber-200/95">
+                        <span data-max-bid="" className="whitespace-nowrap font-bold text-amber-200/95">
                           {maxBidWords(m.maxBid, m.slots, settings.unit, true)}
                         </span>
                       </>
@@ -130,8 +131,8 @@ export function TeamsRail({ auction, layout = "list", me = null, onPick, classNa
                 {showMax && (
                   <>
                     {" · "}
-                    <span data-max-bid="" className="font-bold text-amber-200/95">
-                      {maxBidWords(m.maxBid, m.slots, settings.unit)}
+                    <span data-max-bid="" className="whitespace-nowrap font-bold text-amber-200/95">
+                      {maxBidWords(m.maxBid, m.slots, settings.unit, true)}
                     </span>
                   </>
                 )}
