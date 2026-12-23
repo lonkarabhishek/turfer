@@ -12,12 +12,19 @@ import type { Player, Team } from "./types";
  * uploaded or kept by TapTurf. Pure, relative imports only (npm run test:auction).
  */
 
-/** The picture: a phone's portrait (WhatsApp status, Instagram Reels and Stories), drawn at 30 frames a second. */
+/** The picture: an Instagram Reel's own size (also WhatsApp status and Stories), at 30 frames a second and 4.5 Mbps, so a minute is about 30 MB (Instagram and WhatsApp compress it again when it is posted). */
 export const VIDEO = {
+  width: 1080,
+  height: 1920,
+  fps: 30,
+  bitrate: 4_500_000,
+} as const;
+/** Where a phone can't encode a Reel's size (or records in real time), the same video at 720p. */
+export const VIDEO_SMALL = {
   width: 720,
   height: 1280,
   fps: 30,
-  bitrate: 4_000_000,
+  bitrate: 2_500_000,
 } as const;
 /** Never longer than this: with many teams, the squads go faster and the extras give way first. */
 export const VIDEO_MAX_MS = 75_000;
@@ -64,7 +71,7 @@ export type Scene =
 export const SCENE_MS = {
   intro: 3000,
   numbers: 3600,
-  top: 3200,
+  top: 3600,
   war: 3800,
   steal: 3200,
   spender: 3200,
