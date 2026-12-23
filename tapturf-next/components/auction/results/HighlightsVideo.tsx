@@ -8,15 +8,25 @@ import { highlights } from "@/lib/auction/highlights";
 import type { Auction, HistoryItem } from "@/lib/auction/types";
 import {
   VIDEO,
+  VIDEO_SMALL,
   lengthWords,
-  sceneAt,
   videoFileName,
   videoMs,
   videoScenes,
 } from "@/lib/auction/video";
 import { readHistory } from "../api";
-import { drawVideoFrame, loadVideoImages, type VideoImages } from "./videoDraw";
-import { VideoUnsupported, makeVideo, videoWay } from "./videoEncode";
+import {
+  drawVideoFrame,
+  loadVideoImages,
+  previewMs,
+  type VideoImages,
+} from "./videoDraw";
+import {
+  VideoUnsupported,
+  makeVideo,
+  videoWay,
+  type VideoSize,
+} from "./videoEncode";
 
 /**
  * "Highlights video" on an auction's page: anyone watching can make it, during the auction ("so far") or after it
@@ -67,9 +77,11 @@ export function HighlightsVideoSheet({
     undefined,
   );
   const [images, setImages] = useState<VideoImages | null>(null);
-  const [way, setWay] = useState<"encoder" | "recorder" | null | undefined>(
-    undefined,
-  );
+  // How this browser makes it, and at which size: the Reel's 1080 x 1920 where the phone can, else 720p.
+  const [plan, setPlan] = useState<
+    (VideoSize & { how: "encoder" | "recorder" }) | null | undefined
+  >(undefined);
+  const way = plan === undefined ? undefined : (plan?.how ?? null);
   const [state, setState] = useState<State>({ at: "ready" });
   const preview = useRef<HTMLCanvasElement>(null);
   const work = useRef<HTMLCanvasElement | null>(null);
@@ -80,9 +92,7 @@ export function HighlightsVideoSheet({
     readHistory(frozen.code)
       .catch(() => null)
       .then((h) => !off && setHistory(h));
-    videoWay(VIDEO.width, VIDEO.height, VIDEO.bitrate, VIDEO.fps).then(
-      (w) => !off && setWay(w),
-    );
+    videoWay([VIDEO, VIDEO_SMALL], VIDEO.fps).then((w) => !off && setPlan(w));
     return () => {
       off = true;
     };
@@ -111,17 +121,13 @@ export function HighlightsVideoSheet({
     if (!cv || !scenes?.length || !images) return;
     const c = cv.getContext("2d");
     if (!c) return;
-    const i = Math.max(
-      0,
-      scenes.findIndex((s) => s.kind === "top"),
-    );
     drawVideoFrame(
       c,
       cv.width,
       cv.height,
       frozen,
-      scenes[i],
-      Math.min(scenes[i].ms - 300, 2400),
+      scenes,
+      previewMs(scenes),
       images,
     );
   }, [frozen, scenes, images]);
@@ -135,11 +141,11 @@ export function HighlightsVideoSheet({
   );
 
   const make = async () => {
-    if (!scenes?.length || !images) return;
+    if (!scenes?.length || !images || !plan) return;
     const cv = work.current ?? document.createElement("canvas");
     work.current = cv;
-    cv.width = VIDEO.width;
-    cv.height = VIDEO.height;
+    cv.width = plan.width;
+    cv.height = plan.height;
     const c = cv.getContext("2d");
     if (!c) return setState({ at: "failed", why: "error" });
     const ctl = new AbortController();
@@ -150,21 +156,10 @@ export function HighlightsVideoSheet({
         canvas: cv,
         fps: VIDEO.fps,
         totalMs: total,
-        bitrate: VIDEO.bitrate,
+        bitrate: plan.bitrate,
         signal: ctl.signal,
-        draw: (ms) => {
-          const at = sceneAt(scenes, ms);
-          if (at)
-            drawVideoFrame(
-              c,
-              cv.width,
-              cv.height,
-              frozen,
-              at.scene,
-              at.at,
-              images,
-            );
-        },
+        draw: (ms) =>
+          drawVideoFrame(c, cv.width, cv.height, frozen, scenes, ms, images),
         onProgress: (part) =>
           setState((s) => (s.at === "making" ? { at: "making", part } : s)),
       });

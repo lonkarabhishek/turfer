@@ -179,15 +179,20 @@ function withRecorder(o: MakeOpts, type: string): Promise<MadeVideo> {
   });
 }
 
-/** Whether this browser can make the video at all, and how; asked before the button says what it will do. */
+/** A picture size to try: the Reel's size first, 720p after it. */
+export type VideoSize = { width: number; height: number; bitrate: number };
+
+/** How this browser will make the video, and at which size; null when it can't (asked before the button is offered). */
 export async function videoWay(
-  width: number,
-  height: number,
-  bitrate: number,
+  sizes: readonly VideoSize[],
   fps: number,
-): Promise<"encoder" | "recorder" | null> {
-  if (await pickCodec(width, height, bitrate, fps)) return "encoder";
-  return recorderType() ? "recorder" : null;
+): Promise<({ how: "encoder" | "recorder" } & VideoSize) | null> {
+  for (const z of sizes)
+    if (await pickCodec(z.width, z.height, z.bitrate, fps))
+      return { how: "encoder", ...z };
+  // Recording in real time draws every frame live, so it takes the smallest size.
+  const small = sizes[sizes.length - 1];
+  return small && recorderType() ? { how: "recorder", ...small } : null;
 }
 
 export async function makeVideo(o: MakeOpts): Promise<MadeVideo> {
