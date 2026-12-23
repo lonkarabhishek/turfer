@@ -1,0 +1,204 @@
+/**
+ * Turns frames drawn on a canvas into an MP4, in the browser, with nothing sent anywhere. The way first tried is the
+ * browser's own video encoder (WebCodecs: Chrome and Android, Safari 16.4 and later): H.264 frames packed into an
+ * MP4 by mp4-muxer (MIT, fetched only when a video is made), as fast as the phone can draw them. Where that is
+ * missing, the canvas is recorded as MP4 in real time (MediaRecorder, where the browser records MP4), which takes
+ * as long as the video runs. With neither, it says so ("unsupported") and the sheet offers the posters instead.
+ */
+
+export type MadeVideo = {
+  blob: Blob;
+  mime: string;
+  how: "encoder" | "recorder";
+};
+export type MakeOpts = {
+  canvas: HTMLCanvasElement;
+  fps: number;
+  totalMs: number;
+  bitrate: number;
+  /** Draws the frame at ms on the canvas. */
+  draw: (ms: number) => void;
+  onProgress: (part: number) => void;
+  signal: AbortSignal;
+};
+
+export class VideoUnsupported extends Error {}
+
+/** H.264 profiles to try, the best first (High, Main, Baseline); VP9 last, for a browser that has no H.264 encoder. */
+const CODECS: { codec: string; mux: "avc" | "vp9" }[] = [
+  { codec: "avc1.640028", mux: "avc" },
+  { codec: "avc1.4d0028", mux: "avc" },
+  { codec: "avc1.42001f", mux: "avc" },
+  { codec: "vp09.00.31.08", mux: "vp9" },
+];
+
+const pause = () => new Promise<void>((r) => setTimeout(r, 0));
+
+async function pickCodec(
+  width: number,
+  height: number,
+  bitrate: number,
+  fps: number,
+): Promise<{ codec: string; mux: "avc" | "vp9" } | null> {
+  if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined")
+    return null;
+  for (const c of CODECS) {
+    try {
+      const r = await VideoEncoder.isConfigSupported({
+        codec: c.codec,
+        width,
+        height,
+        bitrate,
+        framerate: fps,
+        ...(c.mux === "avc" ? { avc: { format: "avc" as const } } : {}),
+      });
+      if (r.supported) return c;
+    } catch {
+      /* the next one */
+    }
+  }
+  return null;
+}
+
+async function withEncoder(
+  o: MakeOpts,
+  pick: { codec: string; mux: "avc" | "vp9" },
+): Promise<MadeVideo> {
+  const { Muxer, ArrayBufferTarget } = await import("mp4-muxer");
+  const { width, height } = o.canvas;
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: { codec: pick.mux, width, height, frameRate: o.fps },
+    fastStart: "in-memory",
+    firstTimestampBehavior: "offset",
+  });
+  let failed: unknown = null;
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    error: (e) => {
+      failed = e;
+    },
+  });
+  encoder.configure({
+    codec: pick.codec,
+    width,
+    height,
+    bitrate: o.bitrate,
+    framerate: o.fps,
+    ...(pick.mux === "avc" ? { avc: { format: "avc" as const } } : {}),
+  });
+  const frames = Math.ceil((o.totalMs / 1000) * o.fps);
+  const step = 1_000_000 / o.fps;
+  try {
+    for (let i = 0; i < frames; i++) {
+      if (o.signal.aborted) throw new DOMException("stopped", "AbortError");
+      if (failed) throw failed;
+      o.draw((i * 1000) / o.fps);
+      const frame = new VideoFrame(o.canvas, {
+        timestamp: Math.round(i * step),
+        duration: Math.round(step),
+      });
+      encoder.encode(frame, { keyFrame: i % (o.fps * 2) === 0 });
+      frame.close();
+      // Keep the encoder's queue short, and let the page breathe so the progress shows.
+      while (encoder.encodeQueueSize > 6)
+        await new Promise<void>((r) => setTimeout(r, 4));
+      if (i % 6 === 0) {
+        o.onProgress(i / frames);
+        await pause();
+      }
+    }
+    await encoder.flush();
+    if (failed) throw failed;
+    muxer.finalize();
+  } finally {
+    if (encoder.state !== "closed") encoder.close();
+  }
+  o.onProgress(1);
+  return {
+    blob: new Blob([target.buffer], { type: "video/mp4" }),
+    mime: "video/mp4",
+    how: "encoder",
+  };
+}
+
+/** The real-time way: the canvas recorded while it plays. Only where the browser records MP4. */
+function recorderType(): string | null {
+  if (
+    typeof MediaRecorder === "undefined" ||
+    typeof HTMLCanvasElement === "undefined" ||
+    !("captureStream" in HTMLCanvasElement.prototype)
+  )
+    return null;
+  for (const t of ["video/mp4;codecs=avc1", "video/mp4"])
+    if (MediaRecorder.isTypeSupported(t)) return t;
+  return null;
+}
+
+function withRecorder(o: MakeOpts, type: string): Promise<MadeVideo> {
+  return new Promise((resolve, reject) => {
+    const stream = o.canvas.captureStream(o.fps);
+    const rec = new MediaRecorder(stream, {
+      mimeType: type,
+      videoBitsPerSecond: o.bitrate,
+    });
+    const parts: Blob[] = [];
+    let raf = 0;
+    const stop = () => {
+      cancelAnimationFrame(raf);
+      stream.getTracks().forEach((t) => t.stop());
+    };
+    rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+    rec.onerror = () => (stop(), reject(new Error("recorder")));
+    rec.onstop = () => {
+      stop();
+      if (o.signal.aborted)
+        return reject(new DOMException("stopped", "AbortError"));
+      o.onProgress(1);
+      resolve({
+        blob: new Blob(parts, { type: "video/mp4" }),
+        mime: "video/mp4",
+        how: "recorder",
+      });
+    };
+    o.draw(0);
+    rec.start(500);
+    const began = performance.now();
+    const tick = () => {
+      const ms = performance.now() - began;
+      if (o.signal.aborted || ms >= o.totalMs) {
+        if (rec.state !== "inactive") rec.stop();
+        return;
+      }
+      o.draw(ms);
+      o.onProgress(ms / o.totalMs);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  });
+}
+
+/** Whether this browser can make the video at all, and how; asked before the button says what it will do. */
+export async function videoWay(
+  width: number,
+  height: number,
+  bitrate: number,
+  fps: number,
+): Promise<"encoder" | "recorder" | null> {
+  if (await pickCodec(width, height, bitrate, fps)) return "encoder";
+  return recorderType() ? "recorder" : null;
+}
+
+export async function makeVideo(o: MakeOpts): Promise<MadeVideo> {
+  const pick = await pickCodec(
+    o.canvas.width,
+    o.canvas.height,
+    o.bitrate,
+    o.fps,
+  );
+  if (pick) return withEncoder(o, pick);
+  const type = recorderType();
+  if (type) return withRecorder(o, type);
+  throw new VideoUnsupported("no way to make a video here");
+}

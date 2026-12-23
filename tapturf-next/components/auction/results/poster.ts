@@ -230,7 +230,7 @@ function glow(c: Ctx, x: number, y: number, r: number, hex: string, alpha: numbe
   g.addColorStop(0.55, rgba(hex, alpha * 0.32));
   g.addColorStop(1, rgba(hex, 0));
   c.fillStyle = g;
-  c.fillRect(0, 0, W, H);
+  c.fillRect(x - r, y - r, r * 2, r * 2);
 }
 
 function beam(c: Ctx, x: number, angle: number): void {
@@ -835,3 +835,13 @@ function teamTile(c: Ctx, a: Auction, t: Team, pic: Pic | undefined, x: number, 
     drawMoney(c, price, end, mid + pricePx * 0.78 + up, pricePx);
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Shared with the highlights video (results/videoDraw.ts)            */
+/* ------------------------------------------------------------------ */
+
+/** The posters' own drawing tools, for the video to look the same. None of them reads the poster's size. */
+export const posterKit = { font, rgba, line, spaced, gold, box, panel, glow, beam, roundPic, teamMark, playerMark, drawMoney, nameLines, cut, fitPx, widthOf, INK, DIM, SOFT, GOLD };
+export type PosterCtx = Ctx;
+/** One picture from the auction's own image route, kept for the next drawing; null when it fails or is slow. */
+export const loadAuctionPic = (code: string, kind: "p" | "t", id: number, v: number, timeoutMs = 6000): Promise<Pic | null> => (v > 0 && typeof Image !== "undefined" ? loadPic(imageUrl(code, kind, id, v), timeoutMs) : Promise.resolve(null));
