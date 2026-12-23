@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AUCTION_CARD, AUCTION_EMAIL, AUCTION_JOIN, AUCTION_LEAD, AUCTION_PATH, AUCTION_PROMPT_LINE, auctionAnswer, auctionAsk, type AuctionKind } from "./auctionHelp";
+import { AUCTION_CARD, AUCTION_EMAIL, AUCTION_HOW, AUCTION_JOIN, AUCTION_LEAD, AUCTION_PATH, AUCTION_PROMPT_LINE, auctionAnswer, auctionAsk, auctionsNamed, namedAuctionAnswer, namesAnAuction, type AuctionKind, type NamedAuction } from "./auctionHelp";
 import { AUCTION_FAQ } from "../auction/home";
 import { QUOTA_COPY } from "../auction/quota";
 import { MAX_PLAYERS, MAX_TEAMS } from "../auction/types";
@@ -19,9 +19,9 @@ const ASKS: [string, AuctionKind][] = [
   ["player auction", "start"],
   ["cricket player auction", "start"],
   ["IPL style auction for our league", "start"],
-  ["how to do an auction", "start"],
-  ["how do I start an auction?", "start"],
-  ["I want to run an auction for my tournament", "start"],
+  ["how to do an auction", "how"],
+  ["how do I start an auction?", "how"],
+  ["I want to run an auction for my tournament", "how"],
   ["does tapturf have auction", "start"],
   ["auction app", "start"],
   ["auction karna hai", "start"],
@@ -48,7 +48,7 @@ const ASKS: [string, AuctionKind][] = [
   ["add players to auction from a sheet", "register"],
   ["can a team retain players before the auction", "keep"],
   ["auction in a hall with paddles", "hall"],
-  ["auction on a projector", "hall"],
+  ["auction on a projector", "screen"],
   ["do I need to install an app for the auction", "app"],
   ["do owners need an account for the auction", "account"],
   ["what happens after the auction", "after"],
@@ -56,6 +56,37 @@ const ASKS: [string, AuctionKind][] = [
   ["how do I join an auction", "join"],
   ["watch auction", "join"],
   ["find my auction", "join"],
+  // Asked in the week to 23 Dec 2026, each answered with the one-line pitch (the site owner: "Train our ai to answer about auctions as well").
+  ["is the auction possible from remotly by owne?", "remote"],
+  ["How to host auction", "how"],
+  ["How to do auction procedures", "how"],
+  ["I need to organise an auction", "how"],
+  ["Hariyadhana premier league auction live", "start"],
+  ["how many auction is it free?", "cost"],
+  ["Does this app charges for auction", "cost"],
+  // What an organiser asks on the night.
+  ["can owners bid from their own phones in the auction", "remote"],
+  ["online auction from home", "remote"],
+  ["how to set up an auction", "how"],
+  ["steps to run an auction", "how"],
+  ["what is max bid in auction", "maxbid"],
+  ["auction maximum bid for a team", "maxbid"],
+  ["how much can a team bid in the auction", "maxbid"],
+  ["what is base price in auction", "base"],
+  ["auction starting price of a player", "base"],
+  ["can I change the base price mid auction", "edit"],
+  ["change purse after the auction started", "edit"],
+  ["auction categories like icon players", "sets"],
+  ["icon players first in auction", "sets"],
+  ["auction sets A B C", "sets"],
+  ["auction big screen on tv", "screen"],
+  ["show the auction on a projector", "screen"],
+  ["auction timer seconds", "timer"],
+  ["auction auto sell when the clock ends", "timer"],
+  ["undo a wrong bid in the auction", "undo"],
+  ["sold to the wrong team by mistake in auction", "undo"],
+  ["unsold players in auction", "unsold"],
+  ["can unsold players come back in the auction", "unsold"],
 ];
 
 test("an auction question is read as one, and as the right one", () => {
@@ -89,6 +120,10 @@ test("after an auction answer a follow-up need not say the word, and anything el
   assert.equal(auctionAsk("do we need an account", true), "account");
   assert.equal(auctionAsk("real money?", true), "money");
   assert.equal(auctionAsk("can we do it in a hall", true), "hall");
+  assert.equal(auctionAsk("can owners bid remotely?", true), "remote");
+  assert.equal(auctionAsk("what is max bid", true), "maxbid");
+  assert.equal(auctionAsk("can I change the base price later", true), "edit");
+  assert.equal(auctionAsk("icon players first?", true), "sets");
   assert.equal(auctionAsk("box cricket in Kothrud", true), null);
   assert.equal(auctionAsk("football games this weekend", true), null);
   assert.equal(auctionAsk("thanks", true), null);
@@ -102,13 +137,14 @@ test("an owner's question stays an owner's question, and an auction's is not one
 
 // ── What is said ────────────────────────────────────────────────────────
 
-const KINDS: AuctionKind[] = ["start", "cost", "more", "money", "join", "register", "size", "hall", "app", "account", "keep", "end", "after"];
+const KINDS: AuctionKind[] = ["start", "how", "cost", "more", "money", "join", "register", "size", "hall", "remote", "screen", "base", "maxbid", "sets", "edit", "timer", "undo", "unsold", "app", "account", "keep", "end", "after"];
 
 test("every answer says TapTurf's own words, with one card to the auction's page", () => {
   for (const kind of KINDS) {
     const a = auctionAnswer(kind);
     assert.equal(a.kind, kind);
-    assert.ok(a.reply.length > 20 && a.reply.length <= 400, `${kind}: ${a.reply.length} characters`);
+    // How it goes is six steps; every other answer a few sentences.
+    assert.ok(a.reply.length > 20 && a.reply.length <= (kind === "how" ? 700 : 400), `${kind}: ${a.reply.length} characters`);
     assert.deepEqual(a.card, AUCTION_CARD);
     assert.equal(a.card.href, AUCTION_PATH);
     assert.equal(a.card.href, "/auction");
@@ -166,6 +202,73 @@ test("nothing said denies auctions, says book, shouts or hurries", () => {
     for (const re of BANNED_COPY) assert.ok(!re.test(s), `${re}: ${s}`);
   }
   assert.ok(AUCTION_LEAD.startsWith("Yes, TapTurf runs player auctions."));
+});
+
+test("the new answers say the auction's own rules and limits", () => {
+  const r = (k: AuctionKind) => auctionAnswer(k).reply;
+  assert.equal(r("how"), AUCTION_HOW);
+  assert.ok(AUCTION_HOW.includes(`up to ${MAX_TEAMS}`) && AUCTION_HOW.includes(`up to ${MAX_PLAYERS}`), AUCTION_HOW);
+  assert.match(AUCTION_HOW, /Start an auction/);
+  // The settings' own label for owners bidding from anywhere, and that they need no app or account.
+  assert.match(r("remote"), /"Owners bid from their phones"/);
+  assert.match(r("remote"), /no app and no account/);
+  // Max Bid: the rule rules.ts and the database use (base price for each place still to fill after this one), and "Squad full".
+  assert.match(r("maxbid"), /minus the base price for every place it still has to fill after this player/);
+  assert.match(r("maxbid"), /"Squad full"/);
+  // Changing it part of the way: only the limits the database checks, and to do it between players.
+  assert.match(r("edit"), /until the auction finishes/);
+  assert.match(r("edit"), /between players/);
+  assert.match(r("base"), /players already listed keep their base/);
+  assert.match(r("timer"), /"The clock closes each player by itself"/);
+  assert.match(r("sets"), /Icon/);
+});
+
+// ── An auction named in the question ────────────────────────────────────
+
+const LIST: NamedAuction[] = [
+  { code: "aaaaaaaaaaaa", name: "HARIYADHANA PREMIER LEAGUE", status: "live", paused: false, players: 140, sold: 40, updated: 5 },
+  { code: "bbbbbbbbbbbb", name: "YUVA BOX CRICKET LEAGUE - Season 17", status: "setup", paused: false, players: 0, sold: 0, updated: 9 },
+  { code: "cccccccccccc", name: "Nashik Premier League", status: "done", paused: false, players: 90, sold: 88, updated: 3 },
+  { code: "dddddddddddd", name: "Saraf Cup 2026", status: "live", paused: true, players: 60, sold: 12, updated: 7 },
+];
+
+test("an auction named in the question is found, and words every league has find none", () => {
+  const codes = (q: string) => auctionsNamed(q, LIST).map((a) => a.code);
+  assert.deepEqual(codes("Hariyadhana premier league auction live"), ["aaaaaaaaaaaa"]);
+  assert.deepEqual(codes("hariyadhana auction"), ["aaaaaaaaaaaa"]);
+  assert.deepEqual(codes("yuva auction link"), ["bbbbbbbbbbbb"]);
+  assert.deepEqual(codes("Yuva box cricket league season 17 auction"), ["bbbbbbbbbbbb"]);
+  assert.deepEqual(codes("nashik premier league auction result"), ["cccccccccccc"]);
+  assert.deepEqual(codes("saraf auction"), ["dddddddddddd"]);
+  // Nothing that names one league.
+  for (const q of ["auction", "auction live", "premier league auction", "cricket league auction 2026", "how to host auction", "is the auction possible from remotly by owne?", "auction season 17", "box cricket auction"])
+    assert.deepEqual(codes(q), [], q);
+  // A word that is in no name, with the rest generic, finds nothing.
+  assert.deepEqual(codes("Kolhapur premier league auction"), []);
+  // Two that match as well: the name with no words the question lacks comes first.
+  const two: NamedAuction[] = [{ ...LIST[0], code: "eeeeeeeeeeee", name: "HARIYADHANA PREMIER LEAGUE 2", updated: 99 }, LIST[0]];
+  assert.deepEqual(auctionsNamed("Hariyadhana premier league auction live", two).map((a) => a.code), ["aaaaaaaaaaaa", "eeeeeeeeeeee"]);
+});
+
+test("the list is read only for a question that could name one auction", () => {
+  for (const q of ["Hariyadhana premier league auction live", "yuva auction link", "saraf auction"]) assert.ok(namesAnAuction(q), q);
+  for (const q of ["auction", "Do auction", "auction live", "premier league auction", "cricket auction 2026", "watch auction"]) assert.ok(!namesAnAuction(q), q);
+});
+
+test("a found auction is answered with its own page and how it stands", () => {
+  const a = namedAuctionAnswer(auctionsNamed("Hariyadhana premier league auction live", LIST));
+  assert.equal(a.card.href, "/auction/aaaaaaaaaaaa");
+  assert.equal(a.card.name, "HARIYADHANA PREMIER LEAGUE");
+  assert.equal(a.reply, "Here it is: HARIYADHANA PREMIER LEAGUE, live now · 40 of 140 players sold. Open it below to follow it live.");
+  assert.equal(a.card.tagline, "Live now · 40 of 140 players sold");
+  assert.equal(namedAuctionAnswer([LIST[1]]).reply, "Here it is: YUVA BOX CRICKET LEAGUE - Season 17, not started yet. Open it below to follow it live.");
+  assert.match(namedAuctionAnswer([LIST[3]]).reply, /paused · 12 of 60 players sold/);
+  assert.match(namedAuctionAnswer([LIST[0], LIST[2]]).reply, /Also: Nashik Premier League \(finished\), on TapTurf's Auctions page\./);
+  for (const f of a.followups) assert.ok(auctionAsk(f, true), f);
+  for (const s of [a.reply, a.card.tagline, a.card.note]) {
+    assert.ok(!/book/i.test(s) && !s.includes("!") && !/[\u2013\u2014]/.test(s), s);
+    for (const re of BANNED_COPY) assert.ok(!re.test(s), `${re}: ${s}`);
+  }
 });
 
 // ── The model, for what the words miss ──────────────────────────────────

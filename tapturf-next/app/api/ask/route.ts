@@ -114,7 +114,8 @@ import {
 import { freeFiltersAsked, freeKeep } from "@/lib/ask/freeFilters";
 import { turfPlaysSport } from "@/lib/sports";
 import { ownerAnswer, ownerAsk, ownerText, ownerVenue } from "@/lib/ask/ownerHelp";
-import { auctionAnswer, auctionAsk } from "@/lib/ask/auctionHelp";
+import { auctionAnswer, auctionAsk, auctionsNamed, namedAuctionAnswer, namesAnAuction, type AuctionAnswer } from "@/lib/ask/auctionHelp";
+import { auctionBrowse } from "@/lib/auction/browse.server";
 
 // GET /api/ask?q=...&city=pune&lat=..&lng=..
 // One box, four intents: find a turf, find a game, compare venues,
@@ -406,7 +407,18 @@ export async function GET(req: Request) {
   // an answer ("is it free", "how many teams") asks about the same.
   const auctionKind = auctionAsk(q, history[history.length - 1]?.filters.auction_help === true);
   if (auctionKind) {
-    const answer = auctionAnswer(auctionKind);
+    // An auction the question names ("Hariyadhana premier league auction live", the site owner, 23 Dec 2026: "Train
+    // our ai to answer about auctions as well"): looked up among the auctions the Auctions page lists (public ones
+    // only, the page's own cached read), with a card to its page. A failed read is the usual answer.
+    let answer: AuctionAnswer = auctionAnswer(auctionKind);
+    if ((auctionKind === "start" || auctionKind === "join") && namesAnAuction(q)) {
+      try {
+        const found = auctionsNamed(q, (await auctionBrowse()).list);
+        if (found.length) answer = namedAuctionAnswer(found);
+      } catch {
+        /* the usual answer */
+      }
+    }
     ms.total = Date.now() - started;
     const body = {
       query: q,
@@ -427,7 +439,7 @@ export async function GET(req: Request) {
       tool: answer.card,
     };
     logFinish(supabase, logId, {
-      filters: { intent: "tool", tool: "auction", kind: answer.kind, ...(version === 10 ? { _router: 10 } : {}), ...(choice.eval ? { _eval: true } : {}), _src: "auction", _t: ms },
+      filters: { intent: "tool", tool: "auction", kind: answer.kind, ...("found" in answer ? { found: answer.found } : {}), ...(version === 10 ? { _router: 10 } : {}), ...(choice.eval ? { _eval: true } : {}), _src: "auction", _t: ms },
       results: 1,
       ms: Date.now() - started,
       source: "keywords",
