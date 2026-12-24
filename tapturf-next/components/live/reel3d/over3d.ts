@@ -57,15 +57,22 @@ type Ground = {
   /** "tennis" or "leather". */
   ball: "tennis" | "leather";
   underarm: boolean;
+  /**
+   * Over arm from a standing start, no run-up (the site owner, 24 Dec 2026: "Over arm means standing and bowling"):
+   * box and gully over arm, and box or gully with no bowling style saved (as turf cricket mostly is played). The
+   * "proper" kinds and the open ground keep a full run-up.
+   */
+  standing: boolean;
 };
 
 function groundFor(kind: MatchKind | null): Ground {
   const g = kind ? groundOf(kind) : "box";
   const ball: Ground["ball"] = kind === "open-cork" || kind === "box-proper" || kind === "gully-proper" ? "leather" : "tennis";
   const underarm = kind === "box-underarm" || kind === "gully-underarm";
-  if (g === "open") return { kind: "open", halfX: 34, halfZ: 34, pitch: 20.12, netHeight: 0, ball, underarm };
-  if (g === "gully") return { kind: "gully", halfX: 6, halfZ: 26, pitch: 17, netHeight: 0, ball, underarm };
-  return { kind: "box", halfX: 11, halfZ: 17, pitch: 18, netHeight: 9, ball, underarm };
+  const standing = !underarm && (kind === null || kind === "box" || kind === "box-overarm" || kind === "gully" || kind === "gully-overarm");
+  if (g === "open") return { kind: "open", halfX: 34, halfZ: 34, pitch: 20.12, netHeight: 0, ball, underarm, standing: false };
+  if (g === "gully") return { kind: "gully", halfX: 6, halfZ: 26, pitch: 17, netHeight: 0, ball, underarm, standing };
+  return { kind: "box", halfX: 11, halfZ: 17, pitch: 18, netHeight: 9, ball, underarm, standing };
 }
 
 /* ------------------------------------------------------------------ */
@@ -998,8 +1005,8 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
         scene.add(b);
       }
   }
-  // The bowler's run-up, worn into the turf.
-  {
+  // The bowler's run-up, worn into the turf (none where the bowler bowls standing).
+  if (!g.standing) {
     const runTex = canvasTex(THREE, 64, 512, (c) => {
       c.clearRect(0, 0, 64, 512);
       for (let i = 0; i < 500; i++) {
@@ -1298,7 +1305,8 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
       else if (b.shot !== "leave" && b.shot !== "bowled") cues.push({ at: toReplay(T_HIT), k: "crack", power: 1, slow: true });
       continue;
     }
-    for (let t = T_RUN + 120; t < T_REL - 260; t += 300) cues.push({ at: S + t, k: "step", gain: 0.45 + (0.55 * (t - T_RUN)) / (T_REL - T_RUN) });
+    if (!g.standing) for (let t = T_RUN + 120; t < T_REL - 260; t += 300) cues.push({ at: S + t, k: "step", gain: 0.45 + (0.55 * (t - T_RUN)) / (T_REL - T_RUN) });
+    else cues.push({ at: S + T_REL - 240, k: "step", gain: 0.5 });
     cues.push({ at: S + T_REL - 150, k: "whoosh", ms: 240 });
     cues.push({ at: S + T_BOUNCE, k: "bounce" });
     if (b.shot === "loft") {
@@ -1447,12 +1455,24 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     // The runner backs up as the bowler bowls.
     if (!running && t > T_REL - 300 && t < T_HIT + 500 && p.runs === 0) runner.root.position.z = runnerHome.z + ease((t - T_REL + 300) / 700) * 1.1;
     // The bowler: run-up, delivery stride, release, follow-through.
-    const runFrom = -L - (g.underarm ? 5 : 9);
+    const runFrom = g.standing ? -L + 0.25 : -L - (g.underarm ? 5 : 9);
     const crease = -L + 0.85;
     const runK = clamp01((t - T_RUN) / (T_REL - 260 - T_RUN));
-    let bz = lerp(runFrom, crease - 0.6, ease(runK * 0.9 + runK * 0.1));
+    let bz = g.standing ? runFrom : lerp(runFrom, crease - 0.6, ease(runK * 0.9 + runK * 0.1));
     bowler.root.rotation.set(0, 0, 0);
-    if (t < T_REL - 260) {
+    if (g.standing && t < T_REL - 260) {
+      // Standing at the crease, ball in both hands at the chest; a look at the batter, then rocks back, side-on.
+      const rock = ease((t - (T_REL - 760)) / 500);
+      bowler.shoulderL.rotation.x = lerp(-0.7, -2.7, rock);
+      bowler.shoulderR.rotation.x = lerp(-0.7, 0.5, rock);
+      bowler.elbowL.rotation.x = lerp(-1.3, -0.2, rock);
+      bowler.elbowR.rotation.x = lerp(-1.3, -0.2, rock);
+      bowler.root.rotation.y = 0.75 * rock;
+      bowler.torso.rotation.x = -0.2 * rock;
+      bowler.hipL.rotation.x = -0.35 * rock;
+      bowler.kneeR.rotation.x = 0.25 * rock;
+      bz = runFrom - 0.2 * rock;
+    } else if (t < T_REL - 260) {
       runPose(bowler, (t - T_RUN) / 95, 0.6 + runK * 0.4);
       // The gather: a bound into the crease, turning side-on, the front arm going up.
       const gk = clamp01((t - (T_REL - 560)) / 300);
@@ -1465,7 +1485,7 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
       }
     } else {
       const d = clamp01((t - (T_REL - 260)) / 520);
-      bz = lerp(crease - 0.6, crease + 2.4, easeOut(d));
+      bz = g.standing ? lerp(runFrom - 0.2, crease + 0.9, easeOut(d)) : lerp(crease - 0.6, crease + 2.4, easeOut(d));
       // Side-on at the crease, chest-on through the release, straight again in the follow-through.
       if (!g.underarm) bowler.root.rotation.y = d < 0.55 ? lerp(0.75, -0.35, ease(d / 0.55)) : lerp(-0.35, 0, ease((d - 0.55) / 0.45));
       // The bowling arm: overarm windmill, or underarm.
@@ -1484,7 +1504,7 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
         const w2 = (t - T_HIT - 700) / 1000;
         bowler.root.rotation.y = b.shot === "loft" ? Math.PI : 0.3;
         runPose(bowler, w2 * 6, 0.3);
-        bz = crease + 2.4 - Math.min(2, w2 * 0.8);
+        bz = (g.standing ? crease + 0.9 : crease + 2.4) - Math.min(g.standing ? 0.8 : 2, w2 * 0.8);
       }
     }
     bowler.root.position.x = 0.55;
@@ -1694,6 +1714,12 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     }
     // The delivery: high behind the bowler, like television.
     const tv = () => {
+      if (g.standing) {
+        // A standing bowler: just over his shoulder, low, his action in the picture and the batter beyond.
+        const ease2 = ease(t / 2600) * 0.6;
+        set(v3(1.7, 2.5, -L - 6 + ease2), v3(0.2, 0.85, L - 0.5), 34);
+        return;
+      }
       // Inside the box, high behind the bowler's end, easing in a little as the bowler runs.
       const push2 = ease(t / 2600) * 1.2;
       const back = g.kind === "box" ? Math.min(7, g.halfZ - L - 0.8) : 11;
@@ -1765,8 +1791,8 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
       const a = clamp01((t - reveal - 150) / 300);
       c.save();
       c.globalAlpha = a;
-      k.panel(c, 48, 1378, W - 96, 74, 37, false);
-      k.line(c, ballWords(b), W / 2, 1426, { px: 30, weight: 700, color: "#f8fafc", align: "center", max: W - 160, min: 20 });
+      k.panel(c, 48, 1462, W - 96, 74, 37, false);
+      k.line(c, ballWords(b), W / 2, 1510, { px: 30, weight: 700, color: "#f8fafc", align: "center", max: W - 160, min: 20 });
       c.restore();
     }
     if (seg.replay) {
@@ -1879,7 +1905,7 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
   const scoreStrip = (c: Ctx, i: number, after: boolean) => {
     const b = reel.balls[i];
     const s = after ? b.after : b.before;
-    const y = 1480;
+    const y = 1560;
     // Bar.
     c.save();
     c.fillStyle = "rgba(6,10,20,0.86)";
