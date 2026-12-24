@@ -30,6 +30,7 @@ import { TOURNAMENT_LIVE_POLL_MS, TOURNAMENT_POLL_MS, TOURNAMENT_POLL_TIMEOUT_MS
 import { countStats, changeTournament, claimTournament, errorText, readTournament } from "./api";
 import { TournamentAwards, useAwardLeaders } from "./TournamentAwards";
 import { TournamentSummary, useTournamentSummary } from "./TournamentSummary";
+import { TournamentReelButton } from "./reel/TournamentReel";
 import { MatchActionsSheet, ScorerDesk } from "./MatchActions";
 import { SCORING_COPY, deskOf } from "@/lib/tournament/scoring";
 import { STATS_COUNT_COPY, countedLine } from "@/lib/stats/tournament";
@@ -482,16 +483,20 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
           <p className="min-w-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white/10 text-[11px] sm:text-[12px] font-bold text-accent-300 whitespace-nowrap">
             <Trophy className="hidden min-[360px]:block w-3.5 h-3.5 shrink-0" aria-hidden /> <span className="truncate">{formatLabel(t.settings)}{t.settings.kind ? ` · ${kindLabel(t.settings.kind)}` : ""}</span>
           </p>
+          <div className="flex shrink-0 items-center gap-2">
+            {/* The highlights reel, made on this phone (the site owner, 24 Dec 2026: "Can we make highlight reels for tournaments as well?"); once a match has a result. */}
+            <TournamentReelButton t={t} res={res} leaders={leaders} summary={summary.summary} over={over} logo={logo} />
           <button
-            type="button"
-            onClick={() => {
-              setOpen({ kind: "share" });
-              trackTool("tool_cta_clicked", TOOL, { href: "share" });
-            }}
-            className="press-tight shrink-0 inline-flex items-center gap-1.5 h-10 px-3.5 sm:px-4 rounded-full bg-white text-primary-900 text-[14px] font-bold hover:bg-accent-50"
-          >
-            <Share2 className="w-4 h-4" aria-hidden /> Share
-          </button>
+              type="button"
+              onClick={() => {
+                setOpen({ kind: "share" });
+                trackTool("tool_cta_clicked", TOOL, { href: "share" });
+              }}
+              className="press-tight shrink-0 inline-flex items-center gap-1.5 h-10 px-3.5 sm:px-4 rounded-full bg-white text-primary-900 text-[14px] font-bold hover:bg-accent-50"
+            >
+              <Share2 className="w-4 h-4" aria-hidden /> Share
+            </button>
+          </div>
         </div>
         <div className="relative mt-3 flex items-center gap-3 sm:gap-4">
           <EventLogo kind="tournament" code={code} v={logo} name={t.name} size={72} sizeClass="h-14 w-14 sm:h-[72px] sm:w-[72px]" />
