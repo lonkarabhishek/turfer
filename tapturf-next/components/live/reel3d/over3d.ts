@@ -197,8 +197,9 @@ function planBall(g: Ground, b: ReelBall, i: number, fielders: V3[], catcherIdx:
     if (four) stopD = wallD;
     const target = v3(contact.x + dir.x * Math.min(stopD, wallD), 0.036, contact.z + dir.z * Math.min(stopD, wallD));
     const near = nearest(target);
-    const chaseAt = T_HIT + (four ? 1600 : Math.max(900, (near.d / 6.5) * 1000 + 300));
     const tStop = four ? (v0 - Math.sqrt(Math.max(0, v0 * v0 - 2 * decel * wallD))) / decel : stopS;
+    // The fielder reaches it as it slows to a stop (and dives the last strides), never before it is there.
+    const chaseAt = T_HIT + (four ? 1600 : Math.max(900, tStop * 1000 * 0.9, (near.d / 6.5) * 1000 + 300));
     const path = (t: number) => {
       const s = after(t);
       const sd = Math.min(s, tStop);
@@ -264,7 +265,7 @@ function deliveryAt(g: Ground, t: number): V3 {
 /* ------------------------------------------------------------------ */
 
 
-type Look = { shirt: string; pants: string; skin: string; head: "helmet" | "cap" | "hat"; cap: string; pads?: boolean; gloves?: boolean; bat?: boolean; seed: number };
+type Look = { shirt: string; pants: string; skin: string; head: "helmet" | "cap" | "hat"; cap: string; pads?: boolean; gloves?: boolean; keeper?: boolean; bat?: boolean; seed: number };
 
 /** Textures the figures share: faces, jerseys (with a name and number on the back), made once each. */
 type Kit = { face: (skin: string, seed: number) => T.Texture; jersey: (color: string, name: string | null, number: number | null) => T.Material };
@@ -291,9 +292,27 @@ function makeKit(THREE: Three): Kit {
           c.fillStyle = "#1b120c";
           c.fillRect(0, 0, 256, 30 + (seed % 3) * 3);
           if (seed % 3 === 0) {
+            // Stubble.
             c.fillStyle = shade(skin, 0.72);
             c.beginPath();
             c.ellipse(x, 96, 30, 18, 0, 0, Math.PI * 2);
+            c.fill();
+          } else if (seed % 5 === 2) {
+            // A full beard.
+            c.fillStyle = "#1b120c";
+            c.beginPath();
+            c.ellipse(x, 100, 33, 22, 0, 0, Math.PI * 2);
+            c.fill();
+            c.fillStyle = skin;
+            c.beginPath();
+            c.ellipse(x, 86, 10, 5, 0, 0, Math.PI * 2);
+            c.fill();
+          }
+          if (seed % 4 === 1) {
+            // A moustache.
+            c.fillStyle = "#1b120c";
+            c.beginPath();
+            c.ellipse(x, 80, 13, 3.5, 0, 0, Math.PI * 2);
             c.fill();
           }
           for (const dx of [-15, 15]) {
@@ -417,8 +436,22 @@ function makeRig(THREE: Three, look: Look, mats: Map<string, T.Material>, kit: K
   };
   /** A limb segment hanging down from its joint: wider at the top. */
   const limb = (rTop: number, rBot: number, len: number, m: T.Material, from = 0) => mesh(new THREE.CylinderGeometry(rTop, rBot, len, 12), m, 0, -from - len / 2);
+  /** A limb with a muscle's swell (a lathe): widest at `bulge` of the way down, as a biceps, a forearm or a calf is. */
+  const muscle = (rTop: number, rMid: number, rBot: number, len: number, m: T.Material, from = 0, bulge = 0.35) => {
+    const pts = [
+      [rBot * 0.85, -len],
+      [rBot, -len * 0.93],
+      [lerp(rMid, rBot, 0.55), -len * (bulge + (1 - bulge) * 0.55)],
+      [rMid, -len * bulge],
+      [lerp(rTop, rMid, 0.5), -len * bulge * 0.45],
+      [rTop, -len * 0.04],
+      [rTop * 0.85, 0],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    return mesh(new THREE.LatheGeometry(pts, 14), m, 0, -from, 0);
+  };
   const group = () => new THREE.Group();
   const skinM = mat(look.skin, 0.62);
+  const trimM = mat("#f8fafc", 0.6);
   const pantsM = mat(look.pants, 0.8);
   const shirtM = kit.jersey(look.shirt, null, null);
   // Sleeves and shoulders: the jersey's colour, without its print.
@@ -447,6 +480,11 @@ function makeRig(THREE: Three, look: Look, mats: Map<string, T.Material>, kit: K
   torso.add(shirt);
   for (const sx of [-1, 1]) torso.add(mesh(new THREE.SphereGeometry(0.07, 12, 10), sleeveM, 0.18 * sx, 0.465, 0));
   torso.add(mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.12, 12), skinM, 0, 0.6, 0));
+  // The collar.
+  const collar = mesh(new THREE.TorusGeometry(0.058, 0.012, 6, 18), trimM, 0, 0.56, 0);
+  collar.rotation.x = Math.PI / 2;
+  collar.scale.set(1.1, 0.8, 1);
+  torso.add(collar);
   const head = group();
   head.position.y = 0.75;
   torso.add(head);
@@ -455,6 +493,12 @@ function makeRig(THREE: Three, look: Look, mats: Map<string, T.Material>, kit: K
   skull.scale.set(0.92, 1.1, 1);
   head.add(skull);
   for (const sx of [-1, 1]) head.add(mesh(new THREE.SphereGeometry(0.024, 8, 6), skinM, 0.095 * sx, 0, 0));
+  // Hair, showing round the cap or helmet: short, fuller or cropped by the player.
+  const hairLen = [1, 1.06, 0.97][look.seed % 3];
+  const hair = mesh(new THREE.SphereGeometry(0.108, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), mat(["#120c08", "#1f140c", "#2a1a10"][look.seed % 3], 0.85), 0, 0.012, -0.014);
+  hair.scale.set(0.96 * hairLen, 1.1 * hairLen, 1.03 * hairLen);
+  hair.rotation.x = -0.35;
+  head.add(hair);
   const nose = mesh(new THREE.ConeGeometry(0.016, 0.04, 8), skinM, 0, -0.005, 0.105);
   nose.rotation.x = Math.PI / 2;
   head.add(nose);
@@ -486,31 +530,52 @@ function makeRig(THREE: Three, look: Look, mats: Map<string, T.Material>, kit: K
     if (look.head !== "hat") brim.scale.set(1, 1, 0.75);
     head.add(brim);
   }
+  /** A hand: a palm, four fingers and a thumb; batting gloves are padded white with a band, a keeper's big and webbed. */
+  const makeHand = (side: 1 | -1) => {
+    const h = group();
+    h.position.y = -0.27;
+    const glove = look.gloves;
+    const big = look.keeper ? 1.35 : glove ? 1.15 : 1;
+    const m = glove ? mat(look.keeper ? "#f3e3c3" : "#f8fafc", 0.7) : skinM;
+    const palm = mesh(new THREE.BoxGeometry(0.062 * big, 0.07 * big, 0.03 * big), m, 0, -0.02, 0.004);
+    h.add(palm);
+    if (glove && !look.keeper) h.add(mesh(new THREE.BoxGeometry(0.064 * big, 0.022, 0.033 * big), mat(look.shirt, 0.6), 0, 0.0, 0.004));
+    for (let f = 0; f < 4; f++) {
+      const finger = mesh(new THREE.CapsuleGeometry(0.0095 * big, 0.04 * big, 3, 6), m, (-0.022 + f * 0.0147) * big, -0.075 * big, 0.006);
+      finger.rotation.x = 0.35 + f * 0.05;
+      h.add(finger);
+    }
+    const thumb = mesh(new THREE.CapsuleGeometry(0.0105 * big, 0.032 * big, 3, 6), m, -0.034 * side * big, -0.03, 0.014);
+    thumb.rotation.z = 0.7 * side;
+    h.add(thumb);
+    return h;
+  };
   const arm = (side: 1 | -1) => {
     const shoulder = group();
     shoulder.position.set(0.21 * side, 0.46, 0);
-    shoulder.add(limb(0.062, 0.055, 0.14, sleeveM));
-    shoulder.add(limb(0.048, 0.04, 0.15, skinM, 0.13));
+    shoulder.add(limb(0.064, 0.058, 0.13, sleeveM));
+    const trim = mesh(new THREE.TorusGeometry(0.058, 0.007, 4, 14), trimM, 0, -0.13, 0);
+    trim.rotation.x = Math.PI / 2;
+    shoulder.add(trim);
+    shoulder.add(muscle(0.05, 0.054, 0.04, 0.17, skinM, 0.12, 0.42));
     const elbow = group();
     elbow.position.y = -0.29;
     shoulder.add(elbow);
     elbow.add(mesh(new THREE.SphereGeometry(0.041, 10, 8), skinM));
-    elbow.add(limb(0.04, 0.03, 0.24, skinM));
-    const hand = mesh(new THREE.SphereGeometry(1, 12, 10), look.gloves ? mat("#f1f5f9", 0.7) : skinM, 0, -0.28, 0.005);
-    hand.scale.set(look.gloves ? 0.05 : 0.036, look.gloves ? 0.065 : 0.05, look.gloves ? 0.045 : 0.025);
-    elbow.add(hand);
+    elbow.add(muscle(0.042, 0.046, 0.029, 0.24, skinM, 0, 0.28));
+    elbow.add(makeHand(side));
     return { shoulder, elbow };
   };
   const leg = (side: 1 | -1) => {
     const hip = group();
     hip.position.set(0.095 * side, 0, 0);
     hips.add(hip);
-    hip.add(limb(0.085, 0.064, 0.43, pantsM));
+    hip.add(muscle(0.09, 0.092, 0.063, 0.44, pantsM, 0, 0.3));
     const knee = group();
     knee.position.y = -0.46;
     hip.add(knee);
     knee.add(mesh(new THREE.SphereGeometry(0.062, 10, 8), pantsM));
-    knee.add(limb(0.06, 0.044, 0.42, pantsM));
+    knee.add(muscle(0.058, 0.066, 0.042, 0.43, pantsM, 0, 0.28));
     if (look.pads) {
       // Batting pads: the shin guard with its ridges and the knee roll.
       const padM = mat("#f8fafc", 0.55);
@@ -558,6 +623,9 @@ function makeRig(THREE: Three, look: Look, mats: Map<string, T.Material>, kit: K
   } else {
     torso.add(L.shoulder, R.shoulder);
   }
+  // No two the same build: height and shoulders by the player.
+  root.scale.setScalar(0.94 + hash(look.seed * 3.1) * 0.12);
+  torso.scale.x = 0.94 + hash(look.seed * 5.7) * 0.14;
   return { root, hips, torso, shirt, head, shoulderL: L.shoulder, shoulderR: R.shoulder, elbowL: L.elbow, elbowR: R.elbow, hipL: lL.hip, hipR: lR.hip, kneeL: lL.knee, kneeR: lR.knee, swing, bat };
 }
 
@@ -745,8 +813,32 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
       c.fillStyle = `rgba(0,0,0,${0.03 + hash(i + 50) * 0.05})`;
       c.fillRect(hash(i + 51) * 128, hash(i + 52) * 1024, 2, 2);
     }
-    c.fillStyle = "rgba(255,255,255,0.92)";
     const zToY = (z: number) => ((z + L + 1.6) / (g.pitch + 3.2)) * 1024;
+    // Wear: scuffed patches round both creases, footmarks, ball marks on a good length.
+    const worn = g.kind === "box" ? "128,118,74" : g.kind === "open" ? "150,120,80" : "40,40,44";
+    for (const end of [-1, 1])
+      for (let i = 0; i < 320; i++) {
+        const yy = zToY(end * (L - 1.0)) + (hash(i + end * 17) - 0.5) * 170;
+        const xx = 64 + (hash(i * 3 + end * 5) - 0.5) * 80;
+        c.fillStyle = `rgba(${worn},${0.12 + hash(i + 9) * 0.3})`;
+        c.beginPath();
+        c.ellipse(xx, yy, 3 + hash(i + 5) * 7, 2 + hash(i + 6) * 5, hash(i + 7) * 3, 0, Math.PI * 2);
+        c.fill();
+      }
+    for (let i = 0; i < 40; i++) {
+      const end = i % 2 ? 1 : -1;
+      c.fillStyle = "rgba(20,30,20,0.35)";
+      c.beginPath();
+      c.ellipse(64 + (hash(i + 70) - 0.5) * 60, zToY(end * (L - 1.4)) + (hash(i + 71) - 0.5) * 90, 5, 9, 0.2, 0, Math.PI * 2);
+      c.fill();
+    }
+    for (let i = 0; i < 60; i++) {
+      c.fillStyle = "rgba(25,35,25,0.45)";
+      c.beginPath();
+      c.arc(64 + (hash(i + 90) - 0.5) * 30, zToY(L - 4.2 - hash(i + 91) * 2.4), 1.6, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.fillStyle = "rgba(255,255,255,0.92)";
     for (const end of [-1, 1]) {
       const crease = end * (L - 1.22);
       c.fillRect(0, zToY(crease) - 2, 128, 4);
@@ -856,6 +948,30 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     rail(g.halfZ * 2, -g.halfX, 0, Math.PI / 2);
     rail(g.halfZ * 2, g.halfX, 0, Math.PI / 2);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) towers.push(v3(sx * (g.halfX + 3), 15, sz * (g.halfZ + 2)));
+    for (const sx of [-1, 1]) towers.push(v3(sx * (g.halfX + 3), 15, 0));
+    // TapTurf banners on the nets, low down.
+    const banner = canvasTex(THREE, 1024, 128, (c) => {
+      c.fillStyle = "#0b3b2e";
+      c.fillRect(0, 0, 1024, 128);
+      c.fillStyle = "#f8fafc";
+      c.font = "bold 72px sans-serif";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillText("TapTurf", 300, 66);
+      c.font = "bold 40px sans-serif";
+      c.fillStyle = "#facc15";
+      c.fillText("tapturf.in", 760, 68);
+    });
+    const bannerAt = (x: number, z: number, ry: number, w2: number) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w2, w2 / 8), new THREE.MeshStandardMaterial({ map: banner, roughness: 0.8 }));
+      m.position.set(x, 0.75, z);
+      m.rotation.y = ry;
+      scene.add(m);
+    };
+    bannerAt(-4.5, g.halfZ - 0.05, Math.PI, 7);
+    bannerAt(4.5, g.halfZ - 0.05, Math.PI, 7);
+    bannerAt(g.halfX - 0.05, -6, -Math.PI / 2, 8);
+    bannerAt(-g.halfX + 0.05, 6, Math.PI / 2, 8);
   } else if (g.kind === "open") {
     const rope = new THREE.Mesh(new THREE.TorusGeometry(g.halfX - 1, 0.07, 6, 128), new THREE.MeshStandardMaterial({ color: "#f8fafc" }));
     rope.rotation.x = Math.PI / 2;
@@ -882,6 +998,78 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
         scene.add(b);
       }
   }
+  // The bowler's run-up, worn into the turf.
+  {
+    const runTex = canvasTex(THREE, 64, 512, (c) => {
+      c.clearRect(0, 0, 64, 512);
+      for (let i = 0; i < 500; i++) {
+        c.fillStyle = `rgba(${g.kind === "box" ? "110,120,70" : "120,100,60"},${0.08 + hash(i + 300) * 0.22})`;
+        c.fillRect(32 + (hash(i + 301) - 0.5) * 44 * (0.4 + (i % 512) / 900), hash(i + 302) * 512, 3, 5);
+      }
+    });
+    const run = new THREE.Mesh(new THREE.PlaneGeometry(1.6, g.underarm ? 6 : 10), new THREE.MeshStandardMaterial({ map: runTex, transparent: true, roughness: 1, depthWrite: false }));
+    run.rotation.x = -Math.PI / 2;
+    run.position.set(0.5, 0.012, -L - 1.6 - (g.underarm ? 3 : 5));
+    scene.add(run);
+  }
+  // The LED scoreboard behind the batter's end: the real score, drawn again when it changes.
+  const boardCanvas = document.createElement("canvas");
+  boardCanvas.width = 1024;
+  boardCanvas.height = 384;
+  const boardTex = new THREE.CanvasTexture(boardCanvas);
+  boardTex.colorSpace = THREE.SRGBColorSpace;
+  let boardKey = "";
+  if (g.kind !== "gully") {
+    const bz = (g.kind === "box" ? g.halfZ : g.halfX) + 3.5;
+    const poleM = new THREE.MeshStandardMaterial({ color: "#1f2937", metalness: 0.5, roughness: 0.5 });
+    for (const sx of [-1, 1]) {
+      const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 6.2, 8), poleM);
+      pl.position.set(sx * 3.6, 3.1, bz);
+      scene.add(pl);
+    }
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(8.6, 3.4, 0.35), poleM);
+    frame.position.set(0, 7.3, bz);
+    scene.add(frame);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 3.08), new THREE.MeshBasicMaterial({ map: boardTex, toneMapped: false }));
+    face.position.set(0, 7.3, bz - 0.19);
+    face.rotation.y = Math.PI;
+    scene.add(face);
+  }
+  const drawBoard = (b: ReelBall, after: boolean, upTo: number) => {
+    const sc = after ? b.after : b.before;
+    const st = after ? b.strikerLine : b.strikerBefore;
+    const ns = after ? b.nonStrikerLine : b.nonStrikerBefore;
+    const bw = after ? b.bowlerLine : b.bowlerBefore;
+    const chips = reel.balls.slice(0, upTo).map((x) => x.chip);
+    const key = `${sc.runs}/${sc.wickets}/${sc.overs}/${b.striker}/${st.runs}/${chips.join("")}`;
+    if (key === boardKey) return;
+    boardKey = key;
+    const c = boardCanvas.getContext("2d")!;
+    c.fillStyle = "#05070a";
+    c.fillRect(0, 0, 1024, 384);
+    const led = (text: string, x: number, y: number, px: number, color: string, align: CanvasTextAlign = "left") => {
+      c.font = `bold ${px}px monospace`;
+      c.textAlign = align;
+      c.fillStyle = color;
+      c.shadowColor = color;
+      c.shadowBlur = 14;
+      c.fillText(text, x, y);
+      c.shadowBlur = 0;
+    };
+    led(teamShort(reel.batting.name), 40, 110, 84, "#38bdf8");
+    led(`${sc.runs}-${sc.wickets}`, 330, 112, 110, "#fbbf24");
+    led(`OVERS ${sc.overs}`, 984, 100, 56, "#f8fafc", "right");
+    led(`${b.striker.toUpperCase().slice(0, 16)} ${st.runs}*(${st.balls})`, 40, 210, 50, "#f8fafc");
+    led(`${b.nonStriker.toUpperCase().slice(0, 16)} ${ns.runs}(${ns.balls})`, 40, 272, 44, "#cbd5e1");
+    led(`${b.bowler.toUpperCase().slice(0, 14)} ${bw.wickets}-${bw.runs}`, 984, 210, 44, "#f8fafc", "right");
+    led(`THIS OVER ${chips.map((x) => (x === "." ? "0" : x)).join(" ")}`, 984, 272, 40, "#fbbf24", "right");
+    if (after && b.runRate !== null) led(`RUN RATE ${b.runRate.toFixed(2)}`, 40, 346, 38, "#86efac");
+    // The LED dots.
+    c.fillStyle = "rgba(0,0,0,0.35)";
+    for (let y = 0; y < 384; y += 6) c.fillRect(0, y, 1024, 2);
+    for (let x = 0; x < 1024; x += 6) c.fillRect(x, 0, 2, 384);
+    boardTex.needsUpdate = true;
+  };
   for (const tw of towers) {
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.25, tw.y, 8), new THREE.MeshStandardMaterial({ color: "#3b4452", metalness: 0.5, roughness: 0.4 }));
     mast.position.set(tw.x, tw.y / 2, tw.z);
@@ -911,7 +1099,7 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
   const striker = makeRig(THREE, { shirt: bat, pants: pantsBat, skin: skin(1), head: "helmet", cap: dark(bat, 0.55), pads: true, gloves: true, bat: true, seed: 1 }, mats, kit);
   const runner = makeRig(THREE, { shirt: bat, pants: pantsBat, skin: skin(2), head: "helmet", cap: dark(bat, 0.55), pads: true, gloves: true, bat: true, seed: 2 }, mats, kit);
   const bowler = makeRig(THREE, { shirt: bowl, pants: pantsBowl, skin: skin(3), head: "cap", cap: dark(bowl, 0.5), seed: 3 }, mats, kit);
-  const keeper = makeRig(THREE, { shirt: bowl, pants: pantsBowl, skin: skin(4), head: "helmet", cap: dark(bowl, 0.5), pads: true, gloves: true, seed: 4 }, mats, kit);
+  const keeper = makeRig(THREE, { shirt: bowl, pants: pantsBowl, skin: skin(4), head: "helmet", cap: dark(bowl, 0.5), pads: true, gloves: true, keeper: true, seed: 4 }, mats, kit);
   const umpire = makeRig(THREE, { shirt: "#f8fafc", pants: "#111827", skin: skin(5), head: "hat", cap: "#f8fafc", seed: 5 }, mats, kit);
   const spots = fieldSpots(g, reel.playersPerSide - 2);
   const fielders = spots.map((_, j) => makeRig(THREE, { shirt: bowl, pants: pantsBowl, skin: skin(10 + j), head: "cap", cap: dark(bowl, 0.5), seed: 10 + j }, mats, kit));
@@ -922,6 +1110,117 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
   fielders.forEach((f, j) => (f.shirt.material = kit.jersey(bowl, null, 2 + ((j * 7) % 60))));
   keeper.shirt.material = kit.jersey(bowl, null, 77);
   for (const r of [striker, runner, bowler, keeper, umpire, ...fielders]) scene.add(r.root);
+
+  // Outside the nets: the batting side's bench and the people watching, drawn as one batch per body part.
+  type Fan = { x: number; z: number; ry: number; seat: number; team: boolean; delay: number; keen: number };
+  const fans: Fan[] = [];
+  if (g.kind !== "gully") {
+    const side = g.kind === "box" ? g.halfX : g.halfX + 2;
+    // The bench: the batting side, waiting to bat.
+    for (let i = 0; i < Math.max(2, reel.playersPerSide - 2); i++) fans.push({ x: side + 2.1, z: -3.6 + i * 1.05, ry: -Math.PI / 2, seat: 0.46, team: true, delay: hash(i + 400) * 250, keen: 1 });
+    // Two rows of chairs, and a few standing at the far end.
+    for (const [row, xo] of [
+      [0, 4.3],
+      [1, 5.7],
+    ] as const)
+      for (let z = -14; z <= 14; z += 1.2) {
+        const k2 = hash(z * 7 + row * 31);
+        if (k2 < 0.3 || Math.abs(z) < 4.5) continue;
+        fans.push({ x: side + xo, z: z + (k2 - 0.5) * 0.3, ry: -Math.PI / 2, seat: 0.46 + row * 0.3, team: false, delay: k2 * 400, keen: 0.4 + k2 * 0.6 });
+      }
+    const back = (g.kind === "box" ? g.halfZ : g.halfX) + 1.8;
+    for (let x = -7; x <= 7; x += 1.4) if (hash(x * 13) > 0.35) fans.push({ x: x + 0.2, z: back, ry: Math.PI, seat: 0, team: false, delay: hash(x) * 300, keen: 0.5 + hash(x + 1) * 0.5 });
+  }
+  const nF = fans.length;
+  const part = (geo: T.BufferGeometry) => {
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.8 }), Math.max(1, nF));
+    m.castShadow = true;
+    m.count = nF;
+    scene.add(m);
+    return m;
+  };
+  const fTorso = part(new THREE.CapsuleGeometry(0.17, 0.3, 4, 10));
+  const fHead = part(new THREE.SphereGeometry(0.11, 12, 10));
+  const fHair = part(new THREE.SphereGeometry(0.115, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55));
+  const fThigh = part(new THREE.BoxGeometry(0.3, 0.13, 0.44));
+  const fShin = part(new THREE.BoxGeometry(0.28, 0.46, 0.12));
+  const fArmL = part(new THREE.CapsuleGeometry(0.045, 0.42, 3, 8));
+  const fArmR = part(new THREE.CapsuleGeometry(0.045, 0.42, 3, 8));
+  const shirts = ["#ef4444", "#f8fafc", "#0ea5e9", "#facc15", "#111827", "#a855f7", "#22c55e", "#f97316", "#64748b"];
+  const col = new THREE.Color();
+  fans.forEach((f, i) => {
+    const shirt = f.team ? bat : shirts[Math.floor(hash(i + 500) * shirts.length)];
+    fTorso.setColorAt(i, col.set(shirt));
+    fArmL.setColorAt(i, col.set(shirt));
+    fArmR.setColorAt(i, col.set(shirt));
+    fHead.setColorAt(i, col.set(skin(i + 30)));
+    fHair.setColorAt(i, col.set(f.team && i % 3 === 0 ? dark(bat, 0.5) : "#140d08"));
+    const pants = f.team ? "#e8e4da" : ["#1e293b", "#334155", "#1f2937", "#57534e"][i % 4];
+    fThigh.setColorAt(i, col.set(pants));
+    fShin.setColorAt(i, col.set(f.team && i < 2 ? "#f8fafc" : pants));
+  });
+  // Benches and chairs.
+  {
+    const seatM = new THREE.MeshStandardMaterial({ color: "#475569", roughness: 0.7 });
+    const benchOf = fans.filter((f) => f.team);
+    if (benchOf.length) {
+      const b0 = benchOf[0];
+      const len = (benchOf.length - 1) * 1.05 + 1.2;
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, len), seatM);
+      bench.position.set(b0.x + 0.05, 0.42, b0.z + (len - 1.2) / 2);
+      bench.castShadow = true;
+      scene.add(bench);
+    }
+    const chairM = new THREE.MeshStandardMaterial({ color: "#1d4ed8", roughness: 0.6 });
+    for (const f of fans)
+      if (!f.team && f.seat > 0) {
+        const ch = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.46), chairM);
+        ch.position.set(f.x + 0.06, f.seat - 0.04, f.z);
+        scene.add(ch);
+      }
+  }
+  const dummy = new THREE.Object3D();
+  const fanBase = new THREE.Object3D();
+  /** Everyone outside, for a moment: how much they are up on their feet, arms up, clapping, jumping. */
+  const poseFans = (mood: { stand: number; raise: number; clap: number; jump: number; teamDown: boolean }, t: number) => {
+    fans.forEach((f, i) => {
+      const lag = clamp01((t - f.delay) / 300);
+      const stand = f.seat === 0 ? 1 : mood.stand * f.keen * lag * (f.team && mood.teamDown ? 0 : 1);
+      const raise = mood.raise * f.keen * lag * (f.team && mood.teamDown ? 0 : 1);
+      const jump = Math.max(0, Math.sin(t / 140 + i)) * 0.18 * mood.jump * f.keen * lag;
+      const clap = mood.clap * lag;
+      fanBase.position.set(f.x, 0, f.z);
+      fanBase.rotation.set(0, f.ry, 0);
+      fanBase.updateMatrix();
+      const hipsY = lerp(f.seat || 0.95, 0.95, stand) + jump;
+      const put = (m: T.InstancedMesh, x: number, y: number, z: number, rx: number, rz = 0) => {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(rx, 0, rz);
+        dummy.updateMatrix();
+        dummy.matrix.premultiply(fanBase.matrix);
+        m.setMatrixAt(i, dummy.matrix);
+      };
+      put(fTorso, 0, hipsY + 0.3, 0, (f.team && mood.teamDown ? 0.35 : 0) + (1 - stand) * 0.05);
+      const headDown = f.team && mood.teamDown ? 0.08 : 0;
+      put(fHead, 0, hipsY + 0.72 - headDown, headDown * 1.5, 0);
+      put(fHair, 0, hipsY + 0.745 - headDown, headDown * 1.5 - 0.01, -0.3);
+      // Seated, the thighs lie forward and the shins hang; standing, both are upright.
+      put(fThigh, 0, lerp(hipsY - 0.02, hipsY - 0.24, stand), lerp(0.2, 0, stand), lerp(0, Math.PI / 2, stand));
+      put(fShin, 0, lerp(0.23, hipsY - 0.7, stand), lerp(0.4, 0, stand), 0);
+      const up = raise * Math.PI * 0.92;
+      const clapA = clap * (0.9 + Math.sin(t / 70 + i) * 0.25);
+      // Arms turn at the shoulder: the capsule's middle sits along the arm from it.
+      const aa = Math.max(up, clapA * 1.3);
+      const dy = -Math.cos(aa) * 0.26;
+      const dz = Math.sin(aa) * 0.26;
+      put(fArmL, -0.22 + clapA * 0.08, hipsY + 0.56 + dy, 0.02 + dz, -aa, -0.12 - clapA * 0.3);
+      put(fArmR, 0.22 - clapA * 0.08, hipsY + 0.56 + dy, 0.02 + dz, -aa, 0.12 + clapA * 0.3);
+    });
+    for (const m of [fTorso, fHead, fHair, fThigh, fShin, fArmL, fArmR]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+  };
   const ballMat = new THREE.MeshStandardMaterial({ color: g.ball === "tennis" ? "#e7f23a" : "#b91c1c", roughness: 0.45, emissive: g.ball === "tennis" ? "#5a5f00" : "#3b0000", emissiveIntensity: 0.6 });
   const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), ballMat);
   ballMesh.castShadow = true;
@@ -961,6 +1260,7 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
   for (const p of plans) if (p.ball.shot === "loft" && p.i === replaySix) p.replayMs = 3800;
   // A milestone card follows the ball's own card: room for it.
   for (const p of plans) if (p.ball.milestone) p.ms += 2000;
+  for (const p of plans) if (p.ball.wicket) p.ms += 2200;
   const segs: { seg: Segment; start: number; ms: number }[] = [];
   let at = 0;
   const push = (seg: Segment, ms: number) => {
@@ -1029,7 +1329,12 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
   /** Who is where, at a ball's local time t. */
   const poseBall = (p: Plan, t: number) => {
     const b = p.ball;
-    for (const r of [striker, runner, bowler, keeper, umpire, ...fielders]) rest(r);
+    for (const r of [striker, runner, bowler, keeper, umpire, ...fielders]) {
+      rest(r);
+      r.root.position.y = 0;
+      r.root.rotation.x = 0;
+      r.root.rotation.z = 0;
+    }
     striker.shirt.material = backOf(bat, b.striker);
     runner.shirt.material = backOf(bat, b.nonStriker);
     bowler.shirt.material = backOf(bowl, b.bowler);
@@ -1072,26 +1377,58 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     striker.root.position.set(sPos.x, 0, sPos.z);
     runner.root.position.set(rPos.x, 0, rPos.z);
     if (!running) {
-      // The striker's stance, backlift and shot (the swing group turns around the chest).
+      // The striker's stance, backlift and shot (the swing group turns around the chest), styled by where it goes.
       const sw = striker.swing!;
       crouch(striker, 0.55);
       const back = ease((t - (T_HIT - 750)) / 450);
       const down = ease((t - (T_HIT - 180)) / 200);
       const thru = ease((t - T_HIT) / 380);
+      const style = b.shot === "loft" || b.shot === "skier" ? (Math.abs(b.angle) < 20 ? "straight" : b.angle > 0 ? "slog" : "insideOut") : null;
+      const big = style ? { straight: { lift: 2.15, follow: 2.95, tilt: 0, twist: 0.1, step: 0, low: 0, hips: 0.35 }, insideOut: { lift: 2.0, follow: 2.6, tilt: -0.38, twist: -0.8, step: 0.34, low: 0.04, hips: -0.5 }, slog: { lift: 1.9, follow: 2.3, tilt: 0.95, twist: 1.1, step: 0, low: 0.27, hips: 0.9 } }[style] : null;
       let phi = 0.15 + back * 1.9;
-      if (b.shot === "defend" || b.shot === "pad") phi = 0.15 + back * 0.7 - down * 0.95;
-      else if (b.shot === "leave") phi = 0.15 + back * 2.3;
-      else if (b.shot === "push") phi = phi - down * 2.05 - thru * 0.6;
-      else if (b.shot === "drive") phi = phi - down * 2.1 - thru * 1.6;
-      else phi = phi - down * 2.1 - thru * 2.6;
+      if (big) {
+        phi = 0.15 + back * big.lift - down * (big.lift + 0.15) - thru * big.follow;
+        sw.rotation.x = big.tilt * clamp01(back + thru);
+        sw.rotation.y = big.twist * thru;
+        // Footwork: inside-out steps away to leg; the slog sweep goes down on the back knee.
+        const stepK = ease((t - (T_HIT - 520)) / 300);
+        striker.root.position.x = sPos.x + big.step * stepK;
+        const lowK = ease((t - (T_HIT - 450)) / 300);
+        striker.hips.position.y -= big.low * lowK;
+        if (style === "slog") {
+          striker.kneeR.rotation.x = 0.55 + 1.1 * lowK;
+          striker.hipL.rotation.x = -0.3 - 0.6 * lowK;
+          striker.kneeL.rotation.x = 0.55 + 0.4 * lowK;
+        } else {
+          striker.hipL.rotation.x = -0.3 - 0.45 * stepK;
+          striker.kneeL.rotation.x = 0.55 + 0.15 * stepK;
+        }
+        striker.hips.rotation.y = big.hips * thru;
+        striker.torso.rotation.x = 0.25 - thru * 0.4;
+      } else {
+        if (b.shot === "defend" || b.shot === "pad") phi = 0.15 + back * 0.7 - down * 0.95;
+        else if (b.shot === "leave") phi = 0.15 + back * 2.3;
+        else if (b.shot === "push") phi = phi - down * 2.05 - thru * 0.6;
+        else if (b.shot === "drive") phi = phi - down * 2.1 - thru * 1.6;
+        else phi = phi - down * 2.1 - thru * 2.6;
+        sw.rotation.y = (b.shot === "drive" ? -0.5 : -0.3) * thru * Math.sign(b.angle || 1);
+        // Front foot stride for drives and blocks.
+        const stride = b.shot === "defend" || b.shot === "drive" || b.shot === "push" ? ease((t - (T_HIT - 400)) / 300) : 0;
+        striker.hipL.rotation.x = -0.55 * 0.55 - stride * 0.5;
+        striker.kneeL.rotation.x = 0.55 + stride * 0.2;
+        striker.hips.rotation.y = 0.2 * thru * Math.sign(b.angle || 1);
+        striker.torso.rotation.x = 0.25 - thru * 0.1;
+        if (b.shot === "leave") striker.torso.rotation.y = 0.4 * back;
+      }
       sw.rotation.z = -phi;
-      sw.rotation.y = (b.shot === "loft" || b.shot === "skier" ? -0.9 : -0.4) * thru * Math.sign(b.angle || 1);
-      // Front foot stride for drives and blocks; a big swing turns the hips.
-      const stride = b.shot === "defend" || b.shot === "drive" || b.shot === "push" ? ease((t - (T_HIT - 400)) / 300) : 0;
-      striker.hipL.rotation.x = -0.55 * 0.55 - stride * 0.5;
-      striker.kneeL.rotation.x = 0.55 + stride * 0.2;
-      striker.hips.rotation.y = (b.shot === "loft" || b.shot === "skier" ? 0.7 : 0.2) * thru * Math.sign(b.angle || 1);
-      striker.torso.rotation.x = 0.25 - thru * (b.shot === "loft" ? 0.35 : 0.1);
+      // A milestone: he turns to his bench and raises the bat.
+      if (b.milestone && t > p.cardAt + 1500) {
+        const k5 = ease((t - p.cardAt - 1500) / 500);
+        rest(striker);
+        striker.root.rotation.y = lerp(-Math.PI / 2, Math.PI / 2, k5);
+        sw.rotation.set(0, 0, -lerp(phi, Math.PI * 0.95, k5));
+        striker.head.rotation.x = -0.25 * k5;
+      }
       if (b.shot === "loft" && t > T_HIT + 600) {
         // Holds the pose, then watches it go.
         striker.head.rotation.x = -0.4;
@@ -1117,9 +1454,20 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     bowler.root.rotation.set(0, 0, 0);
     if (t < T_REL - 260) {
       runPose(bowler, (t - T_RUN) / 95, 0.6 + runK * 0.4);
+      // The gather: a bound into the crease, turning side-on, the front arm going up.
+      const gk = clamp01((t - (T_REL - 560)) / 300);
+      if (gk > 0 && !g.underarm) {
+        bowler.root.position.y = Math.sin(gk * Math.PI) * 0.3;
+        bowler.root.rotation.y = 0.75 * gk;
+        bowler.shoulderL.rotation.x = -2.8 * gk;
+        bowler.hipL.rotation.x = -0.9 * gk;
+        bowler.kneeR.rotation.x = 0.9 * gk;
+      }
     } else {
       const d = clamp01((t - (T_REL - 260)) / 520);
       bz = lerp(crease - 0.6, crease + 2.4, easeOut(d));
+      // Side-on at the crease, chest-on through the release, straight again in the follow-through.
+      if (!g.underarm) bowler.root.rotation.y = d < 0.55 ? lerp(0.75, -0.35, ease(d / 0.55)) : lerp(-0.35, 0, ease((d - 0.55) / 0.45));
       // The bowling arm: overarm windmill, or underarm.
       if (g.underarm) {
         bowler.shoulderR.rotation.x = lerp(1.3, -1.2, ease(d * 1.4));
@@ -1139,14 +1487,21 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
         bz = crease + 2.4 - Math.min(2, w2 * 0.8);
       }
     }
-    bowler.root.position.set(0.55, 0, bz);
+    bowler.root.position.x = 0.55;
+    bowler.root.position.z = bz;
     // The wicket: the bowler runs to the catcher and they celebrate together.
     // The keeper crouches until the ball is bowled.
-    keeper.root.position.set(0.1, 0, L + 2.2);
+    // The keeper: down until the ball passes, up with it, takes a leave, comes up to the stumps for a throw.
+    let kz = L + 2.2;
+    if (p.runs > 0) kz = lerp(L + 2.2, L + 0.75, ease((t - T_HIT - 500) / 600));
+    keeper.root.position.set(0.1, 0, kz);
     keeper.root.rotation.y = Math.PI;
-    crouch(keeper, t < T_HIT + 300 ? 0.95 : 0.4);
-    keeper.shoulderL.rotation.x = -1.2;
-    keeper.shoulderR.rotation.x = -1.2;
+    crouch(keeper, t < T_HIT + 220 ? 0.95 : lerp(0.95, 0.25, ease((t - T_HIT - 220) / 320)));
+    const takes = (b.shot === "leave" && t > T_HIT + 60) || (p.runs > 0 && p.chaser && t > p.chaser.at + 700);
+    keeper.shoulderL.rotation.x = takes ? -1.55 : -1.15;
+    keeper.shoulderR.rotation.x = takes ? -1.55 : -1.15;
+    keeper.shoulderL.rotation.z = -0.25;
+    keeper.shoulderR.rotation.z = 0.25;
     // The umpire behind the bowler's stumps.
     umpire.root.position.set(-0.6, 0, -L - 1.4);
     umpire.root.rotation.y = 0;
@@ -1159,12 +1514,42 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     }
     // Fielders: walk in with the bowler, the chaser goes to the ball.
     const walkIn = ease((t - T_RUN) / 2200) * 0.9;
+    // Who goes after a six: the fielder nearest where it lands.
+    let sixChaser = -1;
+    if (b.shot === "loft" && p.impact) {
+      let bd = Infinity;
+      spots.forEach((s2, j) => {
+        const d2 = Math.hypot(s2.x - p.impact!.p.x, s2.z - p.impact!.p.z);
+        if (d2 < bd) {
+          bd = d2;
+          sixChaser = j;
+        }
+      });
+    }
     spots.forEach((s, j) => {
       const f = fielders[j];
       const toMiddle = Math.hypot(s.x, s.z - L * 0.3) || 1;
       let pos = v3(s.x - (s.x / toMiddle) * walkIn, 0, s.z - ((s.z - L * 0.3) / toMiddle) * walkIn);
       f.root.rotation.y = Math.atan2(0 - pos.x, L - pos.z);
+      if (t > T_RUN && t < T_RUN + 2200) runPose(f, (t - T_RUN) / 150, 0.22);
       crouch(f, t > T_REL - 400 && t < T_HIT + 300 ? 0.45 : 0.15);
+      if (j === sixChaser && p.impact && t > T_HIT + 150) {
+        // Chases it to the net, then hands on head.
+        const to = v3(p.impact.p.x * 0.85, 0, p.impact.p.z * 0.85);
+        const k6 = clamp01((t - T_HIT - 150) / Math.max(300, p.impact.at + 250 - T_HIT - 150));
+        pos = mix3(pos, to, ease(k6));
+        rest(f);
+        if (k6 < 1) {
+          runPose(f, (t - T_HIT) / 90, 0.9);
+          f.root.rotation.y = Math.atan2(to.x - pos.x, to.z - pos.z);
+        } else {
+          f.shoulderL.rotation.x = -2.7;
+          f.shoulderR.rotation.x = -2.7;
+          f.elbowL.rotation.x = -2.1;
+          f.elbowR.rotation.x = -2.1;
+          f.root.rotation.y = Math.atan2(-pos.x, L - pos.z);
+        }
+      }
       if (p.chaser && p.chaser.idx === j && t > T_HIT + 150) {
         const startT = T_HIT + 150;
         const k2 = clamp01((t - startT) / Math.max(200, p.chaser.at - startT));
@@ -1184,25 +1569,56 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
             f.root.rotation.y = c2 * 3;
           }
         } else if (b.shot === "push") {
+          // Up from the dive, then the throw in.
           rest(f);
           crouch(f, 0.4);
           if (t > p.chaser.at + 250) f.shoulderR.rotation.x = lerp(-2.8, 0.4, ease((t - p.chaser.at - 250) / 300));
+        }
+        // The dive: the last few strides, full length to the side.
+        if (b.shot === "push") {
+          const dk = clamp01((t - (p.chaser.at - 420)) / 260) * (1 - clamp01((t - p.chaser.at - 50) / 280));
+          if (dk > 0) {
+            const sideSign = Math.sign((p.chaser.to.x - s.x) || 1);
+            f.root.rotation.z = -sideSign * 1.3 * ease(dk);
+            f.root.position.y = 0.05;
+            f.shoulderL.rotation.x = -2.9 * dk;
+            f.shoulderR.rotation.x = -2.9 * dk;
+          }
         }
       }
       f.root.position.x = pos.x;
       f.root.position.z = pos.z;
     });
-    if (b.wicket && b.shot === "skier" && t > p.doneAt + 300) {
-      // Teammates run in.
-      const target = p.chaser ? p.chaser.to : v3(0, 0, 0);
-      const k3 = ease((t - p.doneAt - 300) / 1400);
-      const bp = mix3(v3(0.55, 0, bz), v3(target.x - 1.2, 0, target.z - 1), k3);
-      rest(bowler);
-      if (k3 < 1) runPose(bowler, (t - p.doneAt) / 90, 0.9);
-      else armsUp(bowler, 1);
-      bowler.root.position.set(bp.x, 0, bp.z);
-      bowler.root.rotation.y = Math.atan2(target.x - bp.x, target.z - bp.z);
+    if (b.wicket && b.shot === "skier" && t > p.doneAt + 250 && p.chaser) {
+      // The whole side runs to the catcher and they go up together; the bowler comes in with his arms out.
+      const target = p.chaser.to;
+      const team = [bowler, keeper, ...fielders.filter((_, j) => j !== p.chaser!.idx)];
+      team.forEach((r, k) => {
+        const a2 = (k / team.length) * Math.PI * 2;
+        const spot = v3(target.x + Math.cos(a2) * 1.15, 0, target.z + Math.sin(a2) * 1.15);
+        const from = v3(r.root.position.x, 0, r.root.position.z);
+        const dist = Math.hypot(spot.x - from.x, spot.z - from.z);
+        const k3 = clamp01((t - p.doneAt - 250 - k * 60) / Math.max(400, (dist / 7) * 1000));
+        const at3 = mix3(from, spot, ease(k3));
+        rest(r);
+        if (k3 < 1) {
+          runPose(r, (t - p.doneAt) / 85 + k, 0.95);
+          r.root.rotation.y = Math.atan2(spot.x - at3.x, spot.z - at3.z);
+          if (r === bowler) {
+            r.shoulderL.rotation.z = -1.45;
+            r.shoulderR.rotation.z = 1.45;
+          }
+        } else {
+          armsUp(r, 1);
+          r.root.rotation.y = Math.atan2(target.x - at3.x, target.z - at3.z);
+          r.root.position.y = Math.max(0, Math.sin((t - p.doneAt) / 130 + k)) * 0.3;
+        }
+        r.root.position.x = at3.x;
+        r.root.position.z = at3.z;
+      });
     }
+    // The other batter applauds a milestone, bat raised.
+    if (b.milestone && t > p.cardAt + 1600 && runner.swing) runner.swing.rotation.z = -Math.PI * 0.9 + Math.sin(t / 90) * 0.15;
     // The ball.
     let bp: V3;
     if (t < T_REL) {
@@ -1364,9 +1780,95 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
       c.restore();
       return;
     }
+    // The ticker: the over so far, in the commentary's words, running along the top.
+    ticker(c, p.i, t > reveal, t);
+    // A card as the bowler runs in: the bowler, the batter on strike, the stand or the run rate (the scorecard's numbers).
+    if (t > 350 && t < 2700) statCard(c, p.i, t - 350);
     // The big moment.
     if (t > p.cardAt) bigCard(c, b, t - p.cardAt);
     if (b.milestone && t > p.cardAt + 1700) milestoneCard(c, b.milestone, t - p.cardAt - 1700);
+    if (b.fow && t > p.cardAt + 2000) fowCard(c, b, t - p.cardAt - 2000);
+  };
+
+  const fmtSr = (sr: number | null) => (sr === null ? "-" : sr.toFixed(2));
+  /** Which card a ball opens with: the bowler first, a new batter on strike, then the stand and the run rate. */
+  const cardFor = (i: number): { title: string; big: string; line: string } | null => {
+    const b = reel.balls[i];
+    const prev = reel.balls[i - 1];
+    const st = b.strikerStats.before;
+    if (i === 0) {
+      const bs = reel.bowlerStart;
+      const first = bs.overs === "0" || bs.overs === "0.0";
+      return { title: "BOWLING", big: b.bowler, line: first ? "His first over of the innings" : `${bs.wickets}-${bs.runs} (${bs.overs} ov)${bs.econ !== null ? ` · Econ ${bs.econ.toFixed(2)}` : ""}` };
+    }
+    if (i === reel.balls.length - 1 || (prev && prev.striker !== b.striker))
+      return { title: "ON STRIKE", big: b.striker, line: `${st.runs} (${st.balls}) · ${st.fours} four${st.fours === 1 ? "" : "s"} · ${st.sixes} six${st.sixes === 1 ? "" : "es"} · SR ${fmtSr(st.sr)}` };
+    if (i % 2 === 1) return { title: "PARTNERSHIP", big: `${b.partnership.before.runs} (${b.partnership.before.balls})`, line: `${b.striker} and ${b.nonStriker}` };
+    const rr = prev?.runRate ?? null;
+    const proj = prev?.projected ?? null;
+    if (rr === null) return null;
+    return { title: "RUN RATE", big: rr.toFixed(2), line: proj !== null ? `Projected score ${proj}` : `${reel.batting.name}` };
+  };
+
+  const statCard = (c: Ctx, i: number, t: number) => {
+    const card = cardFor(i);
+    if (!card) return;
+    const inK = easeOut(t / 350);
+    const outK = clamp01((t - 1950) / 400);
+    c.save();
+    c.globalAlpha = 1 - outK;
+    c.translate((1 - inK) * -620 - outK * 80, 0);
+    const y = 470;
+    c.fillStyle = "rgba(6,10,20,0.88)";
+    k.box(c, 40, y, 760, 180, 26);
+    c.fill();
+    c.fillStyle = card.title === "BOWLING" ? o.colors.bowling : o.colors.batting;
+    k.box(c, 40, y, 14, 180, 7);
+    c.fill();
+    k.spaced(c, card.title, 84, y + 48, 24, 6, k.gold(c, y + 48, 24), "left");
+    k.line(c, card.big, 84, y + 112, { px: 54, weight: 900, color: "#ffffff", max: 690, min: 26 });
+    k.line(c, card.line, 84, y + 158, { px: 28, weight: 700, color: k.SOFT, max: 690, min: 16 });
+    c.restore();
+  };
+
+  const ticker = (c: Ctx, i: number, revealed: boolean, t: number) => {
+    const done = reel.balls.slice(0, revealed ? i + 1 : i).filter((x) => x.commentary);
+    if (!done.length) return;
+    const text = done.map((x) => `${x.label}  ${x.commentary}`).join("     •     ");
+    c.save();
+    c.fillStyle = "rgba(6,10,20,0.7)";
+    c.fillRect(0, 124, W, 46);
+    c.fillStyle = o.colors.batting;
+    c.fillRect(0, 124, 190, 46);
+    k.spaced(c, "THIS OVER", 95, 156, 20, 4, "#ffffff", "center");
+    c.beginPath();
+    c.rect(196, 124, W - 196, 46);
+    c.clip();
+    c.font = k.font(24, 700);
+    // Still when it fits; otherwise it runs right to left, round and round, at 90 px a second.
+    const w2 = c.measureText(text).width + 120;
+    const scrolls = w2 - 120 > W - 230;
+    const x0 = scrolls ? 210 - ((t * 0.09) % w2) : 210;
+    k.line(c, text, x0, 156, { px: 24, weight: 700, color: "#e2e8f0" });
+    if (scrolls) k.line(c, text, x0 + w2, 156, { px: 24, weight: 700, color: "#e2e8f0" });
+    c.restore();
+  };
+
+  const fowCard = (c: Ctx, b: ReelBall, t: number) => {
+    if (t > 2000) return;
+    const a = clamp01(t / 300) * (1 - clamp01((t - 1700) / 300));
+    c.save();
+    c.globalAlpha = a;
+    c.fillStyle = "rgba(6,10,20,0.9)";
+    k.box(c, 70, 600, W - 140, 250, 40);
+    c.fill();
+    c.fillStyle = "#ef4444";
+    k.box(c, 70, 600, W - 140, 12, 6);
+    c.fill();
+    k.spaced(c, "FALL OF WICKET", W / 2, 670, 30, 8, k.gold(c, 670, 30), "center");
+    k.line(c, b.fow ?? "", W / 2, 745, { px: 44, weight: 900, color: "#ffffff", align: "center", max: W - 200, min: 22 });
+    k.line(c, `Partnership ${b.partnership.after.runs} (${b.partnership.after.balls})`, W / 2, 805, { px: 32, weight: 700, color: k.SOFT, align: "center" });
+    c.restore();
   };
 
   const teamShort = (name: string) => {
@@ -1536,6 +2038,31 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     c.restore();
   };
 
+  /** When a ball's result shows (the strip, the board): a six when it lands, a catch when it is held. */
+  const revealOf = (p: Plan) => (p.ball.wicket || p.ball.chip === "6" || p.ball.chip === "4" ? p.cardAt : T_HIT + 450);
+  /** How the people outside react at a ball's moment. */
+  const moodFor = (p: Plan, t: number) => {
+    const b = p.ball;
+    const win = (from: number, hold: number, rel: number) => (t < from ? 0 : t < from + hold ? clamp01((t - from) / 250) : 1 - clamp01((t - from - hold) / rel));
+    const m = { stand: 0, raise: 0, clap: 0, jump: 0, teamDown: false };
+    if (b.shot === "loft" && p.impact) {
+      const k2 = win(p.impact.at - 150, 2300, 700);
+      Object.assign(m, { stand: k2, raise: k2, jump: k2 });
+    } else if (b.shot === "skier") {
+      const ooh = t > T_HIT + 400 && t < p.doneAt ? 0.45 : 0;
+      const k2 = win(p.doneAt, 2800, 800);
+      Object.assign(m, { stand: Math.max(ooh, k2), raise: k2, jump: k2, teamDown: t > p.doneAt });
+    } else if (b.shot === "drive") {
+      const k2 = win(p.cardAt - 100, 1600, 600);
+      Object.assign(m, { stand: k2 * 0.6, raise: k2 * 0.5, clap: k2 * 0.5 });
+    } else if (b.shot === "push") m.clap = win(T_HIT + 900, 1000, 500) * 0.45;
+    if (b.milestone) {
+      const k2 = win(p.cardAt + 1700, 2600, 600);
+      m.stand = Math.max(m.stand, k2);
+      m.clap = Math.max(m.clap, k2);
+    }
+    return m;
+  };
   const draw = (ms: number) => {
     const m = Math.max(0, Math.min(totalMs - 1, ms));
     const s = segs.find((x) => m >= x.start && m < x.start + x.ms) ?? segs[segs.length - 1];
@@ -1546,7 +2073,12 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
       const local = s.seg.replay ? T_HIT - 650 + t * 0.42 : t;
       const ball = poseBall(p, local);
       cameraFor(p, local, s.seg.replay, ball);
+      poseFans(moodFor(p, local), local);
+      drawBoard(p.ball, s.seg.replay || local > revealOf(p), p.i + (s.seg.replay || local > revealOf(p) ? 1 : 0));
     } else {
+      const p0 = plans[s.seg.kind === "intro" ? 0 : plans.length - 1];
+      poseFans(s.seg.kind === "outro" ? { stand: 0.3, raise: 0, clap: 0.6, jump: 0, teamDown: false } : { stand: 0, raise: 0, clap: 0, jump: 0, teamDown: false }, t);
+      drawBoard(p0.ball, s.seg.kind === "outro", s.seg.kind === "outro" ? reel.balls.length : 0);
       // Intro: a drone sweep down onto the ground. Outro: hold high and wide.
       const p = plans[s.seg.kind === "intro" ? 0 : plans.length - 1];
       poseBall(p, s.seg.kind === "intro" ? 0 : p.ms - 1);

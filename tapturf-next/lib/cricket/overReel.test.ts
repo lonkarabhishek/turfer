@@ -30,6 +30,13 @@ test("the over's script is the scorecard's own: who, what and the score after ea
   // Each ball's "before" is the ball before's "after".
   for (let i = 1; i < o.balls.length; i++) assert.equal(o.balls[i].bowlerBefore.runs, o.balls[i - 1].bowlerLine.runs);
   assert.deepEqual(o.balls[3].strikerBefore, o.balls[2].strikerLine);
+  // The TV cards' numbers are the scorecard's: the fifty's sixes, the partnership the wicket ended, the fall of wicket.
+  const fifty = o.balls[4].strikerStats.after;
+  assert.deepEqual([fifty.runs, fifty.balls], [52, 17]);
+  assert.equal(fifty.sixes - o.balls[2].strikerStats.before.sixes, 3);
+  assert.equal(o.balls[5].fow, "60-1 (Vikram Shinde, 4.0 ov)");
+  assert.deepEqual(o.balls[5].partnership.after, { runs: 38, balls: 11 });
+  assert.ok(o.balls[5].runRate !== null);
 });
 
 test("the shots are animation, picked from the result alone and the same every time", () => {

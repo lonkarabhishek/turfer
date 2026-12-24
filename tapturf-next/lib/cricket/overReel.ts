@@ -42,6 +42,15 @@ export type ReelBall = {
   strikerLine: { runs: number; balls: number };
   nonStrikerLine: { runs: number; balls: number };
   bowlerLine: { wickets: number; runs: number; overs: string };
+  /** The striker's full line, before and after the ball: for the TV cards. */
+  strikerStats: { before: BatStats; after: BatStats };
+  /** The partnership at the crease, before and after (a wicket ends it: after is the one that ended). */
+  partnership: { before: { runs: number; balls: number }; after: { runs: number; balls: number } };
+  /** Run rate after the ball, and the projected total (the scorecard's own). */
+  runRate: number | null;
+  projected: number | null;
+  /** On a wicket: the fall of wicket, "60-1 (Vikram Shinde, 4.0 ov)". */
+  fow: string | null;
   /** The same three lines before the ball. */
   strikerBefore: { runs: number; balls: number };
   nonStrikerBefore: { runs: number; balls: number };
@@ -53,6 +62,8 @@ export type ReelBall = {
   /** The chip the scorecard shows: "6", "W", "1", ".", "1wd". */
   chip: string;
 };
+
+export type BatStats = { runs: number; balls: number; fours: number; sixes: number; sr: number | null };
 
 export type OverReel = {
   code?: string;
@@ -66,6 +77,8 @@ export type OverReel = {
   innings: 0 | 1;
   over: number;
   bowlerName: string;
+  /** The bowler's figures before the over: "0-7 (1.0)", economy. */
+  bowlerStart: { wickets: number; runs: number; overs: string; econ: number | null };
   balls: ReelBall[];
   runs: number;
   wickets: number;
@@ -97,6 +110,15 @@ function pickShot(e: BallEvent, seed: string): { shot: Shot; angle: number } {
   if (runs >= 1) return { shot: "push", angle: side * (40 + r * 60) };
   return { shot: r < 0.7 ? "defend" : "leave", angle: 0 };
 }
+
+const statsOf = (v: MatchView, inn: number, id: string | null | undefined): BatStats => {
+  const b = v.innings[inn]?.batters.find((x) => x.id === id);
+  return { runs: b?.runs ?? 0, balls: b?.balls ?? 0, fours: b?.fours ?? 0, sixes: b?.sixes ?? 0, sr: b?.sr ?? null };
+};
+const partOf = (v: MatchView, inn: number) => {
+  const p = v.innings[inn]?.partnership ?? v.innings[inn]?.partnerships.slice(-1)[0];
+  return { runs: p?.runs ?? 0, balls: p?.balls ?? 0 };
+};
 
 const lineOf = (v: MatchView, inn: number, id: string | null | undefined) => {
   const b = v.innings[inn]?.batters.find((x) => x.id === id);
@@ -149,6 +171,19 @@ export function overReel(match: Match, innings: 0 | 1, over: number): OverReel |
       strikerLine: lineOf(after, innings, strikerId),
       nonStrikerLine: lineOf(after, innings, nonStrikerId),
       bowlerLine: { wickets: bl?.wickets ?? 0, runs: bl?.runs ?? 0, overs: bl?.overs ?? "0" },
+      strikerStats: { before: statsOf(before, innings, strikerId), after: statsOf(after, innings, strikerId) },
+      partnership: {
+        before: partOf(before, innings),
+        // On a wicket, the stand it ended (the last one that is no longer unbroken), not the new one starting.
+        after: (() => {
+          if (!e.wicket) return partOf(after, innings);
+          const ended = ai.partnerships.filter((x) => !x.unbroken).slice(-1)[0];
+          return ended ? { runs: ended.runs, balls: ended.balls } : partOf(after, innings);
+        })(),
+      },
+      runRate: ai.crr,
+      projected: ai.projected,
+      fow: e.wicket ? (ai.fow.slice(-1)[0]?.text ?? null) : null,
       strikerBefore: lineOf(before, innings, strikerId),
       nonStrikerBefore: lineOf(before, innings, nonStrikerId),
       bowlerBefore: { wickets: bowler?.wickets ?? 0, runs: bowler?.runs ?? 0, overs: bowler?.overs ?? "0" },
@@ -169,6 +204,10 @@ export function overReel(match: Match, innings: 0 | 1, over: number): OverReel |
     innings,
     over,
     bowlerName: o.bowlerName,
+    bowlerStart: (() => {
+      const bw = startInn?.bowlers.find((x) => x.name === o.bowlerName);
+      return { wickets: bw?.wickets ?? 0, runs: bw?.runs ?? 0, overs: bw?.overs ?? "0", econ: bw?.econ ?? null };
+    })(),
     balls,
     runs: o.runs,
     wickets: o.wickets,
