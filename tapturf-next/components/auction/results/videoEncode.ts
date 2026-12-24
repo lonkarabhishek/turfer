@@ -20,7 +20,30 @@ export type MakeOpts = {
   draw: (ms: number) => void;
   onProgress: (part: number) => void;
   signal: AbortSignal;
+  /**
+   * A sound track, already made (an OfflineAudioContext's buffer), from 0 ms with the frames. Optional: the auction
+   * video and the tournament reel have none. AAC where the browser encodes it (every player plays it), else Opus;
+   * where neither is there, or on the real-time recorder's way, the video is made silent.
+   */
+  audio?: AudioBuffer;
 };
+
+/** The audio codec to use, or null: AAC first, then Opus. */
+async function pickAudio(sampleRate: number, channels: number): Promise<{ codec: string; mux: "aac" | "opus" } | null> {
+  if (typeof AudioEncoder === "undefined" || typeof AudioData === "undefined") return null;
+  for (const c of [
+    { codec: "mp4a.40.2", mux: "aac" as const },
+    { codec: "opus", mux: "opus" as const },
+  ]) {
+    try {
+      const r = await AudioEncoder.isConfigSupported({ codec: c.codec, sampleRate, numberOfChannels: channels, bitrate: 160_000 });
+      if (r.supported) return c;
+    } catch {
+      /* the next one */
+    }
+  }
+  return null;
+}
 
 export class VideoUnsupported extends Error {}
 
@@ -67,9 +90,12 @@ async function withEncoder(
   const { Muxer, ArrayBufferTarget } = await import("mp4-muxer");
   const { width, height } = o.canvas;
   const target = new ArrayBufferTarget();
+  const audio = o.audio ?? null;
+  const aPick = audio ? await pickAudio(audio.sampleRate, audio.numberOfChannels) : null;
   const muxer = new Muxer({
     target,
     video: { codec: pick.mux, width, height, frameRate: o.fps },
+    ...(audio && aPick ? { audio: { codec: aPick.mux, sampleRate: audio.sampleRate, numberOfChannels: audio.numberOfChannels } } : {}),
     fastStart: "in-memory",
     firstTimestampBehavior: "offset",
   });
@@ -111,6 +137,7 @@ async function withEncoder(
     }
     await encoder.flush();
     if (failed) throw failed;
+    if (audio && aPick) await encodeAudio(audio, aPick.codec, muxer);
     muxer.finalize();
   } finally {
     if (encoder.state !== "closed") encoder.close();
@@ -121,6 +148,32 @@ async function withEncoder(
     mime: "video/mp4",
     how: "encoder",
   };
+}
+
+/** The whole sound track into the file, in chunks of 1024 samples (planar float). */
+async function encodeAudio(buf: AudioBuffer, codec: string, muxer: { addAudioChunk: (c: EncodedAudioChunk, m?: EncodedAudioChunkMetadata) => void }): Promise<void> {
+  let failed: unknown = null;
+  const enc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => (failed = e) });
+  enc.configure({ codec, sampleRate: buf.sampleRate, numberOfChannels: buf.numberOfChannels, bitrate: 160_000 });
+  const ch = buf.numberOfChannels;
+  const chans = Array.from({ length: ch }, (_, i) => buf.getChannelData(i));
+  const N = 1024;
+  try {
+    for (let at = 0; at < buf.length; at += N) {
+      if (failed) throw failed;
+      const n = Math.min(N, buf.length - at);
+      const planar = new Float32Array(n * ch);
+      for (let c = 0; c < ch; c++) planar.set(chans[c].subarray(at, at + n), c * n);
+      const data = new AudioData({ format: "f32-planar", sampleRate: buf.sampleRate, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round((at / buf.sampleRate) * 1_000_000), data: planar });
+      enc.encode(data);
+      data.close();
+      if (enc.encodeQueueSize > 32) await new Promise<void>((r) => setTimeout(r, 2));
+    }
+    await enc.flush();
+    if (failed) throw failed;
+  } finally {
+    if (enc.state !== "closed") enc.close();
+  }
 }
 
 /** The real-time way: the canvas recorded while it plays. Only where the browser records MP4. */

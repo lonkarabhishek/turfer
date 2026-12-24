@@ -2,6 +2,7 @@ import type * as T from "three";
 import { posterKit as k, type PosterCtx as Ctx } from "@/components/auction/results/poster";
 import { OVER_REEL_HONEST, type OverReel, type ReelBall } from "@/lib/cricket/overReel";
 import { groundOf, type MatchKind } from "@/lib/cricket/kind";
+import type { Cue } from "./overSound";
 
 /**
  * One over of a match as a 3D "video game" highlight (the site owner, 24 Dec 2026: "Can we make something like a
@@ -262,10 +263,128 @@ function deliveryAt(g: Ground, t: number): V3 {
 /* Figures                                                              */
 /* ------------------------------------------------------------------ */
 
+
+type Look = { shirt: string; pants: string; skin: string; head: "helmet" | "cap" | "hat"; cap: string; pads?: boolean; gloves?: boolean; bat?: boolean; seed: number };
+
+/** Textures the figures share: faces, jerseys (with a name and number on the back), made once each. */
+type Kit = { face: (skin: string, seed: number) => T.Texture; jersey: (color: string, name: string | null, number: number | null) => T.Material };
+
+function makeKit(THREE: Three): Kit {
+  const faces = new Map<string, T.Texture>();
+  const jerseys = new Map<string, T.Material>();
+  const shade = (hex: string, f: number) => {
+    const c = new THREE.Color(hex);
+    c.multiplyScalar(f);
+    return `#${c.getHexString()}`;
+  };
+  return {
+    // A face on a sphere's map: the sphere's front (+z) is a quarter of the way across.
+    face: (skin, seed) => {
+      const key = `${skin}:${seed % 7}`;
+      let t = faces.get(key);
+      if (!t) {
+        t = canvasTex(THREE, 256, 128, (c) => {
+          c.fillStyle = skin;
+          c.fillRect(0, 0, 256, 128);
+          const x = 64;
+          // Hair on top, a darker jaw for some.
+          c.fillStyle = "#1b120c";
+          c.fillRect(0, 0, 256, 30 + (seed % 3) * 3);
+          if (seed % 3 === 0) {
+            c.fillStyle = shade(skin, 0.72);
+            c.beginPath();
+            c.ellipse(x, 96, 30, 18, 0, 0, Math.PI * 2);
+            c.fill();
+          }
+          for (const dx of [-15, 15]) {
+            c.fillStyle = "#f8fafc";
+            c.beginPath();
+            c.ellipse(x + dx, 58, 7, 4.5, 0, 0, Math.PI * 2);
+            c.fill();
+            c.fillStyle = "#2b1a10";
+            c.beginPath();
+            c.arc(x + dx + (dx > 0 ? -1 : 1), 58, 3.2, 0, Math.PI * 2);
+            c.fill();
+            c.strokeStyle = "#1b120c";
+            c.lineWidth = 3;
+            c.beginPath();
+            c.moveTo(x + dx - 9, 48 + (dx > 0 ? 1 : 0));
+            c.lineTo(x + dx + 8, 47);
+            c.stroke();
+          }
+          c.fillStyle = shade(skin, 0.82);
+          c.fillRect(x - 3, 60, 6, 16);
+          c.strokeStyle = "#5b2a22";
+          c.lineWidth = 3;
+          c.beginPath();
+          c.moveTo(x - 9, 86);
+          c.quadraticCurveTo(x, 90, x + 9, 86);
+          c.stroke();
+        });
+        faces.set(key, t);
+      }
+      return t;
+    },
+    // The jersey round the torso: the front is the map's edge, the back its middle (a lathe's map).
+    jersey: (color, name, number) => {
+      const key = `${color}:${name}:${number}`;
+      let m = jerseys.get(key);
+      if (!m) {
+        const tex = canvasTex(THREE, 512, 256, (c) => {
+          c.fillStyle = color;
+          c.fillRect(0, 0, 512, 256);
+          // Darker side panels, a lighter yoke, the collar at the front.
+          c.fillStyle = shade(color, 0.62);
+          c.fillRect(104, 0, 48, 256);
+          c.fillRect(360, 0, 48, 256);
+          c.fillStyle = shade(color, 1.25);
+          c.fillRect(0, 0, 512, 22);
+          c.fillStyle = "#f8fafc";
+          c.fillRect(0, 0, 512, 6);
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.lineTo(22, 0);
+          c.lineTo(0, 46);
+          c.fill();
+          c.beginPath();
+          c.moveTo(512, 0);
+          c.lineTo(490, 0);
+          c.lineTo(512, 46);
+          c.fill();
+          // TapTurf on the front, both sides of the seam.
+          c.fillStyle = "rgba(255,255,255,0.85)";
+          c.font = "bold 20px sans-serif";
+          c.textAlign = "left";
+          c.fillText("TURF", 6, 120);
+          c.textAlign = "right";
+          c.fillText("TAP", 506, 120);
+          if (name || number !== null) {
+            c.fillStyle = "#ffffff";
+            c.textAlign = "center";
+            if (name) {
+              c.font = "bold 26px sans-serif";
+              c.fillText(name.toUpperCase().slice(0, 12), 256, 78);
+            }
+            if (number !== null) {
+              c.font = "bold 92px sans-serif";
+              c.fillText(String(number), 256, 170);
+            }
+          }
+        });
+        m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 });
+        jerseys.set(key, m);
+      }
+      return m;
+    },
+  };
+}
+
 type Rig = {
   root: T.Group;
   hips: T.Group;
   torso: T.Group;
+  /** The jersey, to put a name and number on. */
+  shirt: T.Mesh;
   head: T.Group;
   shoulderL: T.Group;
   shoulderR: T.Group;
@@ -280,9 +399,7 @@ type Rig = {
   bat: T.Group | null;
 };
 
-type Look = { shirt: string; pants: string; skin: string; head: "helmet" | "cap" | "hat"; cap: string; pads?: boolean; gloves?: boolean; bat?: boolean };
-
-function makeRig(THREE: Three, look: Look, mats: Map<string, T.Material>): Rig {
+function makeRig(THREE: Three, look: Look, mats: Map<string, T.Material>, kit: Kit): Rig {
   const mat = (c: string, rough = 0.75) => {
     const key = `${c}:${rough}`;
     let m = mats.get(key);
@@ -292,77 +409,121 @@ function makeRig(THREE: Three, look: Look, mats: Map<string, T.Material>): Rig {
     }
     return m;
   };
-  const capsule = (r: number, len: number, color: string) => {
-    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), mat(color));
-    m.castShadow = true;
-    m.position.y = -len / 2 - r * 0.2;
-    return m;
+  const mesh = (geo: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => {
+    const me = new THREE.Mesh(geo, m);
+    me.position.set(x, y, z);
+    me.castShadow = true;
+    return me;
   };
+  /** A limb segment hanging down from its joint: wider at the top. */
+  const limb = (rTop: number, rBot: number, len: number, m: T.Material, from = 0) => mesh(new THREE.CylinderGeometry(rTop, rBot, len, 12), m, 0, -from - len / 2);
   const group = () => new THREE.Group();
+  const skinM = mat(look.skin, 0.62);
+  const pantsM = mat(look.pants, 0.8);
+  const shirtM = kit.jersey(look.shirt, null, null);
+  // Sleeves and shoulders: the jersey's colour, without its print.
+  const sleeveM = mat(look.shirt, 0.7);
   const root = group();
   const hips = group();
   hips.position.y = 0.98;
   root.add(hips);
+  const pelvis = mesh(new THREE.SphereGeometry(0.16, 16, 12), pantsM, 0, 0.02, 0);
+  pelvis.scale.set(1.05, 0.75, 0.78);
+  hips.add(pelvis);
   const torso = group();
   hips.add(torso);
-  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.34, 4, 12), mat(look.shirt, 0.6));
-  chest.scale.set(1.12, 1, 0.72);
-  chest.position.y = 0.3;
-  chest.castShadow = true;
-  torso.add(chest);
-  const pelvis = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.08, 4, 10), mat(look.pants));
-  pelvis.scale.set(1.15, 1, 0.8);
-  pelvis.position.y = 0.02;
-  hips.add(pelvis);
+  // The torso: a lathe from the waist to the neck, flattened front to back.
+  const profile = [
+    [0.135, 0],
+    [0.15, 0.1],
+    [0.175, 0.24],
+    [0.195, 0.36],
+    [0.19, 0.46],
+    [0.14, 0.53],
+    [0.06, 0.57],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const shirt = mesh(new THREE.LatheGeometry(profile, 24), shirtM);
+  shirt.scale.set(1, 1, 0.68);
+  torso.add(shirt);
+  for (const sx of [-1, 1]) torso.add(mesh(new THREE.SphereGeometry(0.07, 12, 10), sleeveM, 0.18 * sx, 0.465, 0));
+  torso.add(mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.12, 12), skinM, 0, 0.6, 0));
   const head = group();
-  head.position.y = 0.72;
+  head.position.y = 0.75;
   torso.add(head);
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), mat(look.skin, 0.6));
-  skull.castShadow = true;
+  const faceM = new THREE.MeshStandardMaterial({ map: kit.face(look.skin, look.seed), roughness: 0.6 });
+  const skull = mesh(new THREE.SphereGeometry(0.105, 24, 18), faceM);
+  skull.scale.set(0.92, 1.1, 1);
   head.add(skull);
+  for (const sx of [-1, 1]) head.add(mesh(new THREE.SphereGeometry(0.024, 8, 6), skinM, 0.095 * sx, 0, 0));
+  const nose = mesh(new THREE.ConeGeometry(0.016, 0.04, 8), skinM, 0, -0.005, 0.105);
+  nose.rotation.x = Math.PI / 2;
+  head.add(nose);
   if (look.head === "helmet") {
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), mat(look.cap, 0.35));
-    helmet.position.y = 0.02;
-    head.add(helmet);
-    const grille = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 4, 12, Math.PI), mat("#d1d5db", 0.3));
-    grille.rotation.set(Math.PI / 2, 0, 0);
-    grille.position.set(0, -0.03, 0.06);
-    head.add(grille);
+    const shell = mesh(new THREE.SphereGeometry(0.128, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), mat(look.cap, 0.3));
+    shell.position.y = 0.025;
+    head.add(shell);
+    const peak = mesh(new THREE.BoxGeometry(0.17, 0.012, 0.07), mat(look.cap, 0.3), 0, 0.05, 0.12);
+    peak.rotation.x = 0.25;
+    head.add(peak);
+    // The grille: bars across the face and one down the middle.
+    const steel = mat("#cbd5e1", 0.25);
+    for (const [y, r] of [
+      [-0.01, 0.112],
+      [-0.05, 0.106],
+      [-0.09, 0.096],
+    ] as const) {
+      const bar = mesh(new THREE.TorusGeometry(r, 0.006, 4, 16, Math.PI * 0.75), steel, 0, y, 0);
+      bar.rotation.set(Math.PI / 2, 0, Math.PI * 0.125 + Math.PI / 2);
+      head.add(bar);
+    }
+    head.add(mesh(new THREE.BoxGeometry(0.008, 0.1, 0.008), steel, 0, -0.05, 0.112));
   } else {
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), mat(look.cap, 0.6));
-    cap.position.y = 0.025;
+    const cap = mesh(new THREE.SphereGeometry(0.115, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), mat(look.cap, 0.6));
+    cap.position.y = 0.03;
     head.add(cap);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(look.head === "hat" ? 0.2 : 0.11, look.head === "hat" ? 0.2 : 0.11, 0.012, 16, 1), mat(look.cap, 0.6));
-    brim.position.set(0, 0.035, look.head === "hat" ? 0 : 0.08);
+    const r = look.head === "hat" ? 0.19 : 0.1;
+    const brim = mesh(new THREE.CylinderGeometry(r, r, 0.01, 18, 1), mat(look.cap, 0.6), 0, 0.035, look.head === "hat" ? 0 : 0.085);
+    if (look.head !== "hat") brim.scale.set(1, 1, 0.75);
     head.add(brim);
   }
   const arm = (side: 1 | -1) => {
     const shoulder = group();
-    shoulder.position.set(0.25 * side, 0.52, 0);
-    const upper = capsule(0.05, 0.24, look.shirt);
-    shoulder.add(upper);
+    shoulder.position.set(0.21 * side, 0.46, 0);
+    shoulder.add(limb(0.062, 0.055, 0.14, sleeveM));
+    shoulder.add(limb(0.048, 0.04, 0.15, skinM, 0.13));
     const elbow = group();
-    elbow.position.y = -0.32;
+    elbow.position.y = -0.29;
     shoulder.add(elbow);
-    elbow.add(capsule(0.042, 0.22, look.skin));
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(look.gloves ? 0.06 : 0.045, 10, 8), mat(look.gloves ? "#f8fafc" : look.skin));
-    hand.position.y = -0.3;
+    elbow.add(mesh(new THREE.SphereGeometry(0.041, 10, 8), skinM));
+    elbow.add(limb(0.04, 0.03, 0.24, skinM));
+    const hand = mesh(new THREE.SphereGeometry(1, 12, 10), look.gloves ? mat("#f1f5f9", 0.7) : skinM, 0, -0.28, 0.005);
+    hand.scale.set(look.gloves ? 0.05 : 0.036, look.gloves ? 0.065 : 0.05, look.gloves ? 0.045 : 0.025);
     elbow.add(hand);
     return { shoulder, elbow };
   };
   const leg = (side: 1 | -1) => {
     const hip = group();
-    hip.position.set(0.1 * side, 0, 0);
+    hip.position.set(0.095 * side, 0, 0);
     hips.add(hip);
-    hip.add(capsule(0.075, 0.36, look.pants));
+    hip.add(limb(0.085, 0.064, 0.43, pantsM));
     const knee = group();
-    knee.position.y = -0.47;
+    knee.position.y = -0.46;
     hip.add(knee);
-    knee.add(capsule(0.062, 0.36, look.pads ? "#f8fafc" : look.pants));
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.26), mat("#1f2937", 0.5));
-    shoe.position.set(0, -0.49, 0.05);
-    shoe.castShadow = true;
+    knee.add(mesh(new THREE.SphereGeometry(0.062, 10, 8), pantsM));
+    knee.add(limb(0.06, 0.044, 0.42, pantsM));
+    if (look.pads) {
+      // Batting pads: the shin guard with its ridges and the knee roll.
+      const padM = mat("#f8fafc", 0.55);
+      knee.add(mesh(new THREE.BoxGeometry(0.135, 0.46, 0.09), padM, 0, -0.22, 0.045));
+      for (const dx of [-0.04, 0, 0.04]) knee.add(mesh(new THREE.BoxGeometry(0.02, 0.42, 0.02), padM, dx, -0.22, 0.095));
+      const roll = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 12), padM, 0, 0.03, 0.06);
+      roll.rotation.z = Math.PI / 2;
+      knee.add(roll);
+    }
+    const shoe = mesh(new THREE.SphereGeometry(1, 12, 8), mat("#1f2937", 0.45), 0, -0.47, 0.05);
+    shoe.scale.set(0.055, 0.045, 0.13);
     knee.add(shoe);
+    knee.add(mesh(new THREE.BoxGeometry(0.1, 0.02, 0.25), mat("#e5e7eb", 0.6), 0, -0.505, 0.05));
     return { hip, knee };
   };
   const L = arm(-1);
@@ -376,8 +537,8 @@ function makeRig(THREE: Three, look: Look, mats: Map<string, T.Material>): Rig {
     swing = group();
     swing.position.set(0, 0.42, 0.08);
     torso.add(swing);
-    L.shoulder.position.set(-0.22, 0.1, -0.06);
-    R.shoulder.position.set(0.22, 0.1, -0.06);
+    L.shoulder.position.set(-0.2, 0.05, -0.08);
+    R.shoulder.position.set(0.2, 0.05, -0.08);
     swing.add(L.shoulder, R.shoulder);
     L.shoulder.rotation.set(-0.5, 0, 0.75);
     R.shoulder.rotation.set(-0.5, 0, -0.75);
@@ -386,17 +547,29 @@ function makeRig(THREE: Three, look: Look, mats: Map<string, T.Material>): Rig {
     bat = group();
     bat.position.set(0, -0.42, 0.22);
     swing.add(bat);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.28, 8), mat("#111827", 0.6));
-    handle.position.y = -0.06;
-    bat.add(handle);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.56, 0.045), mat("#e8cf9a", 0.55));
-    blade.position.y = -0.48;
-    blade.castShadow = true;
-    bat.add(blade);
+    const grip = mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.28, 10), mat("#111827", 0.7), 0, -0.06, 0);
+    bat.add(grip);
+    for (let i = 0; i < 4; i++) bat.add(mesh(new THREE.TorusGeometry(0.02, 0.003, 4, 10), mat("#b91c1c", 0.7), 0, -0.14 + i * 0.05, 0));
+    const willow = mat("#e8cf9a", 0.5);
+    bat.add(mesh(new THREE.BoxGeometry(0.108, 0.56, 0.035), willow, 0, -0.48, 0.01));
+    // The spine down the back of the blade.
+    bat.add(mesh(new THREE.BoxGeometry(0.05, 0.5, 0.03), willow, 0, -0.46, -0.018));
+    bat.add(mesh(new THREE.BoxGeometry(0.11, 0.08, 0.037), mat("#0f766e", 0.5), 0, -0.3, 0.012));
   } else {
     torso.add(L.shoulder, R.shoulder);
   }
-  return { root, hips, torso, head, shoulderL: L.shoulder, shoulderR: R.shoulder, elbowL: L.elbow, elbowR: R.elbow, hipL: lL.hip, hipR: lR.hip, kneeL: lL.knee, kneeR: lR.knee, swing, bat };
+  return { root, hips, torso, shirt, head, shoulderL: L.shoulder, shoulderR: R.shoulder, elbowL: L.elbow, elbowR: R.elbow, hipL: lL.hip, hipR: lR.hip, kneeL: lL.knee, kneeR: lR.knee, swing, bat };
+}
+
+/** Turns the head (and a little of the body) towards a point: the ball, mostly. */
+function watch(THREE: Three, r: Rig, p: V3, amount = 1): void {
+  r.root.updateMatrixWorld(true);
+  const local = r.root.worldToLocal(new THREE.Vector3(p.x, p.y, p.z));
+  const yaw = Math.max(-1.25, Math.min(1.25, Math.atan2(local.x, local.z)));
+  const pitch = Math.max(-0.7, Math.min(0.45, -Math.atan2(local.y - 1.65, Math.hypot(local.x, local.z))));
+  r.head.rotation.y = yaw * 0.85 * amount;
+  r.head.rotation.x = pitch * amount;
+  r.torso.rotation.y += yaw * 0.15 * amount;
 }
 
 /** Back to a standing pose (every frame starts here, then each figure is posed for the moment). */
@@ -473,7 +646,8 @@ function canvasTex(THREE: Three, w: number, h: number, draw: (c: CanvasRendering
 /* The reel                                                             */
 /* ------------------------------------------------------------------ */
 
-export type Over3D = { totalMs: number; draw: (ms: number) => void; dispose: () => void };
+/** The reel: its length, a frame at any time, and the sound's cues on the same clock (overSound.ts renders them). */
+export type Over3D = { totalMs: number; draw: (ms: number) => void; cues: Cue[]; dispose: () => void };
 
 export type Over3DOpts = { width: number; height: number; colors: { batting: string; bowling: string }; code?: string };
 
@@ -514,6 +688,7 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
   });
   scene.fog = new THREE.Fog(night ? "#0a1328" : "#d9c9a8", 45, 140);
   const mats = new Map<string, T.Material>();
+  const kit = makeKit(THREE);
 
   // Light: floodlights (or the sun in a street), one of them casting the shadows.
   scene.add(new THREE.HemisphereLight(night ? "#9fb6ff" : "#ffffff", night ? "#1b2a12" : "#6b5b3e", night ? 0.55 : 1.0));
@@ -731,13 +906,21 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
   };
   const skins = ["#8d5a3b", "#a8714a", "#7a4a2f", "#b98059", "#6e4128"];
   const skin = (n: number) => skins[Math.floor(hash(n + 13) * skins.length)];
-  const striker = makeRig(THREE, { shirt: bat, pants: dark(bat, 0.35), skin: skin(1), head: "helmet", cap: dark(bat, 0.6), pads: true, gloves: true, bat: true }, mats);
-  const runner = makeRig(THREE, { shirt: bat, pants: dark(bat, 0.35), skin: skin(2), head: "helmet", cap: dark(bat, 0.6), pads: true, gloves: true, bat: true }, mats);
-  const bowler = makeRig(THREE, { shirt: bowl, pants: dark(bowl, 0.3), skin: skin(3), head: "cap", cap: dark(bowl, 0.55) }, mats);
-  const keeper = makeRig(THREE, { shirt: bowl, pants: dark(bowl, 0.3), skin: skin(4), head: "helmet", cap: dark(bowl, 0.55), pads: true, gloves: true }, mats);
-  const umpire = makeRig(THREE, { shirt: "#f8fafc", pants: "#111827", skin: skin(5), head: "hat", cap: "#f8fafc" }, mats);
+  const pantsBat = "#e8e4da";
+  const pantsBowl = "#e8e4da";
+  const striker = makeRig(THREE, { shirt: bat, pants: pantsBat, skin: skin(1), head: "helmet", cap: dark(bat, 0.55), pads: true, gloves: true, bat: true, seed: 1 }, mats, kit);
+  const runner = makeRig(THREE, { shirt: bat, pants: pantsBat, skin: skin(2), head: "helmet", cap: dark(bat, 0.55), pads: true, gloves: true, bat: true, seed: 2 }, mats, kit);
+  const bowler = makeRig(THREE, { shirt: bowl, pants: pantsBowl, skin: skin(3), head: "cap", cap: dark(bowl, 0.5), seed: 3 }, mats, kit);
+  const keeper = makeRig(THREE, { shirt: bowl, pants: pantsBowl, skin: skin(4), head: "helmet", cap: dark(bowl, 0.5), pads: true, gloves: true, seed: 4 }, mats, kit);
+  const umpire = makeRig(THREE, { shirt: "#f8fafc", pants: "#111827", skin: skin(5), head: "hat", cap: "#f8fafc", seed: 5 }, mats, kit);
   const spots = fieldSpots(g, reel.playersPerSide - 2);
-  const fielders = spots.map((_, j) => makeRig(THREE, { shirt: bowl, pants: dark(bowl, 0.3), skin: skin(10 + j), head: "cap", cap: dark(bowl, 0.55) }, mats));
+  const fielders = spots.map((_, j) => makeRig(THREE, { shirt: bowl, pants: pantsBowl, skin: skin(10 + j), head: "cap", cap: dark(bowl, 0.5), seed: 10 + j }, mats, kit));
+  // Names and numbers on the backs: the batters and the bowler by the scorecard's names, the fielders by number.
+  const numberOf = (name: string) => 1 + Math.floor(hash(name.length * 31 + name.charCodeAt(0) * 7 + (name.charCodeAt(name.length - 1) || 0)) * 98);
+  const surname = (name: string) => name.trim().split(/\s+/).slice(-1)[0] ?? name;
+  const backOf = (color: string, name: string) => kit.jersey(color, surname(name), numberOf(name));
+  fielders.forEach((f, j) => (f.shirt.material = kit.jersey(bowl, null, 2 + ((j * 7) % 60))));
+  keeper.shirt.material = kit.jersey(bowl, null, 77);
   for (const r of [striker, runner, bowler, keeper, umpire, ...fielders]) scene.add(r.root);
   const ballMat = new THREE.MeshStandardMaterial({ color: g.ball === "tennis" ? "#e7f23a" : "#b91c1c", roughness: 0.45, emissive: g.ball === "tennis" ? "#5a5f00" : "#3b0000", emissiveIntensity: 0.6 });
   const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), ballMat);
@@ -792,12 +975,64 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
   push({ kind: "outro" }, OUTRO_MS);
   const totalMs = at;
 
+  // The sound, on the picture's own clock.
+  const cues: Cue[] = [];
+  const REPLAY_RATE = 0.42;
+  for (const sg of segs) {
+    const S = sg.start;
+    if (sg.seg.kind === "intro") {
+      cues.push({ at: S, k: "music", ms: INTRO_MS }, { at: S + 150, k: "whoosh", ms: 900, low: true });
+      continue;
+    }
+    if (sg.seg.kind === "outro") {
+      cues.push({ at: S, k: "music", ms: OUTRO_MS }, { at: S + 120, k: "sting" });
+      continue;
+    }
+    const p = sg.seg.plan;
+    const b = p.ball;
+    if (sg.seg.replay) {
+      // A whoosh into the replay, then the hit again, slowed down.
+      const toReplay = (local: number) => S + (local - (T_HIT - 650)) / REPLAY_RATE;
+      cues.push({ at: S, k: "whoosh", ms: 420, low: true, gain: 1.2 });
+      if (b.shot === "defend" || b.shot === "pad") cues.push({ at: toReplay(T_HIT), k: "tock", slow: true });
+      else if (b.shot !== "leave" && b.shot !== "bowled") cues.push({ at: toReplay(T_HIT), k: "crack", power: 1, slow: true });
+      continue;
+    }
+    for (let t = T_RUN + 120; t < T_REL - 260; t += 300) cues.push({ at: S + t, k: "step", gain: 0.45 + (0.55 * (t - T_RUN)) / (T_REL - T_RUN) });
+    cues.push({ at: S + T_REL - 150, k: "whoosh", ms: 240 });
+    cues.push({ at: S + T_BOUNCE, k: "bounce" });
+    if (b.shot === "loft") {
+      cues.push({ at: S + T_HIT, k: "crack", power: 1 }, { at: S + T_HIT + 180, k: "cheer", ms: 3400, gain: 1 }, { at: S + p.cardAt, k: "sting", big: true }, { at: S + p.cardAt + 300, k: "dhol", ms: 2600 });
+      if (p.impact) cues.push({ at: S + p.impact.at, k: "net" });
+    } else if (b.shot === "skier") {
+      cues.push({ at: S + T_HIT, k: "crack", power: 0.85 }, { at: S + T_HIT + 250, k: "ooh", ms: Math.max(600, p.doneAt - T_HIT - 250) }, { at: S + p.doneAt, k: "glove" }, { at: S + p.doneAt + 40, k: "cheer", ms: 3800, gain: 1.15 }, { at: S + p.cardAt, k: "sting", big: true });
+    } else if (b.shot === "drive") {
+      cues.push({ at: S + T_HIT, k: "crack", power: 0.8 }, { at: S + T_HIT + 300, k: "cheer", ms: 2400, gain: 0.7 }, { at: S + p.cardAt, k: "sting" });
+      if (p.impact) cues.push({ at: S + p.impact.at, k: "net", gain: 0.6 });
+    } else if (b.shot === "push") {
+      cues.push({ at: S + T_HIT, k: "crack", power: 0.42 });
+      for (let t = T_HIT + 520; t < T_HIT + 500 + p.runs * 1500; t += 230) cues.push({ at: S + t, k: "step", gain: 0.55 });
+      if (p.chaser) cues.push({ at: S + p.chaser.at + 1050, k: "glove", gain: 0.7 });
+      cues.push({ at: S + T_HIT + 900, k: "claps", ms: 1200, gain: 0.35 });
+    } else if (b.shot === "defend" || b.shot === "pad") {
+      cues.push({ at: S + T_HIT, k: "tock" });
+    } else if (b.shot === "bowled") {
+      cues.push({ at: S + T_HIT + 70, k: "stumps" }, { at: S + T_HIT + 150, k: "cheer", ms: 3200, gain: 1.1 }, { at: S + p.cardAt, k: "sting", big: true });
+    } else {
+      cues.push({ at: S + T_HIT + 180, k: "glove" });
+    }
+    if (b.milestone) cues.push({ at: S + p.cardAt + 1700, k: "sting" }, { at: S + p.cardAt + 1700, k: "claps", ms: 2600, gain: 1 });
+  }
+
   const out2d = out.getContext("2d") as Ctx;
 
   /** Who is where, at a ball's local time t. */
   const poseBall = (p: Plan, t: number) => {
     const b = p.ball;
     for (const r of [striker, runner, bowler, keeper, umpire, ...fielders]) rest(r);
+    striker.shirt.material = backOf(bat, b.striker);
+    runner.shirt.material = backOf(bat, b.nonStriker);
+    bowler.shirt.material = backOf(bowl, b.bowler);
     // Batters: the striker at the batter's end, side-on, the runner backing up at the bowler's end.
     const strikerHome = v3(0.55, 0, L - 0.6);
     const runnerHome = v3(-1.0, 0, -L + 1.6);
@@ -986,6 +1221,14 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
       bp = v3(hand.x, hand.y, hand.z);
     }
     ballMesh.position.set(bp.x, bp.y, bp.z);
+    // Everyone watches the ball (the striker until the shot is played, the bowler after the release).
+    if (t < T_HIT + 100) watch(THREE, striker, bp, 0.6);
+    else if (b.shot === "loft" || b.shot === "skier" || b.shot === "drive") watch(THREE, striker, bp, 0.8);
+    watch(THREE, keeper, bp, 0.9);
+    watch(THREE, umpire, bp, 0.7);
+    if (t > T_REL + 100) watch(THREE, bowler, bp, 0.7);
+    fielders.forEach((f) => watch(THREE, f, bp, 0.9));
+    if (p.runs === 0) watch(THREE, runner, bp, 0.6);
     trail.forEach((m, j) => {
       const tt = t - (j + 1) * 16;
       const q = tt < T_REL ? null : tt < T_HIT ? deliveryAt(g, tt) : p.path(tt);
@@ -1325,6 +1568,7 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
   return {
     totalMs,
     draw,
+    cues,
     dispose: () => {
       renderer.dispose();
       scene.traverse((x) => {
