@@ -104,7 +104,7 @@ function scoreOf(r: Resolved, side: "a" | "b"): { score: string; overs: string }
  * fixtures sit side by side. Activity (TournamentActivity: what happened
  * and when, from the same polls) is the last tab and the last section.
  */
-export function TournamentFollow({ code, initial }: { code: string; initial: TournamentGetResponse }) {
+export function TournamentFollow({ code, initial, openReel = false }: { code: string; initial: TournamentGetResponse; /** /video/tournament/<code>: the highlights reel sheet opens by itself. */ openReel?: boolean }) {
   const router = useRouter();
   const { user } = useAuth();
   const [data, setData] = useState(initial);
@@ -485,7 +485,7 @@ export function TournamentFollow({ code, initial }: { code: string; initial: Tou
           </p>
           <div className="flex shrink-0 items-center gap-2">
             {/* The highlights reel, made on this phone (the site owner, 24 Dec 2026: "Can we make highlight reels for tournaments as well?"); once a match has a result. */}
-            <TournamentReelButton t={t} res={res} leaders={leaders} summary={summary.summary} over={over} logo={logo} />
+            <TournamentReelButton t={t} res={res} leaders={leaders} summary={summary.summary} over={over} logo={logo} startOpen={openReel} />
           <button
               type="button"
               onClick={() => {

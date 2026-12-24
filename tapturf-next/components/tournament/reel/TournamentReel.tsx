@@ -10,6 +10,7 @@ import {
   videoWay,
   type VideoSize,
 } from "@/components/auction/results/videoEncode";
+import { useOpenOnArrival } from "@/components/ui/useOpenOnArrival";
 import { logoUrl } from "@/lib/logo/logo";
 import { awardRows, type AwardLeaders } from "@/lib/tournament/awards";
 import {
@@ -49,8 +50,13 @@ type State =
   | { at: "made"; made: Made }
   | { at: "failed"; why: "unsupported" | "error" };
 
-export function TournamentReelButton(p: Props) {
+/** startOpen: the page was opened at /video/tournament/<code> (the phone app's link), so the sheet opens by itself. */
+export function TournamentReelButton({
+  startOpen = false,
+  ...p
+}: Props & { startOpen?: boolean }) {
   const [open, setOpen] = useState(false);
+  useOpenOnArrival(startOpen && p.res.played > 0, () => setOpen(true));
   if (p.res.played === 0) return null;
   return (
     <>

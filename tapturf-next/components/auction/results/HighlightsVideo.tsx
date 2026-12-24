@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clapperboard, Download, Share2, X } from "lucide-react";
 import { Sheet } from "@/components/account/Sheet";
+import { useOpenOnArrival } from "@/components/ui/useOpenOnArrival";
 import { saveFile, sharesFile } from "@/components/ui/canvasFile";
 import { highlights } from "@/lib/auction/highlights";
 import type { Auction, HistoryItem } from "@/lib/auction/types";
@@ -42,8 +43,14 @@ type State =
   | { at: "made"; made: Made }
   | { at: "failed"; why: "unsupported" | "error" };
 
-export function HighlightsVideoButton({ auction }: { auction: Auction }) {
+/**
+ * startOpen: the page was opened at /video/auction/<code> (the app's "Make a highlights video", the site owner, 24 Dec
+ * 2026: "make sure that the button of highlight reel is clicked when going to the web"), so the sheet opens by itself
+ * once the page is running, as a tap would open it; the video is still made on its own tap.
+ */
+export function HighlightsVideoButton({ auction, startOpen = false }: { auction: Auction; startOpen?: boolean }) {
   const [open, setOpen] = useState(false);
+  useOpenOnArrival(startOpen, () => setOpen(true));
   return (
     <>
       <button
