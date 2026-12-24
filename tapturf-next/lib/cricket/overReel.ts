@@ -125,6 +125,76 @@ const lineOf = (v: MatchView, inn: number, id: string | null | undefined) => {
   return { runs: b?.runs ?? 0, balls: b?.balls ?? 0 };
 };
 
+/** One ball of an innings as the reel's script (the same for an over's reel and a match's). */
+export function reelBall(
+  match: Match,
+  innings: 0 | 1,
+  chip: { event: number; label: string; legal: boolean; chip: string },
+  fallbackBowler = "",
+): ReelBall | null {
+  const prefix = (n: number): MatchView => derive({ ...match, events: match.events.slice(0, n) });
+  const e = match.events[chip.event] as BallEvent;
+  if (!e || e.type !== "ball") return null;
+  const before = prefix(chip.event);
+  const after = prefix(chip.event + 1);
+  const bi = before.innings[innings];
+  const ai = after.innings[innings];
+  const strikerId = bi.striker?.id ?? null;
+  const nonStrikerId = bi.nonStriker?.id ?? null;
+  const outLine = e.wicket
+    ? ai.batters.find(
+        (b) =>
+          b.status === "out" && b.dismissal && (b.id === strikerId || b.id === nonStrikerId) && !bi.batters.find((x) => x.id === b.id && x.status === "out"),
+      )
+    : null;
+  const line = ai.commentary.find((c) => c.event === chip.event && c.kind === "ball");
+  const text = line?.text ?? "";
+  const milestone = /\. ([^.]*(reaches|fifty|hundred|hat-trick)[^.]*)$/i.exec(text)?.[1] ?? null;
+  const { shot, angle } = pickShot(e, `${match.id}:${chip.event}`);
+  const bowler = bi.bowler;
+  const bl = ai.bowlers.find((x) => x.id === bowler?.id);
+  return {
+    label: chip.label,
+    event: chip.event,
+    bowler: bowler?.name ?? fallbackBowler,
+    striker: bi.striker?.name ?? "",
+    nonStriker: bi.nonStriker?.name ?? "",
+    runs: e.runs,
+    extra: e.extra,
+    total: ai.runs - bi.runs,
+    legal: chip.legal,
+    wicket: e.wicket
+      ? { kind: e.wicket.kind, out: outLine?.name ?? bi.striker?.name ?? "", fielder: outLine?.dismissal?.fielderName || null, howOut: outLine?.howOut ?? "" }
+      : null,
+    shot,
+    angle,
+    before: { runs: bi.runs, wickets: bi.wickets, overs: bi.overs },
+    after: { runs: ai.runs, wickets: ai.wickets, overs: ai.overs },
+    strikerLine: lineOf(after, innings, strikerId),
+    nonStrikerLine: lineOf(after, innings, nonStrikerId),
+    bowlerLine: { wickets: bl?.wickets ?? 0, runs: bl?.runs ?? 0, overs: bl?.overs ?? "0" },
+    strikerStats: { before: statsOf(before, innings, strikerId), after: statsOf(after, innings, strikerId) },
+    partnership: {
+      before: partOf(before, innings),
+      // On a wicket, the stand it ended (the last one that is no longer unbroken), not the new one starting.
+      after: (() => {
+        if (!e.wicket) return partOf(after, innings);
+        const ended = ai.partnerships.filter((x) => !x.unbroken).slice(-1)[0];
+        return ended ? { runs: ended.runs, balls: ended.balls } : partOf(after, innings);
+      })(),
+    },
+    runRate: ai.crr,
+    projected: ai.projected,
+    fow: e.wicket ? (ai.fow.slice(-1)[0]?.text ?? null) : null,
+    strikerBefore: lineOf(before, innings, strikerId),
+    nonStrikerBefore: lineOf(before, innings, nonStrikerId),
+    bowlerBefore: { wickets: bowler?.wickets ?? 0, runs: bowler?.runs ?? 0, overs: bowler?.overs ?? "0" },
+    commentary: line ? `${text.split(". ")[0]}` : "",
+    milestone,
+    chip: chip.chip,
+  };
+}
+
 /** The over, or null when the innings or over is not in the match. */
 export function overReel(match: Match, innings: 0 | 1, over: number): OverReel | null {
   const all = derive(match);
@@ -136,61 +206,8 @@ export function overReel(match: Match, innings: 0 | 1, over: number): OverReel |
   const startView = prefix(o.balls[0].event);
   const startInn = startView.innings[innings];
   for (const chip of o.balls) {
-    const e = match.events[chip.event] as BallEvent;
-    if (!e || e.type !== "ball") continue;
-    const before = prefix(chip.event);
-    const after = prefix(chip.event + 1);
-    const bi = before.innings[innings];
-    const ai = after.innings[innings];
-    const strikerId = bi.striker?.id ?? null;
-    const nonStrikerId = bi.nonStriker?.id ?? null;
-    const outLine = e.wicket ? ai.batters.find((b) => b.status === "out" && b.dismissal && (b.id === strikerId || b.id === nonStrikerId) && !bi.batters.find((x) => x.id === b.id && x.status === "out")) : null;
-    const line = ai.commentary.find((c) => c.event === chip.event && c.kind === "ball");
-    const text = line?.text ?? "";
-    const milestone = /\. ([^.]*(reaches|fifty|hundred|hat-trick)[^.]*)$/i.exec(text)?.[1] ?? null;
-    const { shot, angle } = pickShot(e, `${match.id}:${chip.event}`);
-    const bowler = bi.bowler;
-    const bl = ai.bowlers.find((x) => x.id === bowler?.id);
-    balls.push({
-      label: chip.label,
-      event: chip.event,
-      bowler: bowler?.name ?? o.bowlerName,
-      striker: bi.striker?.name ?? "",
-      nonStriker: bi.nonStriker?.name ?? "",
-      runs: e.runs,
-      extra: e.extra,
-      total: ai.runs - bi.runs,
-      legal: chip.legal,
-      wicket: e.wicket
-        ? { kind: e.wicket.kind, out: outLine?.name ?? bi.striker?.name ?? "", fielder: outLine?.dismissal?.fielderName || null, howOut: outLine?.howOut ?? "" }
-        : null,
-      shot,
-      angle,
-      before: { runs: bi.runs, wickets: bi.wickets, overs: bi.overs },
-      after: { runs: ai.runs, wickets: ai.wickets, overs: ai.overs },
-      strikerLine: lineOf(after, innings, strikerId),
-      nonStrikerLine: lineOf(after, innings, nonStrikerId),
-      bowlerLine: { wickets: bl?.wickets ?? 0, runs: bl?.runs ?? 0, overs: bl?.overs ?? "0" },
-      strikerStats: { before: statsOf(before, innings, strikerId), after: statsOf(after, innings, strikerId) },
-      partnership: {
-        before: partOf(before, innings),
-        // On a wicket, the stand it ended (the last one that is no longer unbroken), not the new one starting.
-        after: (() => {
-          if (!e.wicket) return partOf(after, innings);
-          const ended = ai.partnerships.filter((x) => !x.unbroken).slice(-1)[0];
-          return ended ? { runs: ended.runs, balls: ended.balls } : partOf(after, innings);
-        })(),
-      },
-      runRate: ai.crr,
-      projected: ai.projected,
-      fow: e.wicket ? (ai.fow.slice(-1)[0]?.text ?? null) : null,
-      strikerBefore: lineOf(before, innings, strikerId),
-      nonStrikerBefore: lineOf(before, innings, nonStrikerId),
-      bowlerBefore: { wickets: bowler?.wickets ?? 0, runs: bowler?.runs ?? 0, overs: bowler?.overs ?? "0" },
-      commentary: line ? `${text.split(". ")[0]}` : "",
-      milestone,
-      chip: chip.chip,
-    });
+    const b = reelBall(match, innings, chip, o.bowlerName);
+    if (b) balls.push(b);
   }
   const s = match.setup;
   return {

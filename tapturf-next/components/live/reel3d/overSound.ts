@@ -40,8 +40,51 @@ function noise(ctx: BaseAudioContext, seconds: number, seed: number): AudioBuffe
   return b;
 }
 
+/**
+ * The whole sound track. Made in windows of 20 seconds (each with 8 seconds before it, so a sound that started just
+ * before carries on): an offline context keeps every node it was given to the end of its render, so one context for
+ * a four minute package would carry thousands of finished sounds' filters along and take minutes. Joined, then the
+ * loudest moment set just under full scale.
+ */
 export async function renderSound(cues: readonly Cue[], totalMs: number): Promise<AudioBuffer> {
+  const WIN = 20_000;
+  const PRE = 8_000;
+  const total = Math.ceil((totalMs / 1000) * SR);
+  const L = new Float32Array(total);
+  const R = new Float32Array(total);
+  for (let w0 = 0; w0 < totalMs; w0 += WIN) {
+    const w1 = Math.min(totalMs, w0 + WIN);
+    const from = Math.max(0, w0 - PRE);
+    const part = await renderWindow(
+      cues.filter((c) => c.at >= from && c.at < w1).map((c) => ({ ...c, at: c.at - from })),
+      from,
+      w1 - from,
+    );
+    const skip = Math.round(((w0 - from) / 1000) * SR);
+    const at = Math.round((w0 / 1000) * SR);
+    const n = Math.min(total - at, part.length - skip);
+    L.set(part.getChannelData(0).subarray(skip, skip + n), at);
+    R.set(part.getChannelData(1).subarray(skip, skip + n), at);
+  }
+  let peak = 0;
+  for (let i = 0; i < total; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
+  if (peak > 0) {
+    const k = 0.92 / peak;
+    for (let i = 0; i < total; i++) {
+      L[i] *= k;
+      R[i] *= k;
+    }
+  }
+  const buf = new AudioBuffer({ length: total, numberOfChannels: 2, sampleRate: SR });
+  buf.copyToChannel(L, 0);
+  buf.copyToChannel(R, 1);
+  return buf;
+}
+
+/** One window of the track: its cues (times from the window's start), the bed at its place in the whole (fromMs). */
+async function renderWindow(cues: readonly Cue[], fromMs: number, totalMs: number): Promise<AudioBuffer> {
   const ctx = new OfflineAudioContext(2, Math.ceil((totalMs / 1000) * SR), SR);
+  const off = fromMs / 1000;
   const N = noise(ctx, 4, 7);
   const master = ctx.createDynamicsCompressor();
   master.threshold.value = -14;
@@ -110,11 +153,11 @@ export async function renderSound(cues: readonly Cue[], totalMs: number): Promis
     const lp = filter("lowpass", 2200);
     const g = ctx.createGain();
     g.gain.value = 0.14;
-    for (let t = 0; t < T; t += 0.7) g.gain.linearRampToValueAtTime(0.11 + ((Math.sin(t * 1.7) + 1) / 2) * 0.08, t);
+    for (let t = 0; t < T; t += 0.7) g.gain.linearRampToValueAtTime(0.11 + ((Math.sin((t + off) * 1.7) + 1) / 2) * 0.08, t);
     src.connect(bp).connect(lp).connect(g).connect(center);
     for (let t = 0.4; t < T; t += 0.9) {
       for (let k = 0; k < 3; k++) {
-        const at = t + k * 0.05 + (Math.sin(t * 13) + 1) * 0.08;
+        const at = t + k * 0.05 + (Math.sin((t + off) * 13) + 1) * 0.08;
         tone(at, "sine", 4600, 4500, 0.03, 0.014, pan(-0.6));
         tone(at + 0.31, "sine", 4300, 4200, 0.03, 0.012, pan(0.6));
       }
@@ -219,7 +262,9 @@ export async function renderSound(cues: readonly Cue[], totalMs: number): Promis
       }
     } else if (c.k === "sting") {
       // A riser into a low boom.
-      burst(at - 0.35, 0.35, 0.18, [filter("highpass", 1200)], center, 0.32, 3);
+      // (Never before the window's own start: a sting right at it has a shorter riser.)
+      const rise = Math.min(0.35, at);
+      if (rise > 0.02) burst(at - rise, rise, 0.18, [filter("highpass", 1200)], center, rise * 0.9, 3);
       tone(at, "sine", c.big ? 70 : 90, 38, c.big ? 0.9 : 0.6, c.big ? 0.55 : 0.4);
       tone(at, "triangle", 220, 110, 0.25, 0.12);
     } else if (c.k === "music") {
@@ -255,19 +300,5 @@ export async function renderSound(cues: readonly Cue[], totalMs: number): Promis
       }
     }
   }
-  const buf = await ctx.startRendering();
-  // The loudest moment just under full scale, so phones play it at a sensible volume.
-  let peak = 0;
-  for (let c = 0; c < buf.numberOfChannels; c++) {
-    const d = buf.getChannelData(c);
-    for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
-  }
-  if (peak > 0) {
-    const k = 0.92 / peak;
-    for (let c = 0; c < buf.numberOfChannels; c++) {
-      const d = buf.getChannelData(c);
-      for (let i = 0; i < d.length; i++) d[i] *= k;
-    }
-  }
-  return buf;
+  return ctx.startRendering();
 }

@@ -1,7 +1,8 @@
 import type * as T from "three";
 import { posterKit as k, type PosterCtx as Ctx } from "@/components/auction/results/poster";
-import { OVER_REEL_HONEST, type OverReel, type ReelBall } from "@/lib/cricket/overReel";
-import { groundOf, type MatchKind } from "@/lib/cricket/kind";
+import { OVER_REEL_HONEST, type ReelBall } from "@/lib/cricket/overReel";
+import { CARD_MS, MOMENT_MS, type InningsReel, type MatchReel, type Moment } from "@/lib/cricket/matchReel";
+import { groundOf, kindLabel, type MatchKind } from "@/lib/cricket/kind";
 import type { Cue } from "./overSound";
 
 /**
@@ -722,16 +723,33 @@ function canvasTex(THREE: Three, w: number, h: number, draw: (c: CanvasRendering
 /* ------------------------------------------------------------------ */
 
 /** The reel: its length, a frame at any time, and the sound's cues on the same clock (overSound.ts renders them). */
-export type Over3D = { totalMs: number; draw: (ms: number) => void; cues: Cue[]; dispose: () => void };
+export type Over3D = {
+  totalMs: number;
+  draw: (ms: number) => void;
+  cues: Cue[];
+  /** Where each part of the package starts: the title, innings cards, each moment (by its ball), summaries, result. */
+  marks: { kind: string; start: number; ms: number; label: string }[];
+  dispose: () => void;
+};
 
-export type Over3DOpts = { width: number; height: number; colors: { batting: string; bowling: string }; code?: string };
+/** Each side's colour by its side in the scorecard: a batting in the first innings is usually side a. */
+export type Highlights3DOpts = { width: number; height: number; colors: { a: string; b: string }; code?: string };
 
-const INTRO_MS = 4200;
-const OUTRO_MS = 5200;
 
-type Segment = { kind: "intro" } | { kind: "ball"; plan: Plan; replay: boolean } | { kind: "outro" };
+type Segment =
+  | { kind: "title" }
+  | { kind: "innings"; inn: number }
+  | { kind: "ball"; plan: Plan; replay: boolean }
+  | { kind: "summary"; inn: number }
+  | { kind: "result" }
+  | { kind: "outro" };
 
-export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Over3DOpts): Promise<Over3D> {
+/**
+ * The whole match's highlights (lib/cricket/matchReel.ts picks the moments): the title, each innings' card, its key
+ * moments cut in at the delivery as television does, replays of the biggest, the innings' summary, the result with
+ * the scorecard's player of the match, and the end card. Each side bats in its own colours.
+ */
+export async function buildHighlights3D(reel: MatchReel, out: HTMLCanvasElement, o: Highlights3DOpts): Promise<Over3D> {
   const THREE: Three = await import("three");
   const g = groundFor(reel.kind);
   const L = g.pitch / 2;
@@ -1042,35 +1060,41 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     face.rotation.y = Math.PI;
     scene.add(face);
   }
-  const drawBoard = (b: ReelBall, after: boolean, upTo: number) => {
+  const drawBoard = (b: Moment, after: boolean) => {
     const sc = after ? b.after : b.before;
     const st = after ? b.strikerLine : b.strikerBefore;
     const ns = after ? b.nonStrikerLine : b.nonStrikerBefore;
     const bw = after ? b.bowlerLine : b.bowlerBefore;
-    const chips = reel.balls.slice(0, upTo).map((x) => x.chip);
-    const key = `${sc.runs}/${sc.wickets}/${sc.overs}/${b.striker}/${st.runs}/${chips.join("")}`;
+    const chips = after ? b.overChips : b.overChips.slice(0, -1);
+    const battingName = (reel.innings.find((x) => x.index === b.innings) ?? reel.innings[0]).batting.name;
+    const key = `${b.innings}/${sc.runs}/${sc.wickets}/${sc.overs}/${b.striker}/${st.runs}/${chips.join("")}/${after}`;
     if (key === boardKey) return;
     boardKey = key;
     const c = boardCanvas.getContext("2d")!;
     c.fillStyle = "#05070a";
     c.fillRect(0, 0, 1024, 384);
-    const led = (text: string, x: number, y: number, px: number, color: string, align: CanvasTextAlign = "left") => {
+    /** One line of the board, squeezed to `max` wide so long names never run into each other. */
+    const led = (text: string, x: number, y: number, px: number, color: string, align: CanvasTextAlign = "left", max = 940) => {
       c.font = `bold ${px}px monospace`;
       c.textAlign = align;
       c.fillStyle = color;
       c.shadowColor = color;
       c.shadowBlur = 14;
-      c.fillText(text, x, y);
+      c.fillText(text, x, y, max);
       c.shadowBlur = 0;
     };
-    led(teamShort(reel.batting.name), 40, 110, 84, "#38bdf8");
+    led(teamShort(battingName), 40, 110, 84, "#38bdf8");
     led(`${sc.runs}-${sc.wickets}`, 330, 112, 110, "#fbbf24");
     led(`OVERS ${sc.overs}`, 984, 100, 56, "#f8fafc", "right");
-    led(`${b.striker.toUpperCase().slice(0, 16)} ${st.runs}*(${st.balls})`, 40, 210, 50, "#f8fafc");
-    led(`${b.nonStriker.toUpperCase().slice(0, 16)} ${ns.runs}(${ns.balls})`, 40, 272, 44, "#cbd5e1");
-    led(`${b.bowler.toUpperCase().slice(0, 14)} ${bw.wickets}-${bw.runs}`, 984, 210, 44, "#f8fafc", "right");
-    led(`THIS OVER ${chips.map((x) => (x === "." ? "0" : x)).join(" ")}`, 984, 272, 40, "#fbbf24", "right");
-    if (after && b.runRate !== null) led(`RUN RATE ${b.runRate.toFixed(2)}`, 40, 346, 38, "#86efac");
+    led(`${b.striker.toUpperCase().slice(0, 16)} ${st.runs}*(${st.balls})`, 40, 210, 50, "#f8fafc", "left", 560);
+    led(`${b.nonStriker.toUpperCase().slice(0, 16)} ${ns.runs}(${ns.balls})`, 40, 272, 44, "#cbd5e1", "left", 520);
+    led(`${b.bowler.toUpperCase().slice(0, 14)} ${bw.wickets}-${bw.runs}`, 984, 210, 44, "#f8fafc", "right", 380);
+    led(`THIS OVER ${chips.map((x) => (x === "." ? "0" : x)).join(" ")}`, 984, 272, 40, "#fbbf24", "right", 400);
+    if (b.need) {
+      const left = after ? Math.max(0, b.need.runs - b.total) : b.need.runs;
+      const balls = after ? Math.max(0, b.need.balls - (b.legal ? 1 : 0)) : b.need.balls;
+      if (left > 0) led(`NEED ${left} OFF ${balls}`, 40, 346, 38, "#fca5a5");
+    } else if (after && b.runRate !== null) led(`RUN RATE ${b.runRate.toFixed(2)}`, 40, 346, 38, "#86efac");
     // The LED dots.
     c.fillStyle = "rgba(0,0,0,0.35)";
     for (let y = 0; y < 384; y += 6) c.fillRect(0, y, 1024, 2);
@@ -1091,9 +1115,7 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     scene.add(glow);
   }
 
-  // The people.
-  const bat = o.colors.batting;
-  const bowl = o.colors.bowling;
+  // The people: a cast for each innings, the side batting in its colours and the other fielding in theirs.
   const dark = (hex: string, f: number) => {
     const c = new THREE.Color(hex);
     c.multiplyScalar(f);
@@ -1101,22 +1123,43 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
   };
   const skins = ["#8d5a3b", "#a8714a", "#7a4a2f", "#b98059", "#6e4128"];
   const skin = (n: number) => skins[Math.floor(hash(n + 13) * skins.length)];
-  const pantsBat = "#e8e4da";
-  const pantsBowl = "#e8e4da";
-  const striker = makeRig(THREE, { shirt: bat, pants: pantsBat, skin: skin(1), head: "helmet", cap: dark(bat, 0.55), pads: true, gloves: true, bat: true, seed: 1 }, mats, kit);
-  const runner = makeRig(THREE, { shirt: bat, pants: pantsBat, skin: skin(2), head: "helmet", cap: dark(bat, 0.55), pads: true, gloves: true, bat: true, seed: 2 }, mats, kit);
-  const bowler = makeRig(THREE, { shirt: bowl, pants: pantsBowl, skin: skin(3), head: "cap", cap: dark(bowl, 0.5), seed: 3 }, mats, kit);
-  const keeper = makeRig(THREE, { shirt: bowl, pants: pantsBowl, skin: skin(4), head: "helmet", cap: dark(bowl, 0.5), pads: true, gloves: true, keeper: true, seed: 4 }, mats, kit);
-  const umpire = makeRig(THREE, { shirt: "#f8fafc", pants: "#111827", skin: skin(5), head: "hat", cap: "#f8fafc", seed: 5 }, mats, kit);
+  const colorOf = (side: "a" | "b") => (side === "a" ? o.colors.a : o.colors.b);
   const spots = fieldSpots(g, reel.playersPerSide - 2);
-  const fielders = spots.map((_, j) => makeRig(THREE, { shirt: bowl, pants: pantsBowl, skin: skin(10 + j), head: "cap", cap: dark(bowl, 0.5), seed: 10 + j }, mats, kit));
   // Names and numbers on the backs: the batters and the bowler by the scorecard's names, the fielders by number.
   const numberOf = (name: string) => 1 + Math.floor(hash(name.length * 31 + name.charCodeAt(0) * 7 + (name.charCodeAt(name.length - 1) || 0)) * 98);
   const surname = (name: string) => name.trim().split(/\s+/).slice(-1)[0] ?? name;
   const backOf = (color: string, name: string) => kit.jersey(color, surname(name), numberOf(name));
-  fielders.forEach((f, j) => (f.shirt.material = kit.jersey(bowl, null, 2 + ((j * 7) % 60))));
-  keeper.shirt.material = kit.jersey(bowl, null, 77);
-  for (const r of [striker, runner, bowler, keeper, umpire, ...fielders]) scene.add(r.root);
+  type Cast = { striker: Rig; runner: Rig; bowler: Rig; keeper: Rig; fielders: Rig[]; bat: string; bowl: string; all: Rig[] };
+  const makeCast = (inn: InningsReel, n0: number): Cast => {
+    const bat = colorOf(inn.batting.side);
+    const bowl = colorOf(inn.bowling.side);
+    const pants = "#e8e4da";
+    const striker = makeRig(THREE, { shirt: bat, pants, skin: skin(n0 + 1), head: "helmet", cap: dark(bat, 0.55), pads: true, gloves: true, bat: true, seed: n0 + 1 }, mats, kit);
+    const runner = makeRig(THREE, { shirt: bat, pants, skin: skin(n0 + 2), head: "helmet", cap: dark(bat, 0.55), pads: true, gloves: true, bat: true, seed: n0 + 2 }, mats, kit);
+    const bowler = makeRig(THREE, { shirt: bowl, pants, skin: skin(n0 + 3), head: "cap", cap: dark(bowl, 0.5), seed: n0 + 3 }, mats, kit);
+    const keeper = makeRig(THREE, { shirt: bowl, pants, skin: skin(n0 + 4), head: "helmet", cap: dark(bowl, 0.5), pads: true, gloves: true, keeper: true, seed: n0 + 4 }, mats, kit);
+    const fielders = spots.map((_, j) => makeRig(THREE, { shirt: bowl, pants, skin: skin(n0 + 10 + j), head: "cap", cap: dark(bowl, 0.5), seed: n0 + 10 + j }, mats, kit));
+    fielders.forEach((f, j) => (f.shirt.material = kit.jersey(bowl, null, 2 + ((j * 7 + n0) % 60))));
+    keeper.shirt.material = kit.jersey(bowl, null, 77);
+    const all = [striker, runner, bowler, keeper, ...fielders];
+    for (const r of all) scene.add(r.root);
+    return { striker, runner, bowler, keeper, fielders, bat, bowl, all };
+  };
+  const casts = reel.innings.map((inn, i) => makeCast(inn, i * 40));
+  const umpire = makeRig(THREE, { shirt: "#f8fafc", pants: "#111827", skin: skin(5), head: "hat", cap: "#f8fafc", seed: 5 }, mats, kit);
+  scene.add(umpire.root);
+  let castNow = casts[0];
+  let { striker, runner, bowler, keeper, fielders, bat, bowl } = castNow;
+  for (const x of casts) for (const r of x.all) r.root.visible = x === castNow;
+  /** The innings' cast on the field, the other off it; the bench in the batting side's colours. */
+  const takeField = (innings: number) => {
+    const c = casts[reel.innings.findIndex((x) => x.index === innings)] ?? casts[0];
+    if (c === castNow) return;
+    castNow = c;
+    ({ striker, runner, bowler, keeper, fielders, bat, bowl } = c);
+    for (const x of casts) for (const r of x.all) r.root.visible = x === c;
+    setBench(c.bat);
+  };
 
   // Outside the nets: the batting side's bench and the people watching, drawn as one batch per body part.
   type Fan = { x: number; z: number; ry: number; seat: number; team: boolean; delay: number; keen: number };
@@ -1228,6 +1271,16 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
   };
+  /** The bench wears the batting side's colours. */
+  const setBench = (color: string) => {
+    fans.forEach((f, i) => {
+      if (!f.team) return;
+      for (const m of [fTorso, fArmL, fArmR]) m.setColorAt(i, col.set(color));
+      fHair.setColorAt(i, col.set(i % 3 === 0 ? dark(color, 0.5) : "#140d08"));
+    });
+    for (const m of [fTorso, fArmL, fArmR, fHair]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  };
+
   const ballMat = new THREE.MeshStandardMaterial({ color: g.ball === "tennis" ? "#e7f23a" : "#b91c1c", roughness: 0.45, emissive: g.ball === "tennis" ? "#5a5f00" : "#3b0000", emissiveIntensity: 0.6 });
   const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), ballMat);
   ballMesh.castShadow = true;
@@ -1245,7 +1298,7 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
 
   const camera = new THREE.PerspectiveCamera(34, o.width / o.height, 0.1, 400);
 
-  // The plan of every ball, and the timeline.
+  // The plan of every moment, and the timeline: title, each innings' card, moments, summary; the result; the end.
   const catcherFor = (b: ReelBall): number => {
     // The catch goes to a fielder on the side the skier went, the deeper one.
     const side = Math.sign(b.angle) || 1;
@@ -1260,26 +1313,31 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     });
     return best;
   };
-  const plans = reel.balls.map((b, i) => planBall(g, b, i, spots, catcherFor(b)));
-  // Only the biggest moments get a replay: the wicket, and the six that brought a milestone (else the last six).
-  const sixIdx = plans.filter((p) => p.ball.shot === "loft").map((p) => p.i);
-  const replaySix = plans.find((p) => p.ball.shot === "loft" && p.ball.milestone)?.i ?? sixIdx[sixIdx.length - 1];
-  for (const p of plans) if (p.ball.shot === "loft" && p.i === replaySix) p.replayMs = 3800;
-  // A milestone card follows the ball's own card: room for it.
-  for (const p of plans) if (p.ball.milestone) p.ms += 2000;
-  for (const p of plans) if (p.ball.wicket) p.ms += 2200;
+  const moments: Moment[] = reel.innings.flatMap((inn) => inn.moments);
+  const plans = moments.map((m, i) => planBall(g, m, i, spots, catcherFor(m)));
+  /** A moment cuts in just before the release, as television does. */
+  const T_START = T_REL - 700;
+  const winAt = (p: Plan) => (p.runs > 0 ? T_HIT + 500 + p.runs * 1500 : p.doneAt) + 250;
+  const extraOf = (m: Moment, p: Plan) => (m.milestone ? 1600 : 0) + (m.wicket ? 700 : 0) + (m.why === "winning" ? Math.max(0, winAt(p) + 3000 - p.ms) : 0);
   const segs: { seg: Segment; start: number; ms: number }[] = [];
   let at = 0;
   const push = (seg: Segment, ms: number) => {
     segs.push({ seg, start: at, ms });
     at += ms;
   };
-  push({ kind: "intro" }, INTRO_MS);
-  for (const p of plans) {
-    push({ kind: "ball", plan: p, replay: false }, p.ms);
-    if (p.replayMs) push({ kind: "ball", plan: p, replay: true }, p.replayMs);
-  }
-  push({ kind: "outro" }, OUTRO_MS);
+  push({ kind: "title" }, CARD_MS.title);
+  reel.innings.forEach((inn, ii) => {
+    push({ kind: "innings", inn: ii }, CARD_MS.innings);
+    moments.forEach((m, i) => {
+      if (m.innings !== inn.index) return;
+      const p = plans[i];
+      push({ kind: "ball", plan: p, replay: false }, p.ms - T_START + extraOf(m, p));
+      if (m.replay) push({ kind: "ball", plan: p, replay: true }, MOMENT_MS.replay);
+    });
+    push({ kind: "summary", inn: ii }, CARD_MS.summary);
+  });
+  push({ kind: "result" }, CARD_MS.result);
+  push({ kind: "outro" }, CARD_MS.outro);
   const totalMs = at;
 
   // The sound, on the picture's own clock.
@@ -1287,16 +1345,31 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
   const REPLAY_RATE = 0.42;
   for (const sg of segs) {
     const S = sg.start;
-    if (sg.seg.kind === "intro") {
-      cues.push({ at: S, k: "music", ms: INTRO_MS }, { at: S + 150, k: "whoosh", ms: 900, low: true });
+    const kind = sg.seg.kind;
+    if (kind === "title") {
+      cues.push({ at: S, k: "music", ms: CARD_MS.title }, { at: S + 150, k: "whoosh", ms: 900, low: true });
       continue;
     }
-    if (sg.seg.kind === "outro") {
-      cues.push({ at: S, k: "music", ms: OUTRO_MS }, { at: S + 120, k: "sting" });
+    if (kind === "innings") {
+      cues.push({ at: S, k: "whoosh", ms: 500, low: true }, { at: S + 300, k: "sting" });
       continue;
     }
+    if (kind === "summary") {
+      cues.push({ at: S, k: "whoosh", ms: 500, low: true }, { at: S + 250, k: "claps", ms: 3200, gain: 0.6 });
+      continue;
+    }
+    if (kind === "result") {
+      cues.push({ at: S, k: "sting", big: true }, { at: S + 100, k: "cheer", ms: 4600, gain: 1.2 }, { at: S + 400, k: "music", ms: CARD_MS.result - 400 });
+      continue;
+    }
+    if (kind === "outro") {
+      cues.push({ at: S, k: "music", ms: CARD_MS.outro });
+      continue;
+    }
+    if (sg.seg.kind !== "ball") continue;
     const p = sg.seg.plan;
     const b = p.ball;
+    const mo = moments[p.i];
     if (sg.seg.replay) {
       // A whoosh into the replay, then the hit again, slowed down.
       const toReplay = (local: number) => S + (local - (T_HIT - 650)) / REPLAY_RATE;
@@ -1305,31 +1378,32 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
       else if (b.shot !== "leave" && b.shot !== "bowled") cues.push({ at: toReplay(T_HIT), k: "crack", power: 1, slow: true });
       continue;
     }
-    if (!g.standing) for (let t = T_RUN + 120; t < T_REL - 260; t += 300) cues.push({ at: S + t, k: "step", gain: 0.45 + (0.55 * (t - T_RUN)) / (T_REL - T_RUN) });
-    else cues.push({ at: S + T_REL - 240, k: "step", gain: 0.5 });
-    cues.push({ at: S + T_REL - 150, k: "whoosh", ms: 240 });
-    cues.push({ at: S + T_BOUNCE, k: "bounce" });
+    const L0 = (local: number) => S + local - T_START;
+    cues.push({ at: S, k: "whoosh", ms: 220, low: true, gain: 0.5 });
+    if (g.standing) cues.push({ at: L0(T_REL - 240), k: "step", gain: 0.5 });
+    cues.push({ at: L0(T_REL - 150), k: "whoosh", ms: 240 }, { at: L0(T_BOUNCE), k: "bounce" });
     if (b.shot === "loft") {
-      cues.push({ at: S + T_HIT, k: "crack", power: 1 }, { at: S + T_HIT + 180, k: "cheer", ms: 3400, gain: 1 }, { at: S + p.cardAt, k: "sting", big: true }, { at: S + p.cardAt + 300, k: "dhol", ms: 2600 });
-      if (p.impact) cues.push({ at: S + p.impact.at, k: "net" });
+      cues.push({ at: L0(T_HIT), k: "crack", power: 1 }, { at: L0(T_HIT + 180), k: "cheer", ms: 3400, gain: 1 }, { at: L0(p.cardAt), k: "sting", big: true }, { at: L0(p.cardAt + 300), k: "dhol", ms: 2600 });
+      if (p.impact) cues.push({ at: L0(p.impact.at), k: "net" });
     } else if (b.shot === "skier") {
-      cues.push({ at: S + T_HIT, k: "crack", power: 0.85 }, { at: S + T_HIT + 250, k: "ooh", ms: Math.max(600, p.doneAt - T_HIT - 250) }, { at: S + p.doneAt, k: "glove" }, { at: S + p.doneAt + 40, k: "cheer", ms: 3800, gain: 1.15 }, { at: S + p.cardAt, k: "sting", big: true });
+      cues.push({ at: L0(T_HIT), k: "crack", power: 0.85 }, { at: L0(T_HIT + 250), k: "ooh", ms: Math.max(600, p.doneAt - T_HIT - 250) }, { at: L0(p.doneAt), k: "glove" }, { at: L0(p.doneAt + 40), k: "cheer", ms: 3800, gain: 1.15 }, { at: L0(p.cardAt), k: "sting", big: true });
     } else if (b.shot === "drive") {
-      cues.push({ at: S + T_HIT, k: "crack", power: 0.8 }, { at: S + T_HIT + 300, k: "cheer", ms: 2400, gain: 0.7 }, { at: S + p.cardAt, k: "sting" });
-      if (p.impact) cues.push({ at: S + p.impact.at, k: "net", gain: 0.6 });
+      cues.push({ at: L0(T_HIT), k: "crack", power: 0.8 }, { at: L0(T_HIT + 300), k: "cheer", ms: 2400, gain: 0.7 }, { at: L0(p.cardAt), k: "sting" });
+      if (p.impact) cues.push({ at: L0(p.impact.at), k: "net", gain: 0.6 });
     } else if (b.shot === "push") {
-      cues.push({ at: S + T_HIT, k: "crack", power: 0.42 });
-      for (let t = T_HIT + 520; t < T_HIT + 500 + p.runs * 1500; t += 230) cues.push({ at: S + t, k: "step", gain: 0.55 });
-      if (p.chaser) cues.push({ at: S + p.chaser.at + 1050, k: "glove", gain: 0.7 });
-      cues.push({ at: S + T_HIT + 900, k: "claps", ms: 1200, gain: 0.35 });
+      cues.push({ at: L0(T_HIT), k: "crack", power: 0.42 });
+      for (let t = T_HIT + 520; t < T_HIT + 500 + p.runs * 1500; t += 230) cues.push({ at: L0(t), k: "step", gain: 0.55 });
+      if (p.chaser) cues.push({ at: L0(p.chaser.at + 1050), k: "glove", gain: 0.7 });
+      cues.push({ at: L0(T_HIT + 900), k: "claps", ms: 1200, gain: 0.35 });
     } else if (b.shot === "defend" || b.shot === "pad") {
-      cues.push({ at: S + T_HIT, k: "tock" });
+      cues.push({ at: L0(T_HIT), k: "tock" });
     } else if (b.shot === "bowled") {
-      cues.push({ at: S + T_HIT + 70, k: "stumps" }, { at: S + T_HIT + 150, k: "cheer", ms: 3200, gain: 1.1 }, { at: S + p.cardAt, k: "sting", big: true });
+      cues.push({ at: L0(T_HIT + 70), k: "stumps" }, { at: L0(T_HIT + 150), k: "cheer", ms: 3200, gain: 1.1 }, { at: L0(p.cardAt), k: "sting", big: true });
     } else {
-      cues.push({ at: S + T_HIT + 180, k: "glove" });
+      cues.push({ at: L0(T_HIT + 180), k: "glove" });
     }
-    if (b.milestone) cues.push({ at: S + p.cardAt + 1700, k: "sting" }, { at: S + p.cardAt + 1700, k: "claps", ms: 2600, gain: 1 });
+    if (b.milestone) cues.push({ at: L0(p.cardAt + 1700), k: "sting" }, { at: L0(p.cardAt + 1700), k: "claps", ms: 2600, gain: 1 });
+    if (mo.why === "winning") cues.push({ at: L0(winAt(p)), k: "sting", big: true }, { at: L0(winAt(p)), k: "cheer", ms: 4200, gain: 1.3 }, { at: L0(winAt(p) + 200), k: "dhol", ms: 2800 });
   }
 
   const out2d = out.getContext("2d") as Ctx;
@@ -1765,6 +1839,10 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
   };
 
   const ballWords = (b: ReelBall) => `${b.label}  ${b.commentary}`;
+  const inningsOf = (m: Moment) => reel.innings.find((x) => x.index === m.innings) ?? reel.innings[0];
+  const batColor = (m: Moment) => colorOf(inningsOf(m).batting.side);
+  /** When a ball's result shows (the strip, the board): a boundary when it lands, a catch when it is held. */
+  const revealOf = (p: Plan) => (p.ball.wicket || p.ball.runs >= 4 ? p.cardAt : T_HIT + 450);
 
   /** The 2D layer over the picture: the score strip, the cards, the honest line. */
   const overlay = (seg: Segment, t: number) => {
@@ -1779,122 +1857,45 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     // The mark.
     k.line(c, "TapTurf", W - 56, 96, { px: 40, weight: 900, color: "rgba(248,250,252,0.8)", align: "right" });
     k.spaced(c, "MATCH HIGHLIGHTS", 56, 92, 24, 6, k.gold(c, 92, 24), "left");
-    if (seg.kind === "intro") return introCard(c, t);
+    if (seg.kind === "title") return titleCard(c, t);
+    if (seg.kind === "innings") return inningsCard(c, reel.innings[seg.inn], t);
+    if (seg.kind === "summary") return summaryCard(c, reel.innings[seg.inn], t);
+    if (seg.kind === "result") return resultCard(c, t);
     if (seg.kind === "outro") return outroCard(c, t);
     const p = seg.plan;
     const b = p.ball;
+    const m = moments[p.i];
+    const local = seg.replay ? T_HIT - 650 + t * REPLAY_RATE : T_START + t;
     // The result shows when it happens: a six when it lands in the net, a catch when it is held (no spoilers).
-    const reveal = b.wicket || b.chip === "6" || b.chip === "4" ? p.cardAt : T_HIT + 450;
-    scoreStrip(c, p.i, seg.replay || t > reveal);
-    // What happened, in the commentary's own words, once it has.
-    if (!seg.replay && t > reveal + 150 && b.commentary) {
-      const a = clamp01((t - reveal - 150) / 300);
-      c.save();
-      c.globalAlpha = a;
-      k.panel(c, 48, 1462, W - 96, 74, 37, false);
-      k.line(c, ballWords(b), W / 2, 1510, { px: 30, weight: 700, color: "#f8fafc", align: "center", max: W - 160, min: 20 });
-      c.restore();
-    }
+    const reveal = revealOf(p);
+    scoreStrip(c, m, seg.replay || local > reveal);
     if (seg.replay) {
       const blink = 0.75 + 0.25 * Math.sin(t / 160);
       c.save();
       c.globalAlpha = blink;
-      c.fillStyle = o.colors.batting;
+      c.fillStyle = batColor(m);
       k.box(c, 56, 140, 300, 84, 42);
       c.fill();
       k.spaced(c, "REPLAY", 206, 196, 40, 10, "#ffffff", "center");
       c.restore();
       return;
     }
-    // The ticker: the over so far, in the commentary's words, running along the top.
-    ticker(c, p.i, t > reveal, t);
-    // A card as the bowler runs in: the bowler, the batter on strike, the stand or the run rate (the scorecard's numbers).
-    if (t > 350 && t < 2700) statCard(c, p.i, t - 350);
-    // The big moment.
-    if (t > p.cardAt) bigCard(c, b, t - p.cardAt);
-    if (b.milestone && t > p.cardAt + 1700) milestoneCard(c, b.milestone, t - p.cardAt - 1700);
-    if (b.fow && t > p.cardAt + 2000) fowCard(c, b, t - p.cardAt - 2000);
-  };
-
-  const fmtSr = (sr: number | null) => (sr === null ? "-" : sr.toFixed(2));
-  /** Which card a ball opens with: the bowler first, a new batter on strike, then the stand and the run rate. */
-  const cardFor = (i: number): { title: string; big: string; line: string } | null => {
-    const b = reel.balls[i];
-    const prev = reel.balls[i - 1];
-    const st = b.strikerStats.before;
-    if (i === 0) {
-      const bs = reel.bowlerStart;
-      const first = bs.overs === "0" || bs.overs === "0.0";
-      return { title: "BOWLING", big: b.bowler, line: first ? "His first over of the innings" : `${bs.wickets}-${bs.runs} (${bs.overs} ov)${bs.econ !== null ? ` · Econ ${bs.econ.toFixed(2)}` : ""}` };
+    // Who, when: the over and the ball, the bowler to the batter, as each moment cuts in.
+    if (t < 2200) lowerThird(c, m, t);
+    // What happened, in the commentary's own words, once it has.
+    if (local > reveal + 150 && b.commentary) {
+      const a = clamp01((local - reveal - 150) / 300);
+      c.save();
+      c.globalAlpha = a;
+      const cy = m.need ? 1394 : 1462;
+      k.panel(c, 48, cy, W - 96, 74, 37, false);
+      k.line(c, ballWords(b), W / 2, cy + 48, { px: 30, weight: 700, color: "#f8fafc", align: "center", max: W - 160, min: 20 });
+      c.restore();
     }
-    if (i === reel.balls.length - 1 || (prev && prev.striker !== b.striker))
-      return { title: "ON STRIKE", big: b.striker, line: `${st.runs} (${st.balls}) · ${st.fours} four${st.fours === 1 ? "" : "s"} · ${st.sixes} six${st.sixes === 1 ? "" : "es"} · SR ${fmtSr(st.sr)}` };
-    if (i % 2 === 1) return { title: "PARTNERSHIP", big: `${b.partnership.before.runs} (${b.partnership.before.balls})`, line: `${b.striker} and ${b.nonStriker}` };
-    const rr = prev?.runRate ?? null;
-    const proj = prev?.projected ?? null;
-    if (rr === null) return null;
-    return { title: "RUN RATE", big: rr.toFixed(2), line: proj !== null ? `Projected score ${proj}` : `${reel.batting.name}` };
-  };
-
-  const statCard = (c: Ctx, i: number, t: number) => {
-    const card = cardFor(i);
-    if (!card) return;
-    const inK = easeOut(t / 350);
-    const outK = clamp01((t - 1950) / 400);
-    c.save();
-    c.globalAlpha = 1 - outK;
-    c.translate((1 - inK) * -620 - outK * 80, 0);
-    const y = 470;
-    c.fillStyle = "rgba(6,10,20,0.88)";
-    k.box(c, 40, y, 760, 180, 26);
-    c.fill();
-    c.fillStyle = card.title === "BOWLING" ? o.colors.bowling : o.colors.batting;
-    k.box(c, 40, y, 14, 180, 7);
-    c.fill();
-    k.spaced(c, card.title, 84, y + 48, 24, 6, k.gold(c, y + 48, 24), "left");
-    k.line(c, card.big, 84, y + 112, { px: 54, weight: 900, color: "#ffffff", max: 690, min: 26 });
-    k.line(c, card.line, 84, y + 158, { px: 28, weight: 700, color: k.SOFT, max: 690, min: 16 });
-    c.restore();
-  };
-
-  const ticker = (c: Ctx, i: number, revealed: boolean, t: number) => {
-    const done = reel.balls.slice(0, revealed ? i + 1 : i).filter((x) => x.commentary);
-    if (!done.length) return;
-    const text = done.map((x) => `${x.label}  ${x.commentary}`).join("     •     ");
-    c.save();
-    c.fillStyle = "rgba(6,10,20,0.7)";
-    c.fillRect(0, 124, W, 46);
-    c.fillStyle = o.colors.batting;
-    c.fillRect(0, 124, 190, 46);
-    k.spaced(c, "THIS OVER", 95, 156, 20, 4, "#ffffff", "center");
-    c.beginPath();
-    c.rect(196, 124, W - 196, 46);
-    c.clip();
-    c.font = k.font(24, 700);
-    // Still when it fits; otherwise it runs right to left, round and round, at 90 px a second.
-    const w2 = c.measureText(text).width + 120;
-    const scrolls = w2 - 120 > W - 230;
-    const x0 = scrolls ? 210 - ((t * 0.09) % w2) : 210;
-    k.line(c, text, x0, 156, { px: 24, weight: 700, color: "#e2e8f0" });
-    if (scrolls) k.line(c, text, x0 + w2, 156, { px: 24, weight: 700, color: "#e2e8f0" });
-    c.restore();
-  };
-
-  const fowCard = (c: Ctx, b: ReelBall, t: number) => {
-    if (t > 2000) return;
-    const a = clamp01(t / 300) * (1 - clamp01((t - 1700) / 300));
-    c.save();
-    c.globalAlpha = a;
-    c.fillStyle = "rgba(6,10,20,0.9)";
-    k.box(c, 70, 600, W - 140, 250, 40);
-    c.fill();
-    c.fillStyle = "#ef4444";
-    k.box(c, 70, 600, W - 140, 12, 6);
-    c.fill();
-    k.spaced(c, "FALL OF WICKET", W / 2, 670, 30, 8, k.gold(c, 670, 30), "center");
-    k.line(c, b.fow ?? "", W / 2, 745, { px: 44, weight: 900, color: "#ffffff", align: "center", max: W - 200, min: 22 });
-    k.line(c, `Partnership ${b.partnership.after.runs} (${b.partnership.after.balls})`, W / 2, 805, { px: 32, weight: 700, color: k.SOFT, align: "center" });
-    c.restore();
+    // The big moment.
+    if (local > p.cardAt) bigCard(c, m, local - p.cardAt);
+    if (b.milestone && local > p.cardAt + 1700) milestoneCard(c, b.milestone, local - p.cardAt - 1700);
+    if (m.why === "winning" && local > winAt(p)) winCard(c, m, local - winAt(p));
   };
 
   const teamShort = (name: string) => {
@@ -1902,74 +1903,95 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     return (w.length > 1 ? w.map((x) => x[0]).join("") : name.slice(0, 3)).toUpperCase().slice(0, 4);
   };
 
-  const scoreStrip = (c: Ctx, i: number, after: boolean) => {
-    const b = reel.balls[i];
+  const lowerThird = (c: Ctx, m: Moment, t: number) => {
+    const inK = easeOut(t / 300);
+    const outK = clamp01((t - 1850) / 350);
+    c.save();
+    c.globalAlpha = 1 - outK;
+    c.translate((1 - inK) * -700, 0);
+    const y = 470;
+    c.fillStyle = "rgba(6,10,20,0.88)";
+    k.box(c, 40, y, 820, m.need ? 210 : 168, 26);
+    c.fill();
+    c.fillStyle = batColor(m);
+    k.box(c, 40, y, 14, m.need ? 210 : 168, 7);
+    c.fill();
+    k.spaced(c, `${m.innings === 0 ? "1ST" : "2ND"} INNINGS  ·  OVER ${m.label}`, 84, y + 46, 24, 5, k.gold(c, y + 46, 24), "left");
+    k.line(c, `${m.bowler} to ${m.striker}`, 84, y + 104, { px: 44, weight: 900, color: "#ffffff", max: 750, min: 22 });
+    const st = m.strikerStats.before;
+    k.line(c, `${m.striker} ${st.runs} (${st.balls})  ·  ${inningsOf(m).batting.name} ${m.before.runs}/${m.before.wickets}`, 84, y + 146, { px: 28, weight: 700, color: k.SOFT, max: 750, min: 16 });
+    if (m.need) k.line(c, `Need ${m.need.runs} off ${m.need.balls} ball${m.need.balls === 1 ? "" : "s"}`, 84, y + 190, { px: 30, weight: 800, color: "#fca5a5", max: 750 });
+    c.restore();
+  };
+
+  const scoreStrip = (c: Ctx, b: Moment, after: boolean) => {
     const s = after ? b.after : b.before;
     const y = 1560;
-    // Bar.
+    const color = batColor(b);
     c.save();
     c.fillStyle = "rgba(6,10,20,0.86)";
     k.box(c, 40, y, W - 80, 230, 26);
     c.fill();
-    c.fillStyle = o.colors.batting;
+    c.fillStyle = color;
     k.box(c, 40, y, 200, 120, 26);
     c.fill();
     c.restore();
-    k.line(c, teamShort(reel.batting.name), 140, y + 76, { px: 44, weight: 900, color: "#ffffff", align: "center", max: 180 });
+    k.line(c, teamShort(inningsOf(b).batting.name), 140, y + 76, { px: 44, weight: 900, color: "#ffffff", align: "center", max: 180 });
     k.line(c, `${s.runs}/${s.wickets}`, 262, y + 80, { px: 62, weight: 900, color: "#ffffff" });
     k.line(c, `${s.overs} ov`, 262 + k.widthOf(c, `${s.runs}/${s.wickets}`, 62, 900) + 18, y + 80, { px: 32, weight: 700, color: k.SOFT });
     // This over so far.
-    const chips = reel.balls.slice(0, after ? i + 1 : i).map((x) => x.chip);
+    const chips = after ? b.overChips : b.overChips.slice(0, -1);
+    const slots = Math.max(6, b.overChips.length);
     let cx = W - 72;
-    for (let j = reel.balls.length - 1; j >= 0; j--) {
+    for (let j = slots - 1; j >= 0; j--) {
       const ch = j < chips.length ? chips[j] : "";
-      const r = 30;
-      const tone = ch === "6" || ch === "4" ? k.GOLD : ch === "W" ? "#ef4444" : ch ? "#334155" : "rgba(51,65,85,0.35)";
+      const r = slots > 6 ? 26 : 30;
+      const boundary = ch === "6" || ch === "4" || /\+[46]$/.test(ch);
+      const tone = boundary ? k.GOLD : ch === "W" ? "#ef4444" : ch ? "#334155" : "rgba(51,65,85,0.35)";
       c.fillStyle = tone;
       c.beginPath();
       c.arc(cx - r, y + 62, r, 0, Math.PI * 2);
       c.fill();
-      if (ch) k.line(c, ch === "." ? "•" : ch, cx - r, y + 64, { px: 30, weight: 900, color: ch === "6" || ch === "4" ? "#1f1300" : "#ffffff", align: "center", baseline: "middle" });
-      cx -= r * 2 + 10;
+      if (ch) k.line(c, ch === "." ? "•" : ch, cx - r, y + 64, { px: ch.length > 2 ? 18 : 30, weight: 900, color: boundary ? "#1f1300" : "#ffffff", align: "center", baseline: "middle", max: r * 1.9 });
+      cx -= r * 2 + 8;
     }
-    // The two batters and the bowler.
-    const sl = after ? b.strikerLine : null;
-    const striker = b.striker;
-    const runnerName = b.nonStriker;
-    const prev = (name: string) => {
-      // The batter's line before this ball: from the last ball they were in.
-      for (let j = (after ? i : i - 1); j >= 0; j--) {
-        const x = reel.balls[j];
-        if (x.striker === name) return x.strikerLine;
-        if (x.nonStriker === name) return x.nonStrikerLine;
-      }
-      return null;
-    };
-    void prev;
-    const strikerLine = sl ?? b.strikerBefore;
+    const strikerLine = after ? b.strikerLine : b.strikerBefore;
     const runnerLine = after ? b.nonStrikerLine : b.nonStrikerBefore;
-    const fmt = (l: { runs: number; balls: number } | null) => (l ? `${l.runs} (${l.balls})` : "");
-    k.line(c, `${striker}*`, 72, y + 166, { px: 32, weight: 800, color: "#ffffff", max: 330 });
+    const fmt = (l: { runs: number; balls: number }) => `${l.runs} (${l.balls})`;
+    k.line(c, `${b.striker}*`, 72, y + 166, { px: 32, weight: 800, color: "#ffffff", max: 330 });
     k.line(c, fmt(strikerLine), 72, y + 206, { px: 28, weight: 700, color: k.GOLD });
-    k.line(c, runnerName, 420, y + 166, { px: 30, weight: 700, color: k.SOFT, max: 300 });
+    k.line(c, b.nonStriker, 420, y + 166, { px: 30, weight: 700, color: k.SOFT, max: 300 });
     k.line(c, fmt(runnerLine), 420, y + 206, { px: 26, weight: 600, color: k.DIM });
     const bl = after ? b.bowlerLine : b.bowlerBefore;
     k.line(c, b.bowler, W - 72, y + 166, { px: 30, weight: 700, color: "#ffffff", align: "right", max: 300 });
-    if (bl) k.line(c, `${bl.wickets}-${bl.runs} (${bl.overs})`, W - 72, y + 206, { px: 26, weight: 600, color: k.SOFT, align: "right" });
+    k.line(c, `${bl.wickets}-${bl.runs} (${bl.overs})`, W - 72, y + 206, { px: 26, weight: 600, color: k.SOFT, align: "right" });
+    // The chase, over the strip.
+    if (b.need) {
+      const left = after ? Math.max(0, b.need.runs - b.total) : b.need.runs;
+      const balls = after ? Math.max(0, b.need.balls - (b.legal ? 1 : 0)) : b.need.balls;
+      if (left > 0) {
+        c.save();
+        c.fillStyle = "rgba(127,29,29,0.92)";
+        k.box(c, W - 470, y - 64, 430, 54, 27);
+        c.fill();
+        c.restore();
+        k.line(c, `NEED ${left} OFF ${balls}`, W - 255, y - 26, { px: 30, weight: 900, color: "#ffffff", align: "center" });
+      }
+    }
     // Always: what is real and what is animation.
     k.line(c, "Animated from the scorecard: results real, shots animated", W / 2, y + 268, { px: 22, weight: 600, color: "rgba(226,232,240,0.7)", align: "center" });
   };
 
-  const bigCard = (c: Ctx, b: ReelBall, t: number) => {
-    const word = b.wicket ? "OUT!" : b.chip === "6" ? "SIX!" : b.chip === "4" ? "FOUR!" : null;
-    if (!word || t > 1900) return;
+  const bigCard = (c: Ctx, b: Moment, t: number) => {
+    const word = b.wicket ? "OUT!" : b.runs >= 6 ? "SIX!" : b.runs === 4 ? "FOUR!" : null;
+    if (!word || t > (b.wicket ? 2600 : 1900)) return;
     const p = easeOut(t / 260);
-    const fade = 1 - clamp01((t - 1500) / 400);
+    const fade = 1 - clamp01((t - (b.wicket ? 2200 : 1500)) / 400);
     c.save();
     c.globalAlpha = fade;
     c.translate(W / 2, 700);
     c.scale(0.6 + 0.4 * p + (1 - p) * 0.8, 0.6 + 0.4 * p + (1 - p) * 0.8);
-    const color = b.wicket ? "#ef4444" : o.colors.batting;
+    const color = b.wicket ? "#ef4444" : batColor(b);
     k.glow(c, 0, 0, 520, color, 0.55);
     c.font = k.font(250, 900);
     c.textAlign = "center";
@@ -1983,9 +2005,12 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     if (b.wicket && t > 300) {
       c.save();
       c.globalAlpha = fade * clamp01((t - 300) / 300);
-      k.panel(c, 70, 860, W - 140, 150, 40, true);
+      c.fillStyle = "rgba(6,10,20,0.85)";
+      k.box(c, 70, 860, W - 140, b.fow ? 210 : 150, 40);
+      c.fill();
       k.line(c, `${b.wicket.out} ${b.wicket.howOut}`, W / 2, 925, { px: 40, weight: 900, color: "#ffffff", align: "center", max: W - 200, min: 22 });
       k.line(c, `${b.strikerLine.runs} (${b.strikerLine.balls})`, W / 2, 978, { px: 34, weight: 800, color: k.GOLD, align: "center" });
+      if (b.fow) k.line(c, `Fall of wicket ${b.fow}`, W / 2, 1036, { px: 28, weight: 700, color: k.SOFT, align: "center", max: W - 200, min: 16 });
       c.restore();
     }
   };
@@ -2006,24 +2031,149 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     c.restore();
   };
 
-  const introCard = (c: Ctx, t: number) => {
-    const a = clamp01(t / 500) * (1 - clamp01((t - INTRO_MS + 500) / 500));
+  /** Confetti, drawn over the picture: for the win and the result. */
+  const confetti2d = (c: Ctx, t: number, colors: string[]) => {
+    for (let i = 0; i < 120; i++) {
+      const life = (t - hash(i + 501) * 600) / 1000;
+      if (life <= 0) continue;
+      const x = hash(i + 601) * W + Math.sin(life * 2.4 + i) * 44;
+      const y = -40 + life * (420 + hash(i + 701) * 520) + life * life * 120;
+      if (y > H + 40) continue;
+      c.save();
+      c.translate(x, y);
+      c.rotate(life * (3 + hash(i + 801) * 6) + i);
+      c.fillStyle = colors[i % colors.length];
+      c.fillRect(-9, -5, 18 + hash(i + 901) * 10, 10);
+      c.restore();
+    }
+  };
+
+  const winCard = (c: Ctx, m: Moment, t: number) => {
+    const name = inningsOf(m).batting.name;
+    const p = easeOut(t / 400);
+    c.save();
+    c.globalAlpha = clamp01(t / 250);
+    k.glow(c, W / 2, 760, 700, batColor(m), 0.5);
+    c.translate(W / 2, 700);
+    c.scale(0.7 + 0.3 * p, 0.7 + 0.3 * p);
+    const n = k.nameLines(c, name, W - 140, 120, 60, 900);
+    n.lines.forEach((l, i) => k.line(c, l, 0, -40 + i * n.px * 1.05, { px: n.px, weight: 900, color: k.gold(c, 0, n.px), align: "center" }));
+    k.spaced(c, "WIN!", 0, 100 + (n.lines.length - 1) * n.px, 110, 20, "#ffffff", "center");
+    c.restore();
+    if (reel.result) k.line(c, reel.result, W / 2, 1000, { px: 34, weight: 800, color: "#ffffff", align: "center", max: W - 160, min: 18 });
+    confetti2d(c, t, [k.GOLD, "#ffffff", batColor(m), "#fde68a"]);
+  };
+
+  const titleCard = (c: Ctx, t: number) => {
+    const a = clamp01(t / 500) * (1 - clamp01((t - CARD_MS.title + 500) / 500));
     c.save();
     c.globalAlpha = a;
-    const first = reel.balls[0];
     if (reel.title) k.spaced(c, reel.title.toUpperCase(), W / 2, 330, 30, 6, k.gold(c, 330, 30), "center");
-    const n1 = k.nameLines(c, reel.batting.name, W - 160, 84, 46, 900);
+    const n1 = k.nameLines(c, reel.teams.a, W - 160, 84, 46, 900);
     n1.lines.forEach((l, i) => k.line(c, l, W / 2, 450 + i * n1.px * 1.05, { px: n1.px, weight: 900, align: "center" }));
     const y2 = 450 + (n1.lines.length - 1) * n1.px * 1.05;
     k.line(c, "v", W / 2, y2 + 80, { px: 44, weight: 800, color: k.DIM, align: "center" });
-    const n2 = k.nameLines(c, reel.bowling.name, W - 160, 84, 46, 900);
+    const n2 = k.nameLines(c, reel.teams.b, W - 160, 84, 46, 900);
     n2.lines.forEach((l, i) => k.line(c, l, W / 2, y2 + 170 + i * n2.px * 1.05, { px: n2.px, weight: 900, align: "center" }));
     const y3 = y2 + 170 + (n2.lines.length - 1) * n2.px * 1.05;
-    k.panel(c, 90, y3 + 60, W - 180, 190, 40, true);
-    k.line(c, `Over ${reel.over} · ${reel.bowlerName} to bowl`, W / 2, y3 + 128, { px: 40, weight: 800, color: "#ffffff", align: "center", max: W - 240, min: 22 });
-    k.line(c, `${reel.batting.name} ${first.before.runs}/${first.before.wickets} after ${first.before.overs} overs`, W / 2, y3 + 192, { px: 32, weight: 600, color: k.SOFT, align: "center", max: W - 240, min: 18 });
-    if (reel.venue) k.line(c, reel.venue, W / 2, y3 + 330, { px: 28, weight: 600, color: k.DIM, align: "center", max: W - 200, min: 18 });
+    k.panel(c, 90, y3 + 60, W - 180, 130, 40, true);
+    k.line(c, [reel.kind ? kindLabel(reel.kind) : null, `${reel.oversPerSide} overs a side`, `${reel.playersPerSide} a side`].filter(Boolean).join("  ·  "), W / 2, y3 + 140, { px: 34, weight: 800, color: "#ffffff", align: "center", max: W - 240, min: 18 });
+    if (reel.venue) k.line(c, reel.venue, W / 2, y3 + 270, { px: 30, weight: 600, color: k.DIM, align: "center", max: W - 200, min: 18 });
     k.line(c, OVER_REEL_HONEST, W / 2, 1640, { px: 26, weight: 600, color: "rgba(226,232,240,0.85)", align: "center", max: W - 140, min: 16 });
+    c.restore();
+  };
+
+  const inningsCard = (c: Ctx, inn: InningsReel, t: number) => {
+    const a = clamp01(t / 300) * (1 - clamp01((t - CARD_MS.innings + 400) / 400));
+    const inK = easeOut(t / 450);
+    c.save();
+    c.globalAlpha = a;
+    c.translate((1 - inK) * 300, 0);
+    c.fillStyle = "rgba(6,10,20,0.86)";
+    k.box(c, 60, 640, W - 120, inn.target ? 470 : 380, 44);
+    c.fill();
+    c.fillStyle = colorOf(inn.batting.side);
+    k.box(c, 60, 640, W - 120, 16, 8);
+    c.fill();
+    k.spaced(c, inn.index === 0 ? "FIRST INNINGS" : "SECOND INNINGS", W / 2, 740, 34, 10, k.gold(c, 740, 34), "center");
+    const n = k.nameLines(c, inn.batting.name, W - 200, 96, 50, 900);
+    n.lines.forEach((l, i) => k.line(c, l, W / 2, 860 + i * n.px * 1.05, { px: n.px, weight: 900, align: "center" }));
+    const y2 = 860 + (n.lines.length - 1) * n.px * 1.05;
+    k.line(c, "batting", W / 2, y2 + 70, { px: 36, weight: 700, color: k.SOFT, align: "center" });
+    if (inn.target) k.line(c, `Need ${inn.target} to win off ${inn.maxBalls} balls`, W / 2, y2 + 150, { px: 42, weight: 900, color: "#fca5a5", align: "center", max: W - 200, min: 22 });
+    c.restore();
+  };
+
+  const summaryCard = (c: Ctx, inn: InningsReel, t: number) => {
+    const a = clamp01(t / 400) * (1 - clamp01((t - CARD_MS.summary + 400) / 400));
+    c.save();
+    c.globalAlpha = a;
+    c.fillStyle = "rgba(6,10,20,0.88)";
+    k.box(c, 50, 300, W - 100, 1240, 44);
+    c.fill();
+    c.fillStyle = colorOf(inn.batting.side);
+    k.box(c, 50, 300, W - 100, 16, 8);
+    c.fill();
+    k.spaced(c, inn.index === 0 ? "FIRST INNINGS" : "SECOND INNINGS", W / 2, 390, 30, 8, k.gold(c, 390, 30), "center");
+    k.line(c, inn.batting.name, W / 2, 470, { px: 52, weight: 900, color: "#ffffff", align: "center", max: W - 180, min: 26 });
+    k.line(c, `${inn.total.runs}/${inn.total.wickets}`, W / 2, 610, { px: 140, weight: 900, color: k.gold(c, 610, 140), align: "center" });
+    k.line(c, `${inn.total.overs} overs`, W / 2, 680, { px: 36, weight: 700, color: k.SOFT, align: "center" });
+    k.spaced(c, "TOP BATTERS", 110, 790, 26, 6, k.DIM, "left");
+    inn.batters.forEach((b, i) => {
+      const y = 860 + i * 78;
+      if (inn.batters.length > i && b.balls + b.runs > 0) {
+        k.line(c, b.name, 110, y, { px: 40, weight: 800, color: "#ffffff", max: 640, min: 20 });
+        k.line(c, `${b.runs}${b.notOut ? "*" : ""} (${b.balls})`, W - 110, y, { px: 40, weight: 900, color: k.GOLD, align: "right" });
+      }
+    });
+    k.spaced(c, "TOP BOWLERS", 110, 1140, 26, 6, k.DIM, "left");
+    inn.bowlers.forEach((b, i) => {
+      const y = 1210 + i * 78;
+      k.line(c, b.name, 110, y, { px: 40, weight: 800, color: "#ffffff", max: 640, min: 20 });
+      k.line(c, b.figures, W - 110, y, { px: 40, weight: 900, color: k.GOLD, align: "right" });
+    });
+    if (inn.index === 0 && reel.innings[1]) k.line(c, `${reel.innings[1].batting.name} need ${inn.total.runs + 1} to win`, W / 2, 1470, { px: 34, weight: 800, color: "#fca5a5", align: "center", max: W - 160, min: 18 });
+    c.restore();
+  };
+
+  const resultCard = (c: Ctx, t: number) => {
+    const a = clamp01(t / 400);
+    c.save();
+    c.globalAlpha = a;
+    c.fillStyle = "rgba(4,8,18,0.6)";
+    c.fillRect(0, 0, W, H);
+    k.spaced(c, "RESULT", W / 2, 420, 40, 12, k.gold(c, 420, 40), "center");
+    if (reel.result) {
+      const words = reel.result.split(" won ");
+      if (words.length === 2) {
+        const n = k.nameLines(c, words[0], W - 160, 100, 50, 900);
+        n.lines.forEach((l, i) => k.line(c, l, W / 2, 560 + i * n.px * 1.05, { px: n.px, weight: 900, color: k.gold(c, 560, n.px), align: "center" }));
+        k.line(c, `won ${words[1]}`, W / 2, 660 + (n.lines.length - 1) * n.px, { px: 44, weight: 800, color: "#ffffff", align: "center", max: W - 160, min: 22 });
+      } else k.line(c, reel.result, W / 2, 600, { px: 50, weight: 900, color: "#ffffff", align: "center", max: W - 160, min: 22 });
+    }
+    // The scorecard's own scores.
+    reel.innings.forEach((inn, i) => {
+      const y = 820 + i * 90;
+      k.line(c, inn.batting.name, 120, y, { px: 36, weight: 800, color: "#ffffff", max: 560, min: 18 });
+      k.line(c, `${inn.total.runs}/${inn.total.wickets} (${inn.total.overs})`, W - 120, y, { px: 36, weight: 900, color: k.SOFT, align: "right" });
+    });
+    if (reel.potm) {
+      const pk = easeOut((t - 900) / 500);
+      if (pk > 0) {
+        c.save();
+        c.globalAlpha *= pk;
+        c.fillStyle = "rgba(6,10,20,0.9)";
+        k.box(c, 70, 1060, W - 140, 300, 44);
+        c.fill();
+        k.panel(c, 70, 1060, W - 140, 300, 44, true);
+        k.spaced(c, "PLAYER OF THE MATCH", W / 2, 1140, 28, 8, k.gold(c, 1140, 28), "center");
+        k.line(c, reel.potm.name, W / 2, 1230, { px: 64, weight: 900, color: "#ffffff", align: "center", max: W - 200, min: 28 });
+        const detail = reel.potm.text.startsWith(reel.potm.name) ? reel.potm.text.slice(reel.potm.name.length).replace(/^[,\s]+/, "") : reel.potm.text;
+        k.line(c, detail, W / 2, 1300, { px: 32, weight: 700, color: k.SOFT, align: "center", max: W - 200, min: 16 });
+        c.restore();
+      }
+    }
+    confetti2d(c, t, [k.GOLD, "#ffffff", o.colors.a, o.colors.b]);
     c.restore();
   };
 
@@ -2033,39 +2183,14 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     c.globalAlpha = a;
     c.fillStyle = "rgba(4,8,18,0.62)";
     c.fillRect(0, 0, W, H);
-    k.spaced(c, `OVER ${reel.over}`, W / 2, 420, 40, 10, k.gold(c, 420, 40), "center");
-    // The over's balls.
-    const n = reel.balls.length;
-    const r = Math.min(62, (W - 160) / (n * 2.3));
-    const total = n * r * 2 + (n - 1) * r * 0.3;
-    reel.balls.forEach((b, i) => {
-      const cx = W / 2 - total / 2 + r + i * r * 2.3;
-      const pop = easeOut((t - 250 - i * 140) / 300);
-      if (pop <= 0) return;
-      const tone = b.chip === "6" || b.chip === "4" ? k.GOLD : b.chip === "W" ? "#ef4444" : "#334155";
-      c.save();
-      c.translate(cx, 560);
-      c.scale(pop, pop);
-      c.fillStyle = tone;
-      c.beginPath();
-      c.arc(0, 0, r, 0, Math.PI * 2);
-      c.fill();
-      k.line(c, b.chip === "." ? "•" : b.chip, 0, 3, { px: r * 0.95, weight: 900, color: tone === k.GOLD ? "#1f1300" : "#ffffff", align: "center", baseline: "middle" });
-      c.restore();
-    });
-    k.line(c, `${reel.runs} run${reel.runs === 1 ? "" : "s"}${reel.wickets ? `, ${reel.wickets} wicket${reel.wickets === 1 ? "" : "s"}` : ""}`, W / 2, 740, { px: 64, weight: 900, color: "#ffffff", align: "center" });
-    const last = reel.balls[reel.balls.length - 1];
-    k.line(c, `${reel.batting.name} ${last.after.runs}/${last.after.wickets} after ${last.after.overs} overs`, W / 2, 820, { px: 34, weight: 700, color: k.SOFT, align: "center", max: W - 160, min: 18 });
-    if (reel.result) k.line(c, reel.result, W / 2, 900, { px: 32, weight: 700, color: k.GOLD, align: "center", max: W - 160, min: 18 });
-    k.panel(c, 70, 1120, W - 140, 200, 40, true);
-    k.line(c, OVER_REEL_HONEST, W / 2, 1200, { px: 30, weight: 700, color: "#f8fafc", align: "center", max: W - 200, min: 16 });
-    k.line(c, o.code ? `tapturf.in/live/${o.code}` : "tapturf.in", W / 2, 1266, { px: 32, weight: 800, color: k.GOLD, align: "center" });
-    k.line(c, "Score your own match on TapTurf", W / 2, 1420, { px: 34, weight: 700, color: k.SOFT, align: "center" });
+    k.line(c, "TapTurf", W / 2, 700, { px: 110, weight: 900, color: "#ffffff", align: "center" });
+    k.panel(c, 70, 860, W - 140, 220, 40, true);
+    k.line(c, OVER_REEL_HONEST, W / 2, 950, { px: 30, weight: 700, color: "#f8fafc", align: "center", max: W - 200, min: 16 });
+    k.line(c, o.code ? `tapturf.in/live/${o.code}` : "tapturf.in", W / 2, 1020, { px: 34, weight: 800, color: k.GOLD, align: "center" });
+    k.line(c, "Score your own match on TapTurf", W / 2, 1200, { px: 36, weight: 700, color: k.SOFT, align: "center" });
     c.restore();
   };
 
-  /** When a ball's result shows (the strip, the board): a six when it lands, a catch when it is held. */
-  const revealOf = (p: Plan) => (p.ball.wicket || p.ball.chip === "6" || p.ball.chip === "4" ? p.cardAt : T_HIT + 450);
   /** How the people outside react at a ball's moment. */
   const moodFor = (p: Plan, t: number) => {
     const b = p.ball;
@@ -2082,6 +2207,10 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
       const k2 = win(p.cardAt - 100, 1600, 600);
       Object.assign(m, { stand: k2 * 0.6, raise: k2 * 0.5, clap: k2 * 0.5 });
     } else if (b.shot === "push") m.clap = win(T_HIT + 900, 1000, 500) * 0.45;
+    if (moments[p.i]?.why === "winning") {
+      const k3 = win(winAt(p), 4000, 800);
+      Object.assign(m, { stand: Math.max(m.stand, k3), raise: Math.max(m.raise, k3), jump: Math.max(m.jump, k3) });
+    }
     if (b.milestone) {
       const k2 = win(p.cardAt + 1700, 2600, 600);
       m.stand = Math.max(m.stand, k2);
@@ -2090,27 +2219,39 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     return m;
   };
   const draw = (ms: number) => {
-    const m = Math.max(0, Math.min(totalMs - 1, ms));
-    const s = segs.find((x) => m >= x.start && m < x.start + x.ms) ?? segs[segs.length - 1];
-    const t = m - s.start;
-    if (s.seg.kind === "ball") {
-      const p = s.seg.plan;
-      // A replay runs from just before the hit, slowly.
-      const local = s.seg.replay ? T_HIT - 650 + t * 0.42 : t;
+    const m0 = Math.max(0, Math.min(totalMs - 1, ms));
+    const s = segs.find((x) => m0 >= x.start && m0 < x.start + x.ms) ?? segs[segs.length - 1];
+    const t = m0 - s.start;
+    const sg = s.seg;
+    if (sg.kind === "ball") {
+      const p = sg.plan;
+      const mo = moments[p.i];
+      takeField(mo.innings);
+      // A replay runs from just before the hit, slowly; a live moment from just before the release.
+      const local = sg.replay ? T_HIT - 650 + t * REPLAY_RATE : T_START + t;
       const ball = poseBall(p, local);
-      cameraFor(p, local, s.seg.replay, ball);
+      cameraFor(p, local, sg.replay, ball);
       poseFans(moodFor(p, local), local);
-      drawBoard(p.ball, s.seg.replay || local > revealOf(p), p.i + (s.seg.replay || local > revealOf(p) ? 1 : 0));
+      drawBoard(mo, sg.replay || local > revealOf(p));
     } else {
-      const p0 = plans[s.seg.kind === "intro" ? 0 : plans.length - 1];
-      poseFans(s.seg.kind === "outro" ? { stand: 0.3, raise: 0, clap: 0.6, jump: 0, teamDown: false } : { stand: 0, raise: 0, clap: 0, jump: 0, teamDown: false }, t);
-      drawBoard(p0.ball, s.seg.kind === "outro", s.seg.kind === "outro" ? reel.balls.length : 0);
-      // Intro: a drone sweep down onto the ground. Outro: hold high and wide.
-      const p = plans[s.seg.kind === "intro" ? 0 : plans.length - 1];
-      poseBall(p, s.seg.kind === "intro" ? 0 : p.ms - 1);
-      const k2 = s.seg.kind === "intro" ? ease(t / INTRO_MS) : 1;
-      const ang = lerp(-1.2, -0.25, k2) + (s.seg.kind === "outro" ? t / 9000 : 0);
-      const rad = lerp(g.kind === "open" ? 70 : 42, g.kind === "open" ? 46 : 26, k2);
+      // The cards: the ground from the air, the innings' side on the field.
+      const ii = sg.kind === "innings" || sg.kind === "summary" ? sg.inn : sg.kind === "title" ? 0 : reel.innings.length - 1;
+      const innIndex = reel.innings[ii]?.index ?? 0;
+      takeField(innIndex);
+      const own = plans.filter((p) => moments[p.i].innings === innIndex);
+      const ref = sg.kind === "title" || sg.kind === "innings" ? own[0] : own[own.length - 1];
+      if (ref) {
+        const end = sg.kind !== "title" && sg.kind !== "innings";
+        poseBall(ref, end ? ref.ms - 1 : T_START);
+        drawBoard(moments[ref.i], end);
+      }
+      poseFans(
+        sg.kind === "result" ? { stand: 1, raise: 1, clap: 0, jump: 1, teamDown: false } : sg.kind === "summary" || sg.kind === "outro" ? { stand: 0.3, raise: 0, clap: 0.6, jump: 0, teamDown: false } : { stand: 0, raise: 0, clap: 0, jump: 0, teamDown: false },
+        t,
+      );
+      const k2 = sg.kind === "title" ? ease(t / s.ms) : 1;
+      const ang = (sg.kind === "title" ? lerp(-1.2, -0.25, k2) : sg.kind === "innings" ? 0.6 : sg.kind === "summary" ? -0.7 : 0.2) + t / 9000;
+      const rad = lerp(g.kind === "open" ? 70 : 42, g.kind === "open" ? 46 : 26, k2) * (sg.kind === "summary" || sg.kind === "result" ? 1.15 : 1);
       camera.position.set(Math.sin(ang) * rad, lerp(28, 15, k2), -Math.cos(ang) * rad);
       camera.fov = 48;
       camera.updateProjectionMatrix();
@@ -2120,13 +2261,20 @@ export async function buildOver3D(reel: OverReel, out: HTMLCanvasElement, o: Ove
     out2d.setTransform(1, 0, 0, 1, 0, 0);
     out2d.globalAlpha = 1;
     out2d.drawImage(glCanvas, 0, 0, out.width, out.height);
-    overlay(s.seg, s.seg.kind === "ball" && s.seg.replay ? t : t);
+    overlay(sg, t);
   };
 
+  const marks = segs.map((x) => ({
+    kind: x.seg.kind === "ball" && x.seg.replay ? "replay" : x.seg.kind,
+    start: x.start,
+    ms: x.ms,
+    label: x.seg.kind === "ball" ? `${moments[x.seg.plan.i].innings + 1}:${x.seg.plan.ball.label}:${x.seg.plan.ball.chip}` : x.seg.kind === "innings" || x.seg.kind === "summary" ? String(x.seg.inn + 1) : "",
+  }));
   return {
     totalMs,
     draw,
     cues,
+    marks,
     dispose: () => {
       renderer.dispose();
       scene.traverse((x) => {
