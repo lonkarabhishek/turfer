@@ -46,6 +46,10 @@ export type InningsReel = {
   /** The scorecard's top three batters and top two bowlers of the innings. */
   batters: { name: string; runs: number; balls: number; notOut: boolean }[];
   bowlers: { name: string; figures: string }[];
+  /** Runs and wickets in each over (the scorecard's byOver), for the bar chart. */
+  overs: { runs: number; wickets: number }[];
+  /** The score ball by ball (the scorecard's worm), for the race of the two innings. */
+  worm: { balls: number; runs: number }[];
   moments: Moment[];
 };
 
@@ -111,7 +115,19 @@ export function matchReel(match: Match, maxMs = HIGHLIGHTS_MAX_MS): MatchReel | 
     for (const m of big.slice(-3)) m.replay = true;
     const batters = [...inn.batters].sort((x, y) => y.runs - x.runs || x.balls - y.balls).slice(0, 3).map((b) => ({ name: b.name, runs: b.runs, balls: b.balls, notOut: b.status !== "out" }));
     const bowlers = [...inn.bowlers].sort((x, y) => y.wickets - x.wickets || x.runs - y.runs).slice(0, 2).map((b) => ({ name: b.name, figures: `${b.wickets}-${b.runs} (${b.overs})` }));
-    innings.push({ index: inn.index, batting: { name: inn.battingName, side: inn.batting }, bowling: { name: inn.bowlingName, side: inn.bowling }, total: { runs: inn.runs, wickets: inn.wickets, overs: inn.overs }, target: inn.target, maxBalls: inn.maxBalls, batters, bowlers, moments });
+    innings.push({
+      index: inn.index,
+      batting: { name: inn.battingName, side: inn.batting },
+      bowling: { name: inn.bowlingName, side: inn.bowling },
+      total: { runs: inn.runs, wickets: inn.wickets, overs: inn.overs },
+      target: inn.target,
+      maxBalls: inn.maxBalls,
+      batters,
+      bowlers,
+      overs: inn.byOver.map((o) => ({ runs: o.runs, wickets: o.wickets })),
+      worm: inn.worm.map((w) => ({ balls: w.balls, runs: w.runs })),
+      moments,
+    });
   }
   const reel: MatchReel = {
     title: s.title,

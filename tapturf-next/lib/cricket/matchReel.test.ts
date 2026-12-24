@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { derive, type Match } from "./scoring";
 import { HIGHLIGHTS_MAX_MS, highlightsMs, matchReel } from "./matchReel";
+import { commentaryFor, outLine } from "./commentary";
 
 // The same real box match as overReel's test, with made-up names, teams and venue (its numbers as scored).
 const match = JSON.parse(readFileSync(join(process.cwd(), "lib/cricket/overReel.fixture.json"), "utf8")) as Match;
@@ -76,4 +77,48 @@ test("never past five minutes: fours give way first, and wickets and the finish 
   const sixesKept = kept.filter((m) => m.why === "six").map((m) => m.event);
   assert.deepEqual(sixesKept, sixesKept.length ? sixesFull.slice(-sixesKept.length) : []);
   assert.equal(matchReel({ ...match, events: [] }), null);
+});
+
+test("the charts are the scorecard's: runs and wickets by over, and the worm", () => {
+  const r = matchReel(match)!;
+  const v = derive(match);
+  r.innings.forEach((inn) => {
+    const real = v.innings[inn.index];
+    assert.deepEqual(inn.overs, real.byOver.map((o) => ({ runs: o.runs, wickets: o.wickets })));
+    assert.equal(inn.overs.reduce((n, o) => n + o.runs, 0), inn.total.runs);
+    assert.equal(inn.worm[inn.worm.length - 1].runs, inn.total.runs);
+  });
+});
+
+test("the commentary only says what the scorecard says: its names and numbers", () => {
+  const r = matchReel(match)!;
+  for (const inn of r.innings)
+    for (const m of inn.moments) {
+      const line = commentaryFor(m, inn.batting.name);
+      assert.ok(line.length > 0 && line.length < 160, line);
+      // Every number in the line is one of the moment's own.
+      const allowed = new Set<number>([outLine(m).runs, outLine(m).balls, m.strikerStats.after.runs, m.strikerStats.after.balls, m.strikerStats.after.sixes, m.strikerLine.runs, m.strikerLine.balls, m.bowlerLine.wickets, m.total, 50, 100, 17]);
+      if (m.need) {
+        allowed.add(Math.max(0, m.need.runs - m.total));
+        allowed.add(Math.max(0, m.need.balls - (m.legal ? 1 : 0)));
+      }
+      for (const n of (line.match(/\d+/g) ?? []).map(Number)) assert.ok(allowed.has(n), `${n} in "${line}"`);
+      assert.ok(line.includes(m.striker) || line.includes(m.bowler) || line.includes(inn.batting.name), line);
+      assert.doesNotMatch(line, /\b(km\/h|mph|nervous|pressure|angry|happy)\b/i);
+    }
+  const win = r.innings[1].moments[r.innings[1].moments.length - 1];
+  assert.match(commentaryFor(win, r.innings[1].batting.name), /win with 1 ball to spare!$/);
+  const fifty = r.innings[0].moments.find((m) => m.why === "milestone")!;
+  assert.match(commentaryFor(fifty, r.innings[0].batting.name), /^Vikram Shinde reaches 50 off 17 balls! \d+ sixes in it\.$/);
+  const caught = r.innings[0].moments.find((m) => m.wicket?.kind === "caught")!;
+  assert.match(commentaryFor(caught, r.innings[0].batting.name), new RegExp(`holds on! Gone for ${caught.strikerLine.runs} \\(${caught.strikerLine.balls}\\)`));
+});
+
+test("a run out names the batter who was out, with that batter's own score", () => {
+  const r = matchReel(match)!;
+  const ro = r.innings.flatMap((i) => i.moments).find((m) => m.wicket?.kind === "runOut")!;
+  const line = commentaryFor(ro, "");
+  assert.ok(line.startsWith(`Run out! ${ro.wicket!.out} goes for`));
+  const own = ro.wicket!.out === ro.nonStriker && ro.wicket!.out !== ro.striker ? ro.nonStrikerLine : ro.strikerLine;
+  assert.ok(line.includes(`${own.runs} (${own.balls})`));
 });
