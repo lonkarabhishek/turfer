@@ -1,0 +1,14 @@
+TapTurf Replay: third-party assets in this folder
+
+Characters (ubc-male.glb, hair-parted.glb, hair-buzzed.glb, beard-full.glb, brows.glb, skin-light.jpg):
+  Universal Base Characters [Standard] by Quaternius (quaternius.com).
+  License: CC0 1.0 Universal (Public Domain Dedication), https://creativecommons.org/publicdomain/zero/1.0/
+  Changed by TapTurf: textures resized and re-encoded, hair textures shared, normal map names fixed.
+
+Animation clips (clips-1.glb, clips-2.glb):
+  Universal Animation Library 1 and 2 [Standard] by Quaternius (quaternius.com).
+  License: CC0 1.0 Universal (Public Domain Dedication), https://creativecommons.org/publicdomain/zero/1.0/
+  Changed by TapTurf: a subset of clips, mesh removed, constant tracks removed, compressed (EXT_meshopt_compression).
+
+The cricket batting, bowling and fielding movements are TapTurf's own (components/live/replay/motion.ts).
+No credit is required by CC0; it is given here anyway.
