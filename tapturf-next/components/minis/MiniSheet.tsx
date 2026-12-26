@@ -7,6 +7,7 @@ import { saveFile, sharesFile } from "@/components/ui/canvasFile";
 import { VideoUnsupported, makeVideo, soundWay, videoWay } from "@/components/auction/results/videoEncode";
 import { matchStory, type MiniStory } from "@/lib/minis/story";
 import type { Match } from "@/lib/cricket/scoring";
+import { SOUND_LOOK_BYTES, soundOk } from "@/lib/video/soundTrack";
 import { loadMiniFonts, playStory } from "./play";
 import { storySound } from "./sound";
 
@@ -115,7 +116,11 @@ export function MiniSheet({ match, onClose }: { match: Match; onClose: () => voi
         onProgress: (part) => setState((s) => (s.at === "making" ? { ...s, part } : s)),
       });
       const file = new File([v.blob], fileName(frozen.setup.teamA, frozen.setup.teamB), { type: v.mime });
-      setState({ at: "made", made: { file, url: URL.createObjectURL(v.blob), shares: sharesFile(file), silent: !audio, poster } });
+      // The file itself is asked whether it has a sound track a player can use: a Mini with none is never just offered
+      // as done (the site owner's iPhone, 26 Dec 2026: the speaker greyed out in Photos).
+      const ends = await Promise.all([v.blob.slice(0, SOUND_LOOK_BYTES).arrayBuffer(), v.blob.slice(Math.max(0, v.blob.size - SOUND_LOOK_BYTES)).arrayBuffer()]);
+      const heard = !!audio && soundOk(new Uint8Array(ends[0]), new Uint8Array(ends[1]));
+      setState({ at: "made", made: { file, url: URL.createObjectURL(v.blob), shares: sharesFile(file), silent: !heard, poster } });
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return setState({ at: "ready" });
       setState({ at: "failed", why: e instanceof VideoUnsupported ? "unsupported" : "error" });
@@ -156,6 +161,11 @@ export function MiniSheet({ match, onClose }: { match: Match; onClose: () => voi
         </div>
       )}
       {story && <p className="mt-2 text-center text-[12px] text-primary-500">{MINI_HONEST}</p>}
+      {state.at === "made" && state.made.silent && (
+        <p role="alert" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[14px] font-semibold text-amber-900">
+          This video has no sound: this browser couldn&rsquo;t add it. Try again in Chrome for a Mini with sound.
+        </p>
+      )}
 
       {busy && (
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-primary-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(state.part * 100)} aria-label="Making the Mini">
@@ -200,9 +210,7 @@ export function MiniSheet({ match, onClose }: { match: Match; onClose: () => voi
             ? "Making the sound... Keep this page open."
             : `Making the Mini... ${Math.round(state.part * 100)}%${plan?.how === "recorder" ? ". This takes as long as the Mini runs." : ". Keep this page open."}`
           : state.at === "made"
-            ? state.made.silent
-              ? "This browser couldn't add the sound. Try Chrome for a Mini with sound."
-              : state.made.shares
+            ? state.made.shares
                 ? "Share opens your phone's share sheet with the video."
                 : "Saved videos go to your downloads."
             : state.at === "failed" && state.why === "error"
