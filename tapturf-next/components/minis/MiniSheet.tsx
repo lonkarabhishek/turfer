@@ -163,7 +163,7 @@ export function MiniSheet({ match, onClose }: { match: Match; onClose: () => voi
       {story && <p className="mt-2 text-center text-[12px] text-primary-500">{MINI_HONEST}</p>}
       {state.at === "made" && state.made.silent && (
         <p role="alert" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[14px] font-semibold text-amber-900">
-          This video has no sound: this browser couldn&rsquo;t add it. Try again in Chrome for a Mini with sound.
+          This video has no sound: this browser couldn&rsquo;t add it. Chrome on a computer can make it with sound (on an iPhone every browser works like Safari).
         </p>
       )}
 
@@ -214,11 +214,11 @@ export function MiniSheet({ match, onClose }: { match: Match; onClose: () => voi
                 ? "Share opens your phone's share sheet with the video."
                 : "Saved videos go to your downloads."
             : state.at === "failed" && state.why === "error"
-              ? "The Mini couldn't be made here. Try again, or try Chrome."
+              ? "The Mini couldn't be made here. Try again, or try Chrome on a computer."
               : state.at === "failed" || plan === null
-                ? "This browser can't make videos. Try Chrome."
+                ? "This browser can't make videos. Try Chrome on a computer."
                 : plan && !plan.sound
-                  ? "This browser can make the video but not its sound. Try Chrome for sound."
+                  ? "This browser can make the video but not its sound. Chrome on a computer can add it."
                   : ""}
       </p>
     </Sheet>
