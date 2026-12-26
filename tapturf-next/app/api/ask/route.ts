@@ -114,7 +114,7 @@ import {
 import { freeFiltersAsked, freeKeep } from "@/lib/ask/freeFilters";
 import { turfPlaysSport } from "@/lib/sports";
 import { ownerAnswer, ownerAsk, ownerText, ownerVenue } from "@/lib/ask/ownerHelp";
-import { auctionAnswer, auctionAsk, auctionsNamed, namedAuctionAnswer, namesAnAuction, type AuctionAnswer } from "@/lib/ask/auctionHelp";
+import { auctionAnswer, auctionAsk, auctionsNamed, liveAuctionsAnswer, namedAuctionAnswer, namesAnAuction, type AuctionAnswer } from "@/lib/ask/auctionHelp";
 import { auctionBrowse } from "@/lib/auction/browse.server";
 
 // GET /api/ask?q=...&city=pune&lat=..&lng=..
@@ -410,11 +410,16 @@ export async function GET(req: Request) {
     // An auction the question names ("Hariyadhana premier league auction live", the site owner, 23 Dec 2026: "Train
     // our ai to answer about auctions as well"): looked up among the auctions the Auctions page lists (public ones
     // only, the page's own cached read), with a card to its page. A failed read is the usual answer.
+    // Someone who wants to watch ("How we see live auction", 23 Dec 2026): the one they name, else the ones live
+    // right now, from the same public list.
     let answer: AuctionAnswer = auctionAnswer(auctionKind);
-    if ((auctionKind === "start" || auctionKind === "join") && namesAnAuction(q)) {
+    const watch = auctionKind === "watch";
+    if (watch || ((auctionKind === "start" || auctionKind === "join") && namesAnAuction(q))) {
       try {
-        const found = auctionsNamed(q, (await auctionBrowse()).list);
+        const { list } = await auctionBrowse();
+        const found = auctionsNamed(q, list);
         if (found.length) answer = namedAuctionAnswer(found);
+        else if (watch) answer = liveAuctionsAnswer(list);
       } catch {
         /* the usual answer */
       }

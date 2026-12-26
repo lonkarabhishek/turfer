@@ -762,6 +762,11 @@ export function nameIn(all: readonly Turf[], text: string | null | undefined): s
   return typed && typed.words.some((x) => x.core && !x.city) ? typed.label : null;
 }
 
+/** The city these words are the whole name of ("Gandhidham", "Navi Mumbai"), or null: "Gandhidham Road" is no city. */
+export function cityCalled(all: readonly Turf[], text: string): CityId | null {
+  return cityWordsFor(all).get(norm(text)) ?? null;
+}
+
 /** The city a player's message names: a curated name ("Bengaluru"), else the city of any of our rows ("Ballari"). */
 export function cityNamed(all: readonly Turf[], text: string): CityId | null {
   const curated = cityInText(text);

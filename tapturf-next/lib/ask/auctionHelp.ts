@@ -32,6 +32,7 @@ export type AuctionKind =
   | "more"
   | "money"
   | "join"
+  | "watch"
   | "register"
   | "size"
   | "hall"
@@ -90,6 +91,9 @@ const KINDS: readonly [AuctionKind, RegExp][] = [
   ["after", /\b(?:after (?:the |an |our )?auction|what happens next|what next|fixtures?|points table|start the tournament)\b/],
   ["end", /\b(?:results?|final squads?|reports?|posters?|at the end)\b/],
   ["how", /\b(?:how (?:to|do|does|can|should|would) (?:i |we |you |one |it )?(?:host|run|do|organi[sz]e|conduct|create|make|set ?up|start|work|manage)|procedures?|process|steps|step by step|guide|organi[sz]e|organi[sz]ing|set ?up|setup|create|conduct|host|hosting|run an?|running)\b/],
+  // Watching one ("How we see live auction", "I want to see the auction", 23 Dec 2026, each told "Open it below to
+  // set one up"): only with the word auction in it (auctionAsk), since "see" and "live" start many other asks.
+  ["watch", /\b(?:see|seeing|watch|watching|view|viewing|follow|following|dekh\w*|dikha\w*|live (?:now|today)|ongoing|going on|happening)\b/],
   ["join", /\b(?:join|watch|follow|bid|bidding|take part|participate|my link|owners? link|team link|find (?:an |my |our )?auction|auction code|code)\b/],
 ];
 
@@ -104,7 +108,7 @@ export function auctionAsk(q: string, after = false): AuctionKind | null {
   if (!text || text.length > 200) return null;
   const named = WORD.test(text) || (BID.test(text) && BID_FOR.test(text));
   if (!named && !after) return null;
-  for (const [kind, re] of KINDS) if (re.test(text)) return kind;
+  for (const [kind, re] of KINDS) if (re.test(text) && (kind !== "watch" || named)) return kind;
   return named ? "start" : null;
 }
 
@@ -121,6 +125,10 @@ export const AUCTION_LEAD =
 /** Ask finds no auction itself: the links come from its organiser, and a public one is on the Auctions page. */
 export const AUCTION_JOIN =
   "To bid, open the link your organiser sent you: each team's owner has their own, and no account is needed. To watch, open the auction's own link, or find it on TapTurf's Auctions page (tapturf.in/auctions) if its organiser keeps it public. An auction you run or play in shows on your Me tab under Matches.";
+
+/** Watching, when the list of auctions could not be read (liveAuctionsAnswer is the answer when it could). */
+export const AUCTION_WATCH =
+  "To watch an auction, open its own link, or find it on TapTurf's Auctions page (tapturf.in/auctions) if its organiser keeps it public. No account is needed.";
 
 /** How it goes, start to finish, in the set-up form's and the desk's own words. */
 export const AUCTION_HOW =
@@ -150,6 +158,7 @@ const REPLIES: Record<AuctionKind, () => string> = {
   more: () => `${QUOTA_COPY.rule} ${QUOTA_COPY.why} ${QUOTA_COPY.more} The address is ${AUCTION_EMAIL}.`,
   money: () => faq("Is real money involved?"),
   join: () => AUCTION_JOIN,
+  watch: () => AUCTION_WATCH,
   register: () => faq("Can players register themselves?"),
   size: () => faq("How many teams and players can an auction have?"),
   hall: () => faq("Can we run it in a hall with paddles?"),
@@ -189,6 +198,15 @@ export const AUCTION_CARD: AuctionAnswer["card"] = {
   href: AUCTION_PATH,
 };
 
+/** The card for someone who wants to watch and has no one auction to open: the Auctions page. */
+export const AUCTIONS_CARD: AuctionAnswer["card"] = {
+  slug: "auction",
+  name: "Auctions on TapTurf",
+  tagline: "Live, upcoming and finished auctions.",
+  note: "Public auctions only.",
+  href: "/auctions",
+};
+
 export function auctionAnswer(kind: AuctionKind): AuctionAnswer {
   return {
     kind,
@@ -197,7 +215,7 @@ export function auctionAnswer(kind: AuctionKind): AuctionAnswer {
     followups: NEXT.filter(([k]) => k !== kind)
       .slice(0, 3)
       .map(([, text]) => text),
-    card: AUCTION_CARD,
+    card: kind === "watch" ? AUCTIONS_CARD : AUCTION_CARD,
   };
 }
 
@@ -262,5 +280,37 @@ export function namedAuctionAnswer(found: readonly NamedAuction[]): AuctionAnswe
     followups: ["Can owners bid from their phones?", "What is Max Bid?", "How do I run an auction?"],
     card: { slug: "auction", name: best.name, tagline: `${stateWords(best)[0].toUpperCase()}${stateWords(best).slice(1)}${soldWords(best)}`, note: "Opens the auction's own page.", href: `${AUCTION_PATH}/${best.code}` },
     found: found.map((a) => a.code),
+  };
+}
+
+/**
+ * Someone who wants to watch ("How we see live auction"): the auctions that are live right now among the ones the
+ * Auctions page lists (public only, so a private one is never named), running before paused and the newest first,
+ * at most 3: the first as the card, the others named. None: said plainly, with the Auctions page. Pure.
+ */
+export function liveAuctionsAnswer(list: readonly NamedAuction[]): AuctionAnswer & { found: string[] } {
+  const live = list
+    .filter((a) => a.status === "live")
+    .sort((x, y) => Number(x.paused) - Number(y.paused) || y.updated - x.updated)
+    .slice(0, 3);
+  const followups = ["Can owners bid from their phones?", "What is Max Bid?", "How do I run an auction?"];
+  const [best, ...rest] = live;
+  if (!best)
+    return {
+      kind: "watch",
+      summary: "Auctions live now",
+      reply: "No public auction is live on TapTurf right now. Upcoming and finished ones are on TapTurf's Auctions page (tapturf.in/auctions). To watch a private one, open the link its organiser sent you.",
+      followups,
+      card: AUCTIONS_CARD,
+      found: [],
+    };
+  const others = rest.length ? ` Also: ${rest.map((a) => `${a.name} (${stateWords(a)})`).join(", ")}, on TapTurf's Auctions page (tapturf.in/auctions).` : "";
+  return {
+    kind: "watch",
+    summary: "Auctions live now",
+    reply: `${best.name} is ${stateWords(best)}${soldWords(best)}. Open it below to watch.${others}`,
+    followups,
+    card: { slug: "auction", name: best.name, tagline: `${stateWords(best)[0].toUpperCase()}${stateWords(best).slice(1)}${soldWords(best)}`, note: "Opens the auction's own page.", href: `${AUCTION_PATH}/${best.code}` },
+    found: live.map((a) => a.code),
   };
 }

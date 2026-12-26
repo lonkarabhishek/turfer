@@ -549,7 +549,7 @@ export function areasFromTurfs(turfs: Turf[]): Record<string, string[]> {
   return res;
 }
 
-import { areaElsewhere, cityNamed, closestNames, findNamedVenues, nameIn, namedInSearch, namesVenue, namesWhich, norm, placedAt, readsAsName, resolveTurfNames, wholeVenueName, type VenueMatch } from "./names";
+import { areaElsewhere, cityCalled, cityNamed, closestNames, findNamedVenues, nameIn, namedInSearch, namesVenue, namesWhich, norm, placedAt, readsAsName, resolveTurfNames, wholeVenueName, type VenueMatch } from "./names";
 export { cityNamed, findNamedVenues, nameIn, norm, resolveTurfNames };
 
 function hasNeed(t: Turf, need: Need): boolean {
@@ -665,7 +665,7 @@ export function applyAskFilters(
 ): AskResult {
   const limit = opts.limit ?? 12;
   const sport = f.sport ? sportBySlug(f.sport) : undefined;
-  const areas = f.areas.map(norm).filter(Boolean);
+  let areas = f.areas.map(norm).filter(Boolean);
   const inArea = (t: Turf) => {
     const hay = `${norm(areaFor(t) ?? "")} ${norm(t.address ?? "")}`;
     return areas.some((a) => hay.includes(a));
@@ -711,8 +711,25 @@ export function applyAskFilters(
   // reply can say so when it matched nothing. Words that are a search in
   // the city rather than a name: the ones namedInSearch found there.
   const text = named ? null : (f.free_text ?? f.turf_names[0] ?? null);
-  const freeWords = inText?.words ?? (text ? norm(text).split(" ").filter((w) => w.length >= 2) : []);
+  let freeWords = inText?.words ?? (text ? norm(text).split(" ").filter((w) => w.length >= 2) : []);
   let explicitCity = f.city;
+  // A city the player's own words name beats the reading's, which is the one they picked when the model knows no
+  // city by that name: "Gandhidham" with Ahmedabad picked was read as an area of Ahmedabad, the area matched
+  // nothing there and went, and the cards were all of Ahmedabad's (ask 972, 23 Dec 2026). Only when every area
+  // and the text asked is that city's own name ("Hosur Road" and "Pali Hill" are places in other cities), and not
+  // when the reading's city has such a place itself (Bangalore's Gandhinagar). The name is then the city, not an
+  // area of it or words to find in it.
+  if (
+    !named &&
+    opts.askedCity &&
+    opts.askedCity !== explicitCity &&
+    [...f.areas, ...(text ? [text] : [])].every((x) => cityCalled(all, x) === opts.askedCity) &&
+    !(explicitCity && areas.length && all.some((t) => t.city === explicitCity && inArea(t)))
+  ) {
+    explicitCity = opts.askedCity;
+    areas = [];
+    freeWords = [];
+  }
   // Only an area another city lists as its own: "College Road" is in
   // other cities' addresses, but on the Nashik page it is Nashik's.
   if (!named && explicitCity && opts.askedCity !== undefined && opts.askedCity !== explicitCity && areas.length && areaElsewhere(all, f.areas, explicitCity))

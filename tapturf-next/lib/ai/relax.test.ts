@@ -709,3 +709,48 @@ test("v10 game replies: what was asked for, hosting by calling the turf, no book
   assert.equal(gamesExtrasLine([]), null);
   assert.equal(gamesExtrasLine(["free_to_join"]), null);
 });
+
+// "Gandhidham" with Ahmedabad picked (ask 972, 23 Dec 2026; the site owner, 26 Dec: "Yes, fix both"): the model has
+// no list of our smaller cities, so it read Gandhidham, a city of six turfs, as an area of the city picked. No
+// Ahmedabad turf is there, the area went, and the cards were all 115 of Ahmedabad's.
+test("a city the player typed beats the one they picked", () => {
+  const row = (name: string, city: string, area: string, address: string, i: number) =>
+    ({ id: `gc${i}`, slug: `gc${i}`, name, city, area, address, sports: ["Box Cricket"], amenities: [], images: [], rating: 4.5, total_reviews: 10, lat: null, lng: null }) as unknown as Turf;
+  const turfs = [
+    row("Sabarmati Box", "ahmedabad", "Paldi", "Paldi, Ahmedabad, Gujarat 380007", 0),
+    row("Thaltej Arena", "ahmedabad", "Thaltej", "Thaltej, Ahmedabad, Gujarat 380054", 1),
+    row("The Sky Box", "gandhidham", "Subhash Nagar", "DC-2, Subhash Nagar, Ward 7, Gandhidham, Gujarat 370205", 2),
+    // Its address does not say the city: the city typed is the city, never words a row must have.
+    row("Pavilion Box Cricket", "gandhidham", "Adipur", "College Road, Ward 2A, Adipur, Kutch, Gujarat 370205", 3),
+    row("Majestic Turf", "bangalore", "Gandhinagar", "5th Main, Gandhinagar, Bengaluru 560009", 4),
+    row("Capital Arena", "gandhinagar", "Sector 21", "Sector 21, Gandhinagar, Gujarat 382021", 5),
+  ];
+  const shown = (r: { turfs: Turf[] }) => r.turfs.map((t) => t.name).sort();
+  // As the model read it: the city picked, and the city typed as an area of it.
+  const read = applyAskFilters(turfs, search10({ city: "ahmedabad", areas: ["Gandhidham"] }), { prefCity: "ahmedabad", askedCity: "gandhidham" });
+  assert.deepEqual(shown(read), ["Pavilion Box Cricket", "The Sky Box"]);
+  assert.equal(read.city, "gandhidham");
+  assert.deepEqual(read.relaxed, []);
+  // The reading kept the city picked and no area at all.
+  const bare = applyAskFilters(turfs, search10({ city: "ahmedabad" }), { prefCity: "ahmedabad", askedCity: "gandhidham" });
+  assert.deepEqual(shown(bare), ["Pavilion Box Cricket", "The Sky Box"]);
+  assert.equal(bare.city, "gandhidham");
+  // Read from keywords (the model is off): no city, the word as text, and the visitor's city.
+  const words = applyAskFilters(turfs, search10({ free_text: "Gandhidham" }), { prefCity: "ahmedabad", askedCity: "gandhidham" });
+  assert.deepEqual(shown(words), ["Pavilion Box Cricket", "The Sky Box"]);
+  assert.equal(words.city, "gandhidham");
+  assert.deepEqual(words.relaxed, []);
+  // The city picked has a place of that name itself: Bangalore's Gandhinagar stays Bangalore's.
+  const blr = applyAskFilters(turfs, search10({ city: "bangalore", areas: ["Gandhinagar"] }), { prefCity: "bangalore", askedCity: "gandhinagar" });
+  assert.deepEqual(shown(blr), ["Majestic Turf"]);
+  assert.equal(blr.city, "bangalore");
+  // An area that only has a city's name in it is still an area of the city picked.
+  const road = applyAskFilters(turfs, search10({ city: "ahmedabad", areas: ["Gandhidham Road"] }), { prefCity: "ahmedabad", askedCity: "gandhidham" });
+  assert.ok(road.turfs.length > 0 && road.turfs.every((t) => t.city === "ahmedabad"));
+  // And so are words that only have one in them (Mumbai's "Pali Hill", Bangalore's "Hosur Road").
+  const text = applyAskFilters(turfs, search10({ city: "ahmedabad", free_text: "Gandhidham Road" }), { prefCity: "ahmedabad", askedCity: "gandhidham" });
+  assert.ok(text.turfs.length > 0 && text.turfs.every((t) => t.city === "ahmedabad"));
+  // No city in the player's words: the reading's, as before.
+  const none = applyAskFilters(turfs, search10({ city: "ahmedabad" }), { prefCity: "ahmedabad", askedCity: null });
+  assert.deepEqual(shown(none), ["Sabarmati Box", "Thaltej Arena"]);
+});
