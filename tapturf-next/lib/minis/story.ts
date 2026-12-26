@@ -9,6 +9,7 @@
  * match always tells the same story.
  */
 import type { Cue } from "../../components/live/reel3d/overSound";
+import { GROUNDS, SECOND, groundOf, secondOf, type MatchKind } from "../cricket/kind";
 import { matchReel, type MatchReel, type Moment } from "../cricket/matchReel";
 import type { Match } from "../cricket/scoring";
 import { clubOf, titleOf, type MiniLine } from "./six";
@@ -27,6 +28,10 @@ export type MiniMoment = {
   endLine: string;
   /** The ball's own label ("3.6"), for the delivery's board: after a no-ball or a wicket it is not the overs after. */
   ball?: string;
+  /** In a chase: what was needed before the ball and after it (runs, legal balls left), from the scorecard. */
+  chase?: { before: { runs: number; balls: number }; after: { runs: number; balls: number } };
+  /** The match type for the very bottom line, only where the scorecard saved one ("OVERARM BOX CRICKET"). */
+  kindLine?: string;
   /** "a" or "b": whose colours are batting. */
   batting: "a" | "b";
   /** The strip's tag and when (on the step's own clock) it shows the score after the ball. */
@@ -46,8 +51,7 @@ export type MiniMoment = {
 };
 
 /** `group` is the moment (or card) a step belongs to: a new group starts with a wipe. */
-/** `track`: where the six's own sound track has this step's sound (seconds on the six's clock), when it is there. */
-export type MiniStep = { kind: string; ms: number; from?: number; bug: boolean; data: MiniMoment; cues: Cue[]; group: number; track?: { from: number; to: number } };
+export type MiniStep = { kind: string; ms: number; from?: number; bug: boolean; data: MiniMoment; cues: Cue[]; group: number };
 export type MiniStory = { steps: MiniStep[]; totalMs: number; moments: number };
 
 /** Steps' lengths, ms. The six's scenes are the file's own (its timeline from 3.33 s: delivery, strike, flight, net). */
@@ -90,6 +94,7 @@ export function matchStory(match: Match): MiniStory | null {
   const reel = matchReel(match);
   if (!reel) return null;
   const { top, id } = titleOf(reel.title);
+  const kindLine = reel.kind ? kindWords(reel.kind) : undefined;
   const sideOf = (name: string): "a" | "b" => (name === reel.teams.b ? "b" : "a");
   const base = (m: Moment): MiniMoment => {
     const inn = reel.innings.find((i) => i.index === m.innings) ?? reel.innings[0];
@@ -108,12 +113,14 @@ export function matchStory(match: Match): MiniStory | null {
       endLine: `${m.strikerLine.runs}*   OFF   ${m.strikerLine.balls}   BALL${m.strikerLine.balls === 1 ? "" : "S"}`,
       ball: m.label,
       batting: sideOf(inn.batting.name),
+      ...(m.need && inn.target !== null ? { chase: { before: m.need, after: { runs: inn.target - m.after.runs, balls: Math.max(0, inn.maxBalls - ballsOf(m.after.overs)) } } } : {}),
+      ...(kindLine ? { kindLine } : {}),
     };
   };
   const steps: MiniStep[] = [];
   let group = 0;
-  const add = (kind: string, ms: number, data: MiniMoment, o: { from?: number; bug?: boolean; cues?: Cue[]; track?: { from: number; to: number } } = {}) =>
-    steps.push({ kind, ms, from: o.from, bug: o.bug ?? true, data, cues: o.cues ?? [], group, ...(o.track ? { track: o.track } : {}) });
+  const add = (kind: string, ms: number, data: MiniMoment, o: { from?: number; bug?: boolean; cues?: Cue[] } = {}) =>
+    steps.push({ kind, ms, from: o.from, bug: o.bug ?? true, data, cues: o.cues ?? [], group });
   const deliverCues: Cue[] = [
     { at: 250, k: "step", gain: 0.6 },
     { at: 480, k: "step", gain: 0.7 },
@@ -159,8 +166,7 @@ export function matchStory(match: Match): MiniStory | null {
       const from = first ? 0 : 3.33;
       const ending = m.milestone ? "finish" : (["cap", "shades", "short"] as const)[turn.six++ % 3];
       const to = ending === "cap" ? 8.8 : 7.12;
-      // Cues on the six's own clock (seconds), then on this step's: the release, the bounce, the bat, the net. Where
-      // the file's own sound track is there, the step plays that part of it instead (`track`).
+      // Cues on the six's own clock (seconds), then on this step's: the release, the bounce, the bat, the net.
       const at = (sec: number) => Math.round((sec - from) * 1000);
       const cues: Cue[] = [
         { at: at(3.58), k: "step", gain: 0.6 },
@@ -173,11 +179,11 @@ export function matchStory(match: Match): MiniStory | null {
       ];
       // A six off a no-ball is 7: the strip says so.
       const six = { ...d, tag: m.extra === "noBall" ? "NB+6" : "SIX" };
-      add("six", Math.round((to - from) * 1000), six, { from, cues, track: { from, to } });
+      add("six", Math.round((to - from) * 1000), six, { from, cues });
       if (ending === "finish" || ending === "shades") {
         const endLine = m.milestone ? `${m.milestone.toUpperCase().replace(/^.*?REACHES\s+/, "").replace(/\s+/g, "  ")}` : d.endLine;
         const ms = ending === "finish" ? 4400 : 2600;
-        add("six", ms, { ...six, endLine, tagAt: 0 }, { from: 8.8, cues: [{ at: 100, k: "dhol", ms: ms - 200 }, { at: 300, k: "claps", ms: ms - 600, gain: 0.8 }], track: { from: 8.8, to: 8.8 + ms / 1000 } });
+        add("six", ms, { ...six, endLine, tagAt: 0 }, { from: 8.8, cues: [{ at: 100, k: "dhol", ms: ms - 200 }, { at: 300, k: "claps", ms: ms - 600, gain: 0.8 }] });
       }
       return;
     }
@@ -218,7 +224,7 @@ export function matchStory(match: Match): MiniStory | null {
 
   // The title, then each innings.
   const teams = { home: reel.teams.a.toUpperCase(), away: reel.teams.b.toUpperCase() };
-  const card = (over: Partial<MiniMoment>): MiniMoment => ({ batter: "", bowler: "", club: "", top, home: teams.home, away: teams.away, id, number: "", before: { score: "", over: "", batting: "" }, after: { score: "", over: "", batting: "" }, endLine: "", batting: "a", ...over });
+  const card = (over: Partial<MiniMoment>): MiniMoment => ({ batter: "", bowler: "", club: "", top, home: teams.home, away: teams.away, id, number: "", before: { score: "", over: "", batting: "" }, after: { score: "", over: "", batting: "" }, endLine: "", batting: "a", ...(kindLine ? { kindLine } : {}), ...over });
   group++;
   add("title", MINI_MS.title, card({}), { bug: false, cues: [{ at: 0, k: "sting", big: true }] });
   for (const inn of reel.innings) {
@@ -275,4 +281,20 @@ export function resultWords(reel: MatchReel): string {
   const m = /\b(won|win|wins)\b\s*(.*)$/i.exec(r);
   const rest = (m ? m[2] : r).replace(/\s+with\s+/i, "  /  ").replace(/\s+/g, " ").trim();
   return rest ? rest.toUpperCase().replace(/ \/ /g, "  /  ") : "MATCH OVER";
+}
+
+/** Legal balls from an overs string ("3.2" is 20), as matchReel counts them. */
+function ballsOf(overs: string): number {
+  const [o, b = "0"] = overs.split(".");
+  return Number(o) * 6 + Number(b);
+}
+
+/** The match type in the Minis' words: "OVERARM BOX CRICKET", "OPEN GROUND / TENNIS BALL", "BOX CRICKET". */
+export function kindWords(k: MatchKind): string {
+  const g = groundOf(k);
+  const ground = { open: "OPEN GROUND", box: "BOX CRICKET", gully: "GULLY CRICKET" }[g] ?? GROUNDS.find((x) => x.value === g)?.label.toUpperCase() ?? "";
+  const s = secondOf(k);
+  const second = s ? SECOND[g].options.find((o) => o.value === s)?.label.toUpperCase() : null;
+  if (!second) return ground;
+  return s === "underarm" || s === "overarm" ? `${second} ${ground}` : `${ground}  /  ${second}`;
 }

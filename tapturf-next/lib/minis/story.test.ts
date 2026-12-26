@@ -8,7 +8,8 @@ import test from "node:test";
 import fixture from "../cricket/overReel.fixture.json";
 import { matchReel } from "../cricket/matchReel";
 import type { Match } from "../cricket/scoring";
-import { MINI_TARGET_MS, matchStory } from "./story";
+import { MINI_TARGET_MS, kindWords, matchStory } from "./story";
+import { derive } from "../cricket/scoring";
 
 const match = fixture as unknown as Match;
 
@@ -65,4 +66,35 @@ test("an innings' first six is always told, with the batter and the bowler intro
 
 test("the same match always tells the same story", () => {
   assert.deepEqual(JSON.stringify(matchStory(match)), JSON.stringify(matchStory(match)));
+});
+
+test("the chase on the strip: runs and balls needed before and after each ball are the scorecard's", () => {
+  const st = matchStory(match)!;
+  const reel = matchReel(match)!;
+  const chase = reel.innings[1];
+  const target = derive(match).innings[0].runs + 1;
+  assert.equal(chase.target, target);
+  const second = st.steps.filter((s) => s.bug && s.data.home === chase.batting.name.toUpperCase());
+  assert.ok(second.length > 5);
+  const balls = (o: string) => Number(o.split(".")[0]) * 6 + Number(o.split(".")[1] ?? 0);
+  for (const s of second) {
+    const d = s.data;
+    assert.ok(d.chase, `${s.kind} ${d.after.over}`);
+    assert.deepEqual(d.chase!.before, { runs: target - Number(d.before.score.split("/")[0]), balls: chase.maxBalls - balls(d.before.over) });
+    assert.deepEqual(d.chase!.after, { runs: target - Number(d.after.score.split("/")[0]), balls: Math.max(0, chase.maxBalls - balls(d.after.over)) });
+  }
+  // The first innings has no chase.
+  assert.ok(st.steps.filter((s) => s.bug && s.data.home === reel.innings[0].batting.name.toUpperCase()).every((s) => !s.data.chase));
+});
+
+test("the match type at the very bottom: only what the scorecard saved, in the Minis' words", () => {
+  assert.equal(kindWords("box-overarm"), "OVERARM BOX CRICKET");
+  assert.equal(kindWords("box"), "BOX CRICKET");
+  assert.equal(kindWords("open-tennis"), "OPEN GROUND  /  TENNIS BALL");
+  assert.equal(kindWords("gully-proper"), "GULLY CRICKET  /  PROPER BOWLING");
+  const saved = matchStory(match)!;
+  const kind = matchReel(match)!.kind;
+  assert.ok(saved.steps.every((s) => s.data.kindLine === (kind ? kindWords(kind) : undefined)));
+  const unset = matchStory({ ...match, setup: { ...match.setup, kind: undefined } } as unknown as Match)!;
+  assert.ok(unset.steps.every((s) => s.data.kindLine === undefined));
 });

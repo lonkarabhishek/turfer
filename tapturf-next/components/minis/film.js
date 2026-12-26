@@ -257,8 +257,17 @@ function studio(ctx,makeCanvas,first){
    text(six?match.after.batting:match.before.batting,82,33,29,lime,'Sans','left',129);
    if(six&&(match.tag??'SIX')){let tg=match.tag??'SIX',out=tg==='OUT';rr(220,7,81,31,7,out?'#ff5a5a':lime);text(tg,260,32,tg.length>3?20:26,out?paper:ink,'Sport')}
    end();
-   text('ANIMATED REPLAY',360,1252,17,'#ecf8ffdc','Sans','center',360)
+   // The chase (the site owner, 26 Dec 2026: "add for the second innings how many runs to win"): from the scorecard,
+   // before the ball and then after it, gone once it is won.
+   let need=match.chase?(six?match.chase.after:match.chase.before):null;
+   if(need&&need.runs>0){
+     frame(360,1078,1,-.02);rr(-170,-21,340,42,12,'#ffd24a',ink,3);
+     text('NEED '+need.runs+' OFF '+need.balls+(need.balls===1?' BALL':' BALLS'),0,10,25,ink,'Sport','center',320);end()
+   }
+   foot('ANIMATED REPLAY')
  }
+ // The very bottom line: the match type where the scorecard has one (his "add the match type at the very bottom").
+ function foot(rest){text([match.kindLine,rest].filter(Boolean).join('   /   '),360,1252,17,'#ecf8ffdc','Sans','center',600)}
  function burst(x,y,q,r=180){
    if(q<=0||q>=1)return;
    let rand=seeded(7312);frame(x,y);alpha(1-q*q);
@@ -726,7 +735,7 @@ function studio(ctx,makeCanvas,first){
      if(t<1.84)batterIntro();else if(t<3.33)bowlerIntro();else if(t<4.34)pitch();else if(t<5.2)strike();else if(t<6.1)flyby();else if(t<7.12)net();else if(t<8.8)capFall();else finish();
    }else{t=time;scenes[kind]()}
    if(o.hdr!==false)hdr();
-   if(o.bug)bug();
+   if(o.bug)bug();else if(match.kindLine)foot('');
    // The lime wipe, as the file cuts between its scenes: centred on the cut, so half of it is in the step before.
    if(kind==='six')for(const at of [1.84,3.33])if(at>from&&at<from+len)transition(at);
    t=time;

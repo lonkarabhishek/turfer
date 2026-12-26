@@ -13,7 +13,7 @@ import { storySound } from "./sound";
 /**
  * "Make a Mini" on a finished cricket scorecard (the site owner, 26 Dec 2026, of his own TapTurf Minis design: "BRO I
  * LOVE THE VIDEOS", "PLEASE ADD SOUND AS WELL", "AND ADD THE BUTTONS LINK IN THE APP TOO"): the whole match as his
- * cartoon cricket, about three minutes, drawn and encoded on this phone with its sound and handed to the share sheet
+ * cartoon cricket, about three minutes, drawn and encoded on this phone with TapTurf's own sounds and handed to the share sheet
  * or saved; never uploaded or kept by TapTurf. The story is lib/minis/story.ts, every name and number the scorecard's.
  */
 
@@ -99,17 +99,8 @@ export function MiniSheet({ match, onClose }: { match: Match; onClose: () => voi
       const c = cv.getContext("2d");
       if (!c) throw new Error("no canvas");
       const p = playStory(c, (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }), story, teams);
-      // The sound first: the six's own track from his file under the sixes, the synthesised cues for the rest.
-      let audio: AudioBuffer | undefined;
-      if (plan.sound) {
-        try {
-          const bytes = await (await fetch("/minis/six.mp3")).arrayBuffer();
-          const track = await new OfflineAudioContext(1, 48000, 48000).decodeAudioData(bytes);
-          audio = await storySound(story, track);
-        } catch {
-          audio = await storySound(story, null).catch(() => undefined);
-        }
-      }
+      // The sound first: TapTurf's own synthesised sounds on every ball.
+      const audio = plan.sound ? await storySound(story).catch(() => undefined) : undefined;
       if (ctl.signal.aborted) throw new DOMException("stopped", "AbortError");
       setState((s) => (s.at === "making" ? { ...s, stage: "video" } : s));
       const v = await makeVideo({
