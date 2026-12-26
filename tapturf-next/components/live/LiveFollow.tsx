@@ -27,6 +27,7 @@ import { AskPageContext } from "@/components/ask/AskPageContext";
 import { liveAskChips } from "@/lib/ask/live";
 import type { LiveTournament } from "@/lib/tournament/scorecard";
 import { TournamentBanner } from "./TournamentBanner";
+import { MiniButton } from "@/components/minis/MiniButton";
 import { OwnerDelete } from "./OwnerDelete";
 import { ScoredBy } from "./ScoredBy";
 import { REMOVE_LIVE_COPY } from "@/lib/live/remove";
@@ -124,7 +125,20 @@ function Freshness({ status, updatedAt, pause, serverNow, frozenAt }: { status: 
  * tournament (TournamentBanner; `tournament` comes with the page's own
  * render, never from a poll, and is null for every other scorecard).
  */
-export function LiveFollow({ code, initial, serverNow, tournament = null }: { code: string; initial: LiveGetResponse | null; serverNow: number; tournament?: LiveTournament | null }) {
+export function LiveFollow({
+  code,
+  initial,
+  serverNow,
+  tournament = null,
+  openMini = false,
+}: {
+  code: string;
+  initial: LiveGetResponse | null;
+  serverNow: number;
+  tournament?: LiveTournament | null;
+  /** /video/match/<code>: the Make a Mini sheet opens by itself on a finished cricket scorecard. */
+  openMini?: boolean;
+}) {
   const router = useRouter();
   const { user, loading: authLoading, settled } = useAuth();
   const [shown, setShown] = useState<Shown | null>(() => (initial ? toShown(initial, serverNow) : null));
@@ -348,6 +362,8 @@ export function LiveFollow({ code, initial, serverNow, tournament = null }: { co
             </p>
           )}
         </div>
+        {/* A finished cricket scorecard as a TapTurf Mini, made on this phone (the site owner, 26 Dec 2026). */}
+        {status === "done" && view && match && !isLiveBoard(match) && <MiniButton match={match} startOpen={openMini} className="px-3 mb-2 sm:px-0" />}
         {/* For whoever started this scorecard, and nobody else: nothing is drawn for a follower. */}
         <OwnerDelete
           code={code}

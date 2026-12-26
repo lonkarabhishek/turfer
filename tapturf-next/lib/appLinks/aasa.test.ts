@@ -29,7 +29,7 @@ test("the highlights links stay in the browser: no rule covers /video/, and the 
   assert.ok(opensApp("/tournament/wt0bp02qv46r"));
   assert.ok(!opensApp("/turf/kings-turf-arena"), "a turf link stays in the browser");
   assert.ok(!opensApp("/auction/1nc0bq1l6kpr/screen"));
-  for (const path of ["/video/auction/1nc0bq1l6kpr", "/video/tournament/wt0bp02qv46r"]) {
+  for (const path of ["/video/auction/1nc0bq1l6kpr", "/video/tournament/wt0bp02qv46r", "/video/match/lv0bp02qv46r"]) {
     assert.ok(path.startsWith(WEB_ONLY_PREFIX));
     assert.ok(!opensApp(path), path);
     // No rule matches at all, include or exclude: so no copy of this file from before had one either.
@@ -43,7 +43,11 @@ test("the highlights links stay in the browser: no rule covers /video/, and the 
   assert.match(a, /<Watch\b[^\n]*\bopenVideo \/>/);
   const t = read("app/video/tournament/[code]/page.tsx");
   assert.match(t, /<TournamentFollow\b[^\n]*\bopenReel \/>/);
-  for (const page of [a, t]) assert.doesNotMatch(page, /\bredirect\(|permanentRedirect\(/);
+  // A finished scorecard's Make a Mini (the site owner, 26 Dec 2026: "AND ADD THE BUTTONS LINK IN THE APP TOO").
+  const m = read("app/video/match/[code]/page.tsx");
+  assert.match(m, /<LiveFollow\b[^\n]*\bopenMini \/>/);
+  for (const page of [a, t, m]) assert.doesNotMatch(page, /\bredirect\(|permanentRedirect\(/);
   assert.match(read("components/auction/Watch.tsx"), /<HighlightsVideoButton auction=\{auction\} startOpen=\{openVideo\} \/>/);
   assert.match(read("components/tournament/TournamentFollow.tsx"), /<TournamentReelButton\b[^\n]*startOpen=\{openReel\} \/>/);
+  assert.match(read("components/live/LiveFollow.tsx"), /<MiniButton match=\{match\} startOpen=\{openMini\}/);
 });
