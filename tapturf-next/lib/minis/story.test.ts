@@ -52,6 +52,17 @@ test("each moment's strip is that ball's: the score before and after, the batter
   assert.deepEqual(res.lines, reel.innings.map((i) => `${i.batting.name.toUpperCase()}  ${i.total.runs}/${i.total.wickets} (${i.total.overs})`));
 });
 
+test("an innings' first six is always told, with the batter and the bowler introduced", () => {
+  const st = matchStory(match)!;
+  const reel = matchReel(match)!;
+  for (const inn of reel.innings) {
+    const first = inn.moments.find((m) => m.runs >= 6 && !m.wicket);
+    if (!first) continue;
+    const step = st.steps.find((s) => s.kind === "six" && s.from === 0 && s.data.batter === first.striker && s.data.after.over === first.after.overs);
+    assert.ok(step, `innings ${inn.index + 1}: ${first.label}`);
+  }
+});
+
 test("the same match always tells the same story", () => {
   assert.deepEqual(JSON.stringify(matchStory(match)), JSON.stringify(matchStory(match)));
 });

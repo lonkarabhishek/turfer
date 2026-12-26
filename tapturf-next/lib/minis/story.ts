@@ -76,7 +76,7 @@ export const MINI_MS = {
   signal: 1800,
   victory: 4300,
 } as const;
-/** The whole story's target length; sixes, then fours, earliest first, leave the cut until it fits. */
+/** The whole story's target length; sixes, then fours, spread over the match, leave the cut until it fits. */
 export const MINI_TARGET_MS = 180000;
 
 const shirt = (name: string) => {
@@ -204,13 +204,15 @@ export function matchStory(match: Match): MiniStory | null {
   const cards = MINI_MS.title + MINI_MS.innings * reel.innings.length + MINI_MS.summary + MINI_MS.result + MINI_MS.potm + MINI_MS.outro + MINI_MS.victory;
   const keep = new Set(all);
   let total = cards + all.reduce((a, m) => a + est(m), 0);
+  // Left out first: sixes, then fours, every other one first so what is left is spread over the innings, never an
+  // innings' first six (the file's own story, with the batter and the bowler introduced).
+  const firstSix = new Set(reel.innings.map((i) => i.moments.find((m) => m.runs >= 6 && !m.wicket)).filter(Boolean));
   for (const kind of [6, 4]) {
-    for (const m of all) {
+    const can = all.filter((m) => m.runs === kind && !m.wicket && !m.milestone && m.why !== "finish" && m.why !== "winning" && !firstSix.has(m));
+    for (const m of [...can.filter((_, i) => i % 2 === 0), ...can.filter((_, i) => i % 2 === 1)]) {
       if (total <= MINI_TARGET_MS) break;
-      if (m.runs === kind && !m.wicket && !m.milestone && m.why !== "finish" && m.why !== "winning") {
-        keep.delete(m);
-        total -= est(m);
-      }
+      keep.delete(m);
+      total -= est(m);
     }
   }
 
