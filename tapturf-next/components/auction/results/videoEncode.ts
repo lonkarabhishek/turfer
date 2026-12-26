@@ -6,6 +6,8 @@
  * as long as the video runs. With neither, it says so ("unsupported") and the sheet offers the posters instead.
  */
 
+import { aacChunkMeta } from "@/lib/video/aacConfig";
+
 export type MadeVideo = {
   blob: Blob;
   mime: string;
@@ -152,7 +154,7 @@ async function withEncoder(
     }
     await encoder.flush();
     if (failed) throw failed;
-    if (audio && aPick) await encodeAudio(audio, aPick.codec, muxer);
+    if (audio && aPick) await encodeAudio(audio, aPick, muxer);
     muxer.finalize();
   } finally {
     if (encoder.state !== "closed") encoder.close();
@@ -166,10 +168,12 @@ async function withEncoder(
 }
 
 /** The whole sound track into the file, in chunks of 1024 samples (planar float). */
-async function encodeAudio(buf: AudioBuffer, codec: string, muxer: { addAudioChunk: (c: EncodedAudioChunk, m?: EncodedAudioChunkMetadata) => void }): Promise<void> {
+async function encodeAudio(buf: AudioBuffer, pick: { codec: string; mux: "aac" | "opus" }, muxer: { addAudioChunk: (c: EncodedAudioChunk, m?: EncodedAudioChunkMetadata) => void }): Promise<void> {
   let failed: unknown = null;
-  const enc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => (failed = e) });
-  enc.configure({ codec, sampleRate: buf.sampleRate, numberOfChannels: buf.numberOfChannels, bitrate: 160_000 });
+  // AAC's setup bytes are ours, never the encoder's: Safari 26's are wrong and made an iPhone Mini silent (lib/video/aacConfig.ts).
+  const meta = (m?: EncodedAudioChunkMetadata) => (pick.mux === "aac" ? aacChunkMeta(m, buf.sampleRate, buf.numberOfChannels) : m);
+  const enc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, meta(m)), error: (e) => (failed = e) });
+  enc.configure({ codec: pick.codec, sampleRate: buf.sampleRate, numberOfChannels: buf.numberOfChannels, bitrate: 160_000 });
   const ch = buf.numberOfChannels;
   const chans = Array.from({ length: ch }, (_, i) => buf.getChannelData(i));
   const N = 1024;
