@@ -51,13 +51,17 @@ export function onBat(p: BatPose, local: V3): V3 {
   return add(add(add(p.toe, X, local.x), Y, local.y), Z, local.z);
 }
 
+/** A hand's palm and fingers given in the bat's own frame (X across, Y up the handle, F the face's way). */
+export type GripDirs = { palm: V3; fingers: V3 };
+
 /**
- * The hands on the handle. `top` and `bottom` are the grip points in the bat's frame. The palm of each hand faces the
- * handle; the top hand's knuckles face the way the bat faces turned toward the off side, the bottom hand's the other
- * way, as a normal grip has them. `hand` says which is the batter's top hand ("l" for a right-hander).
+ * The hands on the handle. `top` and `bottom` are the grip points in the bat's frame; `top` says which is the
+ * batter's top hand ("l" for a right-hander); `o` overrides the grip's directions (for checking variants).
  */
-export function handsOn(p: BatPose, grip: { top: V3; bottom: V3 }, top: "l" | "r", poles: { l: V3; r: V3 }): { l: Limb; r: Limb } {
+
+export function handsOn(p: BatPose, grip: { top: V3; bottom: V3 }, top: "l" | "r", poles: { l: V3; r: V3 }, o?: { top?: GripDirs; bottom?: GripDirs }): { l: Limb; r: Limb } {
   const { X, Y, F } = batFrame(p);
+  const inBat = (d: V3) => norm(add(add(v(X.x * d.x, X.y * d.x, X.z * d.x), Y, d.y), F, d.z));
   const wrap = (at: V3, palmIn: V3, fingers: V3, pole: V3): Limb => {
     // The wrist sits back from the handle: along the fingers by the palm's length, away from it by its depth.
     const wrist = add(add(at, fingers, -0.072), palmIn, -0.036);
@@ -65,17 +69,15 @@ export function handsOn(p: BatPose, grip: { top: V3; bottom: V3 }, top: "l" | "r
   };
   const topAt = onBat(p, grip.top);
   const botAt = onBat(p, grip.bottom);
-  // The top hand wraps from the leg side, the bottom hand from the off side: their palms face each other across the
-  // handle, both fingers coming round to the face side. Its wrist above, the hand angled down the handle a little.
+  // A real grip, checked close up from the front and the side (26 Dec 2026): the palms face each other across the
+  // handle, the top hand's back toward the way the face points, the bottom hand behind it; the fingers of both wrap
+  // round the same way. In the bat's own frame (X across, Y up the handle, F the face's way); mirrored for a left-hander.
   const side = top === "l" ? 1 : -1;
-  const palmTop = norm(add(X, F, 0.35 * side));
-  const palmTopIn = v(-palmTop.x * side, -palmTop.y * side, -palmTop.z * side);
-  const fingersTop = norm(add(cross(Y, palmTopIn), Y, -0.25));
-  const palmBotIn = norm(add(v(-palmTopIn.x, -palmTopIn.y, -palmTopIn.z), F, 0.4));
-  const fingersBot = norm(add(cross(palmBotIn, Y), Y, -0.2));
-  const t = wrap(topAt, palmTopIn, top === "l" ? fingersTop : v(-fingersTop.x, -fingersTop.y, -fingersTop.z), poles[top]);
+  const topDirs: GripDirs = o?.top ?? { palm: v(0, 0, -1), fingers: v(side, -0.25, 0) };
+  const botDirs: GripDirs = o?.bottom ?? { palm: v(0, 0, 1), fingers: v(side, -0.2, 0) };
+  const t = wrap(topAt, inBat(topDirs.palm), inBat(topDirs.fingers), poles[top]);
   const bottomSide = top === "l" ? "r" : "l";
-  const b = wrap(botAt, palmBotIn, top === "l" ? fingersBot : v(-fingersBot.x, -fingersBot.y, -fingersBot.z), poles[bottomSide]);
+  const b = wrap(botAt, inBat(botDirs.palm), inBat(botDirs.fingers), poles[bottomSide]);
   return top === "l" ? { l: t, r: b } : { l: b, r: t };
 }
 

@@ -28,7 +28,9 @@ export type { ReplayBall, ReplayInput } from "./types";
 
 export type Shot = { name: string; p0: number; p1: number; d0: number; rate: number };
 export type QA = { handGap: number; sweetGap: number | null; releaseGap: number | null; ball: V3; bowlerHead: V3 };
-export type Replay = { totalMs: number; draw: (ms: number) => void; cues: Cue[]; shots: Shot[]; qa: (ms: number) => QA; events: Record<string, number>; dispose: () => void };
+/** A QA view: any camera at any moment, looking at a named player's bone. */
+export type QAView = { player: "batter" | "bowler" | "keeper" | "fielder" | "runner"; bone: string; from: V3; fov: number };
+export type Replay = { totalMs: number; draw: (ms: number, view?: QAView) => void; cues: Cue[]; shots: Shot[]; qa: (ms: number) => QA; events: Record<string, number>; dispose: () => void };
 
 const hashS = (s: string) => {
   let h = 2166136261;
@@ -213,7 +215,9 @@ export async function buildDeliveryReplay(inp: ReplayInput, out: HTMLCanvasEleme
     pz.rest();
     pz.apply({
       ...f.pose,
-      handR: { at, pole: w > 0.5 ? v(1, 0, 0) : v(-0.3, -0.6, -0.8), dir: w > 0.5 ? along : v(0.3, 0.6, 0.6), up: w > 0.5 ? v(0, 0.2, 1) : v(0.6, -0.2, 0.6) },
+      // Held: the ball sits in the palm, palm up, fingers closed round it. Bowling: the palm faces the batter, the
+      // fingers behind the ball (checked close up, 26 Dec 2026).
+      handR: { at, pole: w > 0.5 ? v(1, 0, 0) : v(-0.3, -0.6, -0.8), dir: w > 0.5 ? along : v(0.25, -0.15, 1), up: w > 0.5 ? v(0, 0.15, 1) : v(-0.25, 0.95, 0.1) },
       handL: { at: fl.at, pole: fl.pole },
     });
     return f;
@@ -563,7 +567,7 @@ export async function buildDeliveryReplay(inp: ReplayInput, out: HTMLCanvasEleme
   /* ---------------- Drawing ---------------- */
   const c2 = out.getContext("2d")!;
   const sixAt = (shots.find((s) => s.name === "net")!.p0 + 0.15) as number;
-  const draw = (ms: number) => {
+  const draw = (ms: number, view?: QAView) => {
     const p = ms / 1000;
     const s = shotAt(p);
     const k = clamp01((p - s.p0) / (s.p1 - s.p0));
@@ -577,7 +581,12 @@ export async function buildDeliveryReplay(inp: ReplayInput, out: HTMLCanvasEleme
       halo.position.copy(ballMesh.position);
       halo.scale.setScalar(0.16 + ballMesh.position.distanceTo(cam.position) * 0.012);
     }
-    const rig = rigs[s.name](d, k);
+    let rig = rigs[s.name](d, k);
+    if (view) {
+      const who = view.player === "batter" ? batter : view.player === "bowler" ? bowler : view.player === "keeper" ? keeper : view.player === "runner" ? runner : fielders[0].p;
+      const at = P(who).where(view.bone).applyMatrix4(who.root.matrixWorld);
+      rig = { pos: at.clone().add(new THREE.Vector3(view.from.x, view.from.y, view.from.z)), at, fov: view.fov, focus: [at] };
+    }
     cam.position.copy(rig.pos);
     look.copy(rig.at);
     cam.lookAt(look);

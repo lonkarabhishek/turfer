@@ -322,10 +322,30 @@ function shapeOf(look: Look, k: Marks) {
     const delt = Math.exp(-((y - k.armY) ** 2) / 0.008) * smoothstep(0.1, 0.2, Math.abs(x)) * (1 - smoothstep(k.shoulderX + 0.04, k.shoulderX + 0.12, Math.abs(x)));
     X -= Math.sign(x) * 0.022 * delt;
     if (Math.abs(x) > k.shoulderX - 0.02 && Math.abs(y - k.armY) < 0.2) {
+      // Stylised and slim (the site owner, 26 Dec 2026: "Stylised players", after "too muscular"): thin arms.
       const t = smoothstep(k.shoulderX, k.wristX, Math.abs(x));
-      const f = 0.86 + 0.08 * t;
+      const f = 0.76 + 0.08 * t;
       Y = k.armY + (Y - k.armY) * f;
       Z = k.armZ + (Z - k.armZ) * f;
+    }
+    // A flat, narrow chest and slimmer shoulders, a thinner neck, slimmer thighs.
+    const chest = smoothstep(k.chestY - 0.22, k.chestY - 0.1, y) * (1 - smoothstep(k.armY + 0.02, k.armY + 0.1, y)) * (Math.abs(x) < k.shoulderX ? 1 : 0);
+    X *= 1 - 0.07 * chest;
+    if (z > -0.02) Z = -0.02 + (Z + 0.02) * (1 - 0.16 * chest);
+    // The sculpt's chest muscles, smoothed, would read as a rounded chest under the jersey: flatten them.
+    const ax0 = Math.abs(x);
+    const pec = Math.exp(-((y - (k.chestY + 0.02)) ** 2) / 0.006) * smoothstep(0.01, 0.05, ax0) * (1 - smoothstep(0.15, 0.21, ax0)) * smoothstep(0.02, 0.08, z);
+    Z -= 0.035 * pec;
+    X -= Math.sign(x) * 0.018 * delt;
+    const neck = smoothstep(k.neckY - 0.06, k.neckY - 0.02, y) * (1 - smoothstep(k.neckY + 0.05, k.neckY + 0.09, y)) * (Math.abs(x) < 0.1 ? 1 : 0);
+    X *= 1 - 0.12 * neck;
+    Z = k.headZ + (Z - k.headZ) * (1 - 0.12 * neck);
+    if (y < k.hipY - 0.06 && y > k.ankleY + 0.12 && Math.abs(x) < 0.3) {
+      const cx = Math.sign(x) * 0.114;
+      const thigh = smoothstep(k.ankleY + 0.3, k.hipY - 0.15, y);
+      const f = 1 - 0.1 * thigh;
+      X = cx + (X - cx) * f;
+      Z = -0.036 + (Z + 0.036) * f;
     }
     if (z > 0) Z += look.belly * Math.exp(-((y - (k.hipY + 0.12)) ** 2) / 0.012) * torso;
     // The face: jaw width, cheeks, nose length, brow, by where on the head the point is.
@@ -415,11 +435,18 @@ function jerseyTexture(THREE: Three, kit: Kit): T.CanvasTexture {
   return t;
 }
 
-function kitMaterial(THREE: Three, base: T.MeshStandardMaterial, a: Assets, look: Look, kit: Kit, k: Marks): T.MeshStandardMaterial {
+function kitMaterial(THREE: Three, base: T.MeshStandardMaterial, a: Assets, look: Look, kit: Kit, k: Marks, eyes: { l: T.Vector3; r: T.Vector3 }): T.MeshStandardMaterial {
   const m = base.clone();
+  // Stylised: no sculpted muscle or pores in the light, the smoothed shape's own normals only.
+  m.normalMap = null;
   const jersey = jerseyTexture(THREE, kit);
+  // Skin: one clean tone per player, light brown to deep brown (the sculpt's two textures are the same tone).
+  const tones = ["#d29a72", "#b97f58", "#9c6544", "#7f4e33", "#643b26"].map((h) => new THREE.Color(h));
+  const tt = Math.min(0.999, Math.max(0, (look.tone - 0.35) / 0.55)) * (tones.length - 1);
+  const skinTone = tones[Math.floor(tt)].clone().lerp(tones[Math.min(tones.length - 1, Math.floor(tt) + 1)], tt - Math.floor(tt));
   const uniforms = {
     uSkinLight: { value: a.skinLight },
+    uSkin: { value: skinTone },
     uTone: { value: look.tone },
     uJersey: { value: jersey },
     uTrim: { value: new THREE.Color(kit.trim) },
@@ -429,6 +456,10 @@ function kitMaterial(THREE: Three, base: T.MeshStandardMaterial, a: Assets, look
     uKeeper: { value: kit.keeper ? 1 : 0 },
     uM: { value: new THREE.Vector4(k.hipY, k.neckY, k.ankleY, k.shoulderX) },
     uM2: { value: new THREE.Vector4(k.elbowX, k.wristX, k.chestY, k.headY) },
+    uEyeL: { value: eyes.l },
+    uEyeR: { value: eyes.r },
+    uHair: { value: new THREE.Color(look.hairColor) },
+    uIris: { value: new THREE.Color(["#3b2414", "#2a1a10", "#4a3018"][Math.floor(look.tone * 7) % 3]) },
   };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
@@ -440,6 +471,29 @@ function kitMaterial(THREE: Three, base: T.MeshStandardMaterial, a: Assets, look
         varying vec3 vBind;
         uniform sampler2D uSkinLight; uniform float uTone; uniform sampler2D uJersey; uniform vec3 uTrim; uniform vec3 uPants;
         uniform float uStubble; uniform float uGloves; uniform float uKeeper; uniform vec4 uM; uniform vec4 uM2;
+        uniform vec3 uEyeL; uniform vec3 uEyeR; uniform vec3 uHair; uniform vec3 uIris; uniform vec3 uSkin;
+        // A simple painted eye: white, iris, pupil and a catch light, soft edged.
+        vec3 eyePaint(vec3 col, vec3 b, vec3 E, float side) {
+          vec2 d = b.xy - E.xy;
+          float aa = 0.0012;
+          // Small, friendly eyes: mostly a dark iris, a sliver of white each side, one catch light.
+          float white = 1.0 - smoothstep(1.0 - aa / 0.008, 1.0, length(d / vec2(0.0094, 0.0066)));
+          col = mix(col, vec3(0.9, 0.88, 0.85), white);
+          float iris = 1.0 - smoothstep(0.0052 - aa, 0.0052, length(d / vec2(1.0, 1.1)));
+          col = mix(col, uIris, iris * white);
+          float pupil = 1.0 - smoothstep(0.0026 - aa, 0.0026, length(d));
+          col = mix(col, vec3(0.02), pupil * white);
+          float glint = 1.0 - smoothstep(0.0008, 0.0012, length(d - vec2(0.0014 * side, 0.0016)));
+          col = mix(col, vec3(1.0), glint * white);
+          // The upper lid line, and the brow above, a soft arc in the hair's colour.
+          float lid = smoothstep(0.0014, 0.0, abs(length(d / vec2(0.0094, 0.0066)) - 1.0) * 0.0066) * step(0.0, d.y);
+          col = mix(col, vec3(0.06, 0.04, 0.03), lid * 0.8);
+          float bx = d.x / 0.017;
+          float browY = E.y + 0.021 + 0.004 * (1.0 - bx * bx) + d.x * side * 0.05;
+          float brow = smoothstep(0.0032, 0.0018, abs(b.y - browY)) * step(abs(bx), 1.0) * (1.0 - smoothstep(0.75, 1.0, abs(bx)));
+          col = mix(col, uHair * 0.9, brow);
+          return col;
+        }
         float kitJersey; float kitPants; float kitShoes; float kitGlove;`,
       )
       .replace(
@@ -459,10 +513,25 @@ function kitMaterial(THREE: Three, base: T.MeshStandardMaterial, a: Assets, look
           kitShoes = step(b.y, ankleY + 0.05);
           kitGlove = uGloves * step(wrX - 0.055, ax) * step(chY - 0.3, b.y);
           // The skin: the light and dark textures blended to the player's tone; a shadow of beard on the jaw.
-          vec3 skin = mix(texture2D(uSkinLight, vMapUv).rgb, diffuseColor.rgb, uTone);
+          // Flat stylised skin, a touch warmer on the cheeks.
+          vec3 skin = uSkin;
+          float cheeks = exp(-pow((abs(b.x) - 0.042) / 0.016, 2.0) - pow((b.y - (uEyeL.y - 0.03)) / 0.016, 2.0)) * step(0.0, b.z - uEyeL.z + 0.05);
+          skin = mix(skin, skin * vec3(1.08, 0.9, 0.86), cheeks * 0.35);
           float jawArea = smoothstep(0.035, 0.0, b.y - (uM2.w + 0.0)) * smoothstep(-0.09, -0.02, b.y - uM2.w) * step(0.0, b.z) * step(ax, 0.075);
           skin = mix(skin, skin * vec3(0.55, 0.5, 0.48), uStubble * jawArea * 0.65);
           vec3 col = skin;
+          // The face: painted on the front of the head, eyes, brows and a mouth.
+          float front = step(min(uEyeL.z, uEyeR.z) - 0.035, b.z) * step(uEyeL.y - 0.11, b.y) * step(b.y, uEyeL.y + 0.05);
+          if (front > 0.5) {
+            col = eyePaint(col, b, uEyeL, 1.0);
+            col = eyePaint(col, b, uEyeR, -1.0);
+            float my = (uEyeL.y + uEyeR.y) * 0.5 - 0.071;
+            float mx = b.x / 0.017;
+            float mouth = smoothstep(0.0022, 0.0009, abs(b.y - (my + 0.003 * mx * mx))) * step(abs(mx), 1.0) * (1.0 - smoothstep(0.7, 1.0, abs(mx)));
+            col = mix(col, col * vec3(0.45, 0.3, 0.28), mouth);
+            float nose = exp(-pow(b.x / 0.006, 2.0) - pow((b.y - (my + 0.034)) / 0.004, 2.0));
+            col = mix(col, col * 0.78, nose * 0.6);
+          }
           // The jersey, wrapped round the torso: u from the angle about the spine (0.5 the back), v up the shirt.
           float u = atan(-b.x, -b.z) / 6.2831853 + 0.5;
           float v = clamp((b.y - (hipY - 0.05)) / (neckY - hipY + 0.05), 0.0, 1.0);
@@ -550,11 +619,34 @@ export async function makePlayer(THREE: Three, a: Assets, look: Look, kit: Kit):
     const ankle = 1 - smoothstep(k.ankleY + 0.05, k.ankleY + 0.45, y);
     const hem = 1 - smoothstep(k.hipY - 0.1, k.hipY + 0.05, y);
     push[i] = rg.jersey[i] * (0.024 + sleeve * 0.014 + hem * 0.012) + rg.pants[i] * (0.026 + ankle * 0.014) + rg.shoes[i] * 0.012 + rg.gloves[i] * 0.014;
-    smooth[i] = Math.min(1, rg.jersey[i] * 0.9 + rg.pants[i] + rg.shoes[i] + rg.gloves[i]);
+    const hand = smoothstep(k.wristX - 0.06, k.wristX - 0.01, ax) * (y > k.chestY - 0.3 ? 1 : 0);
+    const skin = hand > 0.5 ? 0.15 : rg.head[i] > 0.5 ? 0.8 : 0.85;
+    smooth[i] = Math.min(1, Math.max(skin, rg.jersey[i] * 0.9 + rg.pants[i] + rg.shoes[i] + rg.gloves[i]));
   }
   reshape(THREE, geo, push, smooth, 12);
+  // A simple face: the head smoothed again on its own, so no sculpted cheekbone or jaw line is left under the paint.
+  const headOnly = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) headOnly[i] = rg.head[i];
+  reshape(THREE, geo, new Float32Array(pos.count), headOnly, 14);
   b.geometry = geo;
-  const mat = kitMaterial(THREE, b.material as T.MeshStandardMaterial, a, look, kit, k);
+  // Where the sculpt's eyes are, in bind space: the painted face is placed from them.
+  const eyes = (() => {
+    const m = others.find((o) => (o.material as T.Material).name === "MI_Eyes");
+    const out = { l: new THREE.Vector3(0.032, k.headY + 0.09, k.headZ + 0.1), r: new THREE.Vector3(-0.032, k.headY + 0.09, k.headZ + 0.1) };
+    if (!m) return out;
+    const p = m.geometry.attributes.position as T.BufferAttribute;
+    const sum = { l: new THREE.Vector3(), r: new THREE.Vector3() };
+    const n = { l: 0, r: 0 };
+    for (let i = 0; i < p.count; i++) {
+      const sd = p.getX(i) > 0 ? "l" : "r";
+      sum[sd].add(new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)));
+      n[sd]++;
+    }
+    if (n.l) out.l.copy(sum.l.divideScalar(n.l));
+    if (n.r) out.r.copy(sum.r.divideScalar(n.r));
+    return out;
+  })();
+  const mat = kitMaterial(THREE, b.material as T.MeshStandardMaterial, a, look, kit, k, eyes);
   disposables.push(mat);
   b.material = mat;
   b.castShadow = true;
@@ -583,7 +675,8 @@ export async function makePlayer(THREE: Three, a: Assets, look: Look, kit: Kit):
   if (look.hair !== "none") attach(a.hair[look.hair]);
   if (look.beard === "full") attach(a.hair.beard);
   for (const o of others) {
-    // The eyebrows of the body file carry the hair material: tint them too; the eyes keep theirs.
+    // A stylised player has a painted face (the shader): the sculpted eyes and brows are not drawn.
+    o.visible = false;
     if ((o.material as T.Material).name === "MI_Hair_1") o.material = hairMat;
     const g = plainCopy(o.geometry);
     const p = g.attributes.position as T.BufferAttribute;
@@ -600,6 +693,8 @@ export async function makePlayer(THREE: Three, a: Assets, look: Look, kit: Kit):
   for (const bone of b.skeleton.bones) bones.set(bone.name, bone);
   // The sculpt's arms are a stylised hero's, short for a cricketer (shoulder to wrist 0.49 m): 8% longer reaches a bat.
   for (const s of ["l", "r"]) for (const n of [`lowerarm_${s}`, `hand_${s}`]) bones.get(n)?.position.multiplyScalar(1.08);
+  // Stylised proportions: the head a little larger, so a face reads on a phone.
+  bones.get("Head")?.scale.setScalar(1.08);
   // Bind facts in the player's own space (root at the origin, facing +z).
   const bind = new Map<string, { q: T.Quaternion; p: T.Vector3 }>();
   for (const [i, bone] of b.skeleton.bones.entries()) {

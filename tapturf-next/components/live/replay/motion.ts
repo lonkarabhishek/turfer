@@ -330,7 +330,7 @@ export function bowlerStanding(pl: BowlerPlan) {
       footR: { at: rf, pole: nrm(mixV(v(0, 0, 1), v(-1, 0, 0.2), sideOn)), dir: nrm(mixV(v(0, 0, 1), v(-0.95, 0, 0.3), sideOn)) },
       // The front arm: up and pointing at the batter at the gather, pulled down hard to the left hip at release.
       handL: null,
-      grip: { l: 0.25, r: t < R ? 0.55 : 0.2 },
+      grip: { l: 0.25, r: t < R - 0.45 ? 0.85 : t < R ? 0.45 : 0.2 },
     };
     return { pose, armAngle: arm(t), armCross: smooth(R, R + 0.4, t), holding: t < R, armRadius: pl.armLen };
   };
