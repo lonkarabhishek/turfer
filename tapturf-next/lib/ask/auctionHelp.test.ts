@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AUCTION_CARD, AUCTION_EMAIL, AUCTION_HOW, AUCTION_JOIN, AUCTION_LEAD, AUCTION_PATH, AUCTION_PROMPT_LINE, auctionAnswer, auctionAsk, auctionsNamed, namedAuctionAnswer, namesAnAuction, type AuctionKind, type NamedAuction } from "./auctionHelp";
+import { AUCTION_CARD, AUCTION_EMAIL, AUCTION_HOW, AUCTION_JOIN, AUCTION_LEAD, AUCTION_PATH, AUCTION_PROMPT_LINE, auctionAnswer, auctionAsk, auctionsNamed, liveAuctionsAnswer, namedAuctionAnswer, namesAnAuction, type AuctionKind, type NamedAuction } from "./auctionHelp";
 import { AUCTION_FAQ } from "../auction/home";
 import { QUOTA_COPY } from "../auction/quota";
 import { MAX_PLAYERS, MAX_TEAMS } from "../auction/types";
@@ -54,7 +54,14 @@ const ASKS: [string, AuctionKind][] = [
   ["what happens after the auction", "after"],
   ["auction results", "end"],
   ["how do I join an auction", "join"],
-  ["watch auction", "join"],
+  ["watch auction", "watch"],
+  // Typed on 23 Dec 2026 and answered "Open it below to set one up" (the site owner, 26 Dec: "Yes, fix both").
+  ["How we see live auction", "watch"],
+  ["I want to see the auction", "watch"],
+  ["where can I watch the auction", "watch"],
+  ["how to follow an auction", "watch"],
+  ["is any auction live now", "watch"],
+  ["auction kaise dekhe", "watch"],
   ["find my auction", "join"],
   // Asked in the week to 23 Dec 2026, each answered with the one-line pitch (the site owner: "Train our ai to answer about auctions as well").
   ["is the auction possible from remotly by owne?", "remote"],
@@ -127,6 +134,9 @@ test("after an auction answer a follow-up need not say the word, and anything el
   assert.equal(auctionAsk("box cricket in Kothrud", true), null);
   assert.equal(auctionAsk("football games this weekend", true), null);
   assert.equal(auctionAsk("thanks", true), null);
+  // Watching: with the word it is the auctions live now; without it, how to watch, as before, and "see" is a fresh ask.
+  assert.equal(auctionAsk("how do we watch it", true), "join");
+  assert.equal(auctionAsk("see turfs in Pune", true), null);
 });
 
 test("an owner's question stays an owner's question, and an auction's is not one", () => {
@@ -268,6 +278,39 @@ test("a found auction is answered with its own page and how it stands", () => {
   for (const s of [a.reply, a.card.tagline, a.card.note]) {
     assert.ok(!/book/i.test(s) && !s.includes("!") && !/[\u2013\u2014]/.test(s), s);
     for (const re of BANNED_COPY) assert.ok(!re.test(s), `${re}: ${s}`);
+  }
+});
+
+test("watching: the public auctions live right now, each said as it stands, or that none is", () => {
+  const a = liveAuctionsAnswer(LIST);
+  // Running before paused; one that is set up or finished is not live.
+  assert.deepEqual(a.found, ["aaaaaaaaaaaa", "dddddddddddd"]);
+  assert.equal(a.kind, "watch");
+  assert.equal(a.card.href, "/auction/aaaaaaaaaaaa");
+  assert.equal(a.card.name, "HARIYADHANA PREMIER LEAGUE");
+  assert.equal(a.card.tagline, "Live now · 40 of 140 players sold");
+  assert.equal(a.reply, "HARIYADHANA PREMIER LEAGUE is live now · 40 of 140 players sold. Open it below to watch. Also: Saraf Cup 2026 (paused), on TapTurf's Auctions page (tapturf.in/auctions).");
+  assert.equal(liveAuctionsAnswer([LIST[3]]).reply, "Saraf Cup 2026 is paused · 12 of 60 players sold. Open it below to watch.");
+  // The newest of two that are running comes first, and at most three are named.
+  const many = [1, 2, 3, 4].map((n): NamedAuction => ({ ...LIST[0], code: `live${n}`, name: `League ${n}`, updated: n }));
+  assert.deepEqual(liveAuctionsAnswer(many).found, ["live4", "live3", "live2"]);
+  // None live (the list holds public auctions only, so a private one is never here): said plainly, with the Auctions page.
+  for (const list of [[], [LIST[1], LIST[2]]]) {
+    const none = liveAuctionsAnswer(list);
+    assert.deepEqual(none.found, []);
+    assert.equal(none.reply, "No public auction is live on TapTurf right now. Upcoming and finished ones are on TapTurf's Auctions page (tapturf.in/auctions). To watch a private one, open the link its organiser sent you.");
+    assert.equal(none.card.href, "/auctions");
+  }
+  // The list could not be read: how to watch, with the Auctions page.
+  const usual = auctionAnswer("watch");
+  assert.match(usual.reply, /TapTurf's Auctions page \(tapturf\.in\/auctions\)/);
+  assert.equal(usual.card.href, "/auctions");
+  for (const x of [a, liveAuctionsAnswer([]), usual]) {
+    for (const f of x.followups) assert.ok(auctionAsk(f, true), f);
+    for (const t of [x.reply, x.card.name, x.card.tagline, x.card.note]) {
+      assert.ok(!/book/i.test(t) && !t.includes("!") && !/[\u2013\u2014]/.test(t), t);
+      for (const re of BANNED_COPY) assert.ok(!re.test(t), `${re}: ${t}`);
+    }
   }
 });
 
