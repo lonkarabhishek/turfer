@@ -133,10 +133,20 @@ eq(await create(6, league("Off The Lists Cup")), "ok", "6 made");
 for (const [n, u] of [[1, 1], [2, 2], [3, 1], [5, 1], [6, 2]]) eq(await attach(n, U(u)), "ok", `${n} kept with an account`);
 await db.exec(`update private.tournaments set status = 'removed' where code = '${C(5)}'`);
 eq((await one(`select public.admin_live_hide('owner', 'tournament', $1, true) as r`, [C(6)])).r?.r ?? "ok", "ok", "6 taken off the lists by the site owner");
-// Known times: 1 set up 4 Dec 2026 10:15:30.250 UTC and changed 9 Dec 01:59:00 UTC; 2 a year before.
+// Known times, counted back from today: the Live page lists a tournament changed in the last 14 of India's days, so
+// fixed dates age out of its list (the December dates this check first had stopped being listed after 22 Dec 2026).
+// 1 set up 22 days ago (.250 s) and changed 2 days ago; 2 set up over a year ago and changed 3 days ago (.999 s).
+const DAY = 86400000;
+const NOW_S = Math.floor(Date.now() / 1000) * 1000;
+const T = {
+  c1: new Date(NOW_S - 22 * DAY + 250).toISOString(),
+  u1: new Date(NOW_S - 2 * DAY).toISOString(),
+  c2: new Date(NOW_S - 391 * DAY).toISOString(),
+  u2: new Date(NOW_S - 3 * DAY + 999).toISOString(),
+};
 await db.exec(`
-update private.tournaments set created_at = '2026-12-04T10:15:30.250Z', updated_at = '2026-12-09T01:59:00Z' where code = '${C(1)}';
-update private.tournaments set created_at = '2025-11-30T18:45:00Z', updated_at = '2026-12-08T12:00:00.999Z' where code = '${C(2)}';
+update private.tournaments set created_at = '${T.c1}', updated_at = '${T.u1}' where code = '${C(1)}';
+update private.tournaments set created_at = '${T.c2}', updated_at = '${T.u2}' where code = '${C(2)}';
 `);
 const before = JSON.stringify(await browse());
 const rowsBefore = JSON.stringify(await q(`select code, status, rev, created_at, updated_at from private.tournaments order by code`));
@@ -154,8 +164,8 @@ eq(await times(null, ALL), { r: "unavailable" }, "nor no key");
 const got = await times(LIVE, ALL);
 eq(got.r, "ok", "the live write key is answered");
 eq(Object.keys(got.times).sort(), [C(1), C(2)], "only the two the Live page lists: never the private one, the one without an account, the one taken down or the one taken off the lists");
-eq(got.times[C(1)], { created: Date.parse("2026-12-04T10:15:30.250Z"), updated: Date.parse("2026-12-09T01:59:00Z") }, "1: exactly its row's two times, in milliseconds");
-eq(got.times[C(2)], { created: Date.parse("2025-11-30T18:45:00Z"), updated: Date.parse("2026-12-08T12:00:00.999Z") }, "2: and its own");
+eq(got.times[C(1)], { created: Date.parse(T.c1), updated: Date.parse(T.u1) }, "1: exactly its row's two times, in milliseconds");
+eq(got.times[C(2)], { created: Date.parse(T.c2), updated: Date.parse(T.u2) }, "2: and its own");
 eq(Object.keys(got.times[C(1)]).sort(), ["created", "updated"], "two fields and no more");
 ok(!/Asha|Ravi|example\.test|9800000|00000000-0000-4000/.test(JSON.stringify(got)), "nothing about who organises one");
 eq(Object.keys(got.times).sort(), (await browse()).tournaments.map((x) => x.code).sort(), "exactly the tournaments public.live_browse lists");
