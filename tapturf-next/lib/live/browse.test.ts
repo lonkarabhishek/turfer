@@ -210,7 +210,9 @@ test("the page is in search, as the site owner said, and says nothing it should 
   assert.match(read("app/sitemap.ts"), /url: `\$\{BASE\}\/live`,\n\s+changeFrequency: "hourly",/, "in the sitemap");
   // A score's own page and a tournament's stay out of search.
   assert.match(read("app/live/[code]/page.tsx"), /index: false/);
-  assert.match(read("app/tournament/[code]/page.tsx"), /index: false/);
+  // A tournament's page takes its head from lib/tournament/page.ts since 24 Dec 2026 (shared with /video/tournament/<code>).
+  assert.match(read("app/tournament/[code]/page.tsx"), /tournamentPageMetadata\(/);
+  assert.match(read("lib/tournament/page.ts"), /const ROBOTS = \{ index: false, follow: true \};/);
   assert.equal(LIVE_PAGE.path, "/live");
   // Any sport, not only cricket: the page says so, and a scoreboard's match is listed as a cricket match is.
   assert.match(LIVE_PAGE.intro, /^Cricket, football, badminton, pickleball, any sport: /);
