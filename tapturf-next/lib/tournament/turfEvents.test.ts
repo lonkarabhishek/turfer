@@ -549,3 +549,11 @@ test("the route: one shared copy for a minute, never indexed; the list is read w
   assert.match(read("supabase/migrations/20261128_turf_events.sql"), /where t\.status = 'on'\n\s+-- [^\n]*\n\s+and t\.user_id is not null\n/);
   for (const f of ["components/tournament/TournamentCreate.tsx", "components/tournament/OrganiserSheets.tsx"]) assert.match(read(f), /<VenuePicker value=\{venue\} onChange=\{setVenue\} \/>/, f);
 });
+
+test("a tournament whose final has a result says finished, and only a plain true is taken (20270130_live_finished.sql)", () => {
+  const read = (finished: unknown) => toTurfEvents([{ turf: T(1), tournaments: [{ ...league({ next: null, played: 18, total: 19 }), finished }] }])?.[0]?.tournaments[0];
+  assert.equal(read(true)?.finished, true);
+  for (const x of [false, "true", 1, null, undefined]) assert.equal(read(x) && "finished" in read(x)!, false, String(x));
+  // One from a database without the file reads exactly as before.
+  assert.deepEqual(toTurfEvents(answer().turfs), answer().turfs);
+});

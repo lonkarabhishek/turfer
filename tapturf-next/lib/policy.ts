@@ -15,8 +15,10 @@
  * again for one more page of the same thing (the site owner's to change).
  * 20 Dec 2026: #turf-listings, where unclaimed turf pages' details come from and how to report or remove one (the
  * site owner: "Update privacy accordingly if necessary"). It collects nothing new from anyone, so no notice.
+ * 22 Dec 2026: "Runs on TapTurf" on public profiles (the tournaments, auctions and live scoring of someone whose
+ * profile is public, each already public on its own page). It collects nothing new, so no notice.
  */
-export const PRIVACY_UPDATED = "2026-12-20";
+export const PRIVACY_UPDATED = "2026-12-22";
 
 /** The latest change that needs a notice on the site, as the policy promises. */
 export const PRIVACY_NOTICE = {

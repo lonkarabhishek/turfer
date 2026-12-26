@@ -12,12 +12,24 @@ export const CREDIT_LABEL = "studio.workwithabhi.online";
 export const CREDIT_HREF = "https://studio.workwithabhi.online";
 
 /**
- * Only the home page carries the credit. The home is "/" in the browser,
- * and the server renders it under the address the proxy rewrites it to
- * (/c/<city>, /c/pick/<city>: proxy.ts), so both count: the server's HTML
- * and the browser's first render then agree. No other page has it.
+ * Off for now (the site owner, 20 Dec 2026: "Bro for now also remove who made
+ * the website", "From the bottom"): no page shows the credit. Set this back
+ * to true to show it again on the home page, as below.
  */
-export function creditOnPage(path: string | null | undefined): boolean {
+export const CREDIT_SHOWN = false;
+
+/**
+ * The home page, where the credit goes when it is shown. The home is "/" in
+ * the browser, and the server renders it under the address the proxy
+ * rewrites it to (/c/<city>, /c/pick/<city>: proxy.ts), so both count: the
+ * server's HTML and the browser's first render then agree.
+ */
+export function creditHome(path: string | null | undefined): boolean {
   if (!path) return false;
   return path === "/" || /^\/c\/[a-z0-9/-]+$/.test(path);
+}
+
+/** Whether this page shows the credit: only while CREDIT_SHOWN, only the home page. */
+export function creditOnPage(path: string | null | undefined): boolean {
+  return CREDIT_SHOWN && creditHome(path);
 }

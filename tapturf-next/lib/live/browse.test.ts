@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  ARCHIVE_AFTER_MS,
   EMPTY_BROWSE,
   LIVE_BROWSE_FRESH_S,
   LIVE_BROWSE_LINES,
@@ -21,6 +22,7 @@ import {
   sortTournaments,
   toBrowse,
   toTimes,
+  tournamentArchived,
   tournamentCard,
   withTimes,
 } from "./browse";
@@ -169,7 +171,8 @@ test("the tournaments can be put newest first or last updated first", () => {
   assert.equal(canSortTournaments([]), false);
   // The page: the buttons only when there is something to sort, each a real button a thumb can hit, and the line on the card.
   const page = read("components/live/LiveBrowse.tsx");
-  assert.match(page, /\{canSortTournaments\(data\.tournaments\) && \(/);
+  // The sort buttons go with the list above the fold (Archived has its own order, the same one).
+  assert.match(page, /\{canSortTournaments\(shown\) && \(/);
   assert.match(page, /aria-pressed=\{sort === k\}[\s\S]{0,200}min-h-\[44px\]/);
   assert.match(page, /useState<TournamentSort>\("updated"\)/);
   assert.match(page, /\{c\.dates && \(\s*<p data-live-dates=""/);
@@ -292,5 +295,24 @@ test("the privacy page says what is listed, the default, and how to make it priv
   assert.match(page, /with its name, venue, format, progress, when it was set up and last changed, and its matches being scored live, never who organises it\./);
   assert.match(page, /it is on neither that page nor its turf&rsquo;s page: only people you send the link to can open it\. This also applies to a tournament started before then: if yours is one that is listed, we sent you a notice in the app\./);
   assert.match(page, /whether you picked Public or Private for a live link, when turning it on sends you to sign in first\./);
-  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-20";/);
+  assert.match(read("lib/policy.ts"), /export const PRIVACY_UPDATED = "2026-12-22";/);
+});
+
+test("a tournament with no match on and no change for 3 days goes to Archived at the bottom (22 Dec 2026)", () => {
+  const now = Date.parse("2026-12-22T12:00:00+05:30");
+  const day = 24 * 60 * 60 * 1000;
+  const t = (o: { live?: number; created?: number | null; updated?: number | null }) => ({ live: Array.from({ length: o.live ?? 0 }, (_, i) => ({ code: `l${String(i).padStart(11, "0")}`, home: null, away: null })), created: o.created ?? null, updated: o.updated ?? null });
+  assert.equal(ARCHIVE_AFTER_MS, 3 * day);
+  assert.equal(tournamentArchived(t({ updated: now - 3 * day - 1 }), now), true);
+  assert.equal(tournamentArchived(t({ updated: now - 3 * day }), now), false, "exactly 3 days is not yet");
+  assert.equal(tournamentArchived(t({ updated: now - day, created: now - 30 * day }), now), false, "the last change counts, not the start");
+  assert.equal(tournamentArchived(t({ created: now - 4 * day }), now), true, "never changed: its start counts");
+  assert.equal(tournamentArchived(t({ live: 1, updated: now - 10 * day }), now), false, "a match on now is never archived");
+  assert.equal(tournamentArchived(t({}), now), false, "no times: never archived");
+  assert.equal(tournamentArchived(t({ updated: now - 10 * day }), 0), false);
+  assert.equal(LIVE_PAGE.archived, "Archived");
+  assert.equal(LIVE_PAGE.archivedSub, "Tournaments with no update in the last 3 days");
+  const page = read("components/live/LiveBrowse.tsx");
+  assert.match(page, /tournaments\.filter\(\(t\) => !tournamentArchived\(t, now\)\)/);
+  assert.match(page, /<details data-live-archived=""/, "a fold, closed until opened");
 });

@@ -79,6 +79,8 @@ export type TurfTournament = {
   total: number;
   live: TurfLive[];
   next: TurfNext | null;
+  /** True once its final has a result (20270130_live_finished.sql); left out otherwise, and by a database without that file. */
+  finished?: true;
 };
 export type TurfEvents = { turf: string; tournaments: TurfTournament[] };
 
@@ -143,6 +145,7 @@ export function toTournament(x: unknown): TurfTournament | null {
     total,
     live,
     next: toNext(o.next),
+    ...(o.finished === true ? { finished: true as const } : {}),
   };
 }
 

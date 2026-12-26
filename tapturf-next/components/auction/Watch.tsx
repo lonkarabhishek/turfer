@@ -15,6 +15,7 @@ import { AuctionHostLine } from "./HostLine";
 import { PlayerRow, SquadList } from "./Lists";
 import { PlayerCards } from "./PlayerCard";
 import { Results } from "./Results";
+import { HighlightsVideoButton } from "./results/HighlightsVideo";
 import { SoundButton } from "./SoundButton";
 import { NotifyButton } from "./NotifyButton";
 import { Stage, useStageSounds } from "./Stage";
@@ -72,7 +73,7 @@ function useIsOrganiser(code: string): boolean {
   return here || (mine !== null && mine.user === userId && mine.code === code);
 }
 
-export function Watch({ initial, serverNow, host = null }: { initial: Auction; serverNow: number; /** Who organises it, as the server could name them when the page was made (lib/auction/host.ts). */ host?: AuctionHost | null }) {
+export function Watch({ initial, serverNow, host = null, openVideo = false }: { initial: Auction; serverNow: number; /** Who organises it, as the server could name them when the page was made (lib/auction/host.ts). */ host?: AuctionHost | null; /** /video/auction/<code>: the highlights video sheet opens by itself. */ openVideo?: boolean }) {
   const organiser = useIsOrganiser(initial.code);
   const live = useAuction(initial, serverNow);
   const { auction } = live;
@@ -157,6 +158,8 @@ export function Watch({ initial, serverNow, host = null }: { initial: Auction; s
               <MonitorPlay className="h-4 w-4" aria-hidden />
               Big screen
             </Link>
+            {/* The highlights as an MP4, made on this phone (the site owner, 22 to 23 Dec 2026): during the auction too, once a player is sold. */}
+            {all.sold + all.pre > 0 && <HighlightsVideoButton auction={auction} startOpen={openVideo} />}
           </div>
 
           {done ? <Results live={live} /> : <Stage live={live} size="page" />}
