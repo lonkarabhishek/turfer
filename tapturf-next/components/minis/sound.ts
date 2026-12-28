@@ -10,7 +10,8 @@ import type { MiniStory } from "../../lib/minis/story";
 /** How much the synthesised sounds are lifted (about +7 dB), under the limiter. */
 const LIFT = 2.2;
 
-export async function storySound(story: MiniStory): Promise<AudioBuffer> {
+/** Any Mini's steps: the cricket Mini's (lib/minis/story.ts) and the scoreboard sports' (lib/minis/boardStory.ts). */
+export async function storySound(story: { steps: readonly { ms: number; cues: readonly Cue[] }[] } | MiniStory): Promise<AudioBuffer> {
   const cues: Cue[] = [];
   let total = 0;
   for (const s of story.steps) {
