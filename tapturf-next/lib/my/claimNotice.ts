@@ -132,6 +132,12 @@ export const LISTING_REQUEST_NEW = "listing_request_new";
 export const APP_LAUNCH = "app_launch";
 
 /**
+ * The morning app reminder to mark the day's free hours (20270201_slot_push.sql, private.slot_push_run): it opens that
+ * turf's Slots tab on myTapturf (metadata.turf_id, the first turf it names); a labelled test sample, myTapturf.
+ */
+export const SLOT_PUSH = "slot_push";
+
+/**
  * The site owner's own accounts are told when an office asks for a turf for a corporate match
  * (20270101_corporate_requests.sql, public.corporate_request_add; lib/admin/corporateRequests.ts): it opens the admin's list.
  */
@@ -193,6 +199,7 @@ export function notificationLink(type: string, metadata: unknown): { href: strin
   if ((AUCTION_ALERTS as readonly string[]).includes(type)) return typeof m.auction === "string" && /^[a-z0-9]{12}$/.test(m.auction) ? { href: `/auction/${m.auction}`, label: "Open the auction" } : null;
   if (type === LISTING_REQUEST_NEW) return { href: "/admin#turfs-sent-in", label: "Open Turfs sent in" };
   if (type === APP_LAUNCH) return { href: "/app?from=notice", label: "Get the app" };
+  if (type === SLOT_PUSH) return id(m.turf_id) ? { href: `/my/turf/${id(m.turf_id)}`, label: "Mark free hours" } : { href: "/my", label: "Open myTapturf" };
   if (type === CORPORATE_REQUEST_NEW) return { href: "/admin#corporate-requests", label: "Open Corporate requests" };
   // The way to make it private is the tournament's own settings, or the scorer that scored the match.
   if (type === LIVE_NOW_PUBLIC) {

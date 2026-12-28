@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { AUCTION_ALERTS, AUCTION_NOW_LISTED, BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, CORPORATE_REQUEST_NEW, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, STATS_ADDED, TAG_PLAYED_ASK, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_NOTE, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
+import { SLOT_PUSH, AUCTION_ALERTS, AUCTION_NOW_LISTED, BOOKING_TO_OWNER, BOOKING_TO_PLAYER, CLAIM_APPROVED, CLAIM_REJECTED, CORPORATE_REQUEST_NEW, KIND_LINE_MAX, LISTING_REQUEST_NEW, LIVE_NOW_PUBLIC, STATS_ADDED, TAG_PLAYED_ASK, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_NOTE, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, claimDecisionNotice, kindLine, notificationLink } from "./claimNotice";
 import { BOOKINGS_LINE, claimCopyProblem } from "../turfPage/claimPrompts";
 
 test("approved: their turf is on myTapturf now", () => {
@@ -205,4 +205,10 @@ test("an auction's alerts open the auction, and each type is one the database wr
   const sql = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20270106_auction_alerts.sql"), "utf8");
   const written = [...new Set([...sql.matchAll(/'(auction_(?:outbid|won|sale|paused|resumed|finished))'/g)].map((m) => m[1]))].sort();
   assert.deepEqual(written, [...AUCTION_ALERTS].sort());
+});
+
+test("notificationLink: the morning slot reminder opens its turf's Slots tab; the test sample, myTapturf", () => {
+  const turf = "bbbbbbbb-bbbb-4bbb-8bbb-000000000001";
+  assert.deepEqual(notificationLink(SLOT_PUSH, { turf_id: turf, turf_ids: [turf], day: "2026-12-29", n: 1 }), { href: `/my/turf/${turf}`, label: "Mark free hours" });
+  assert.deepEqual(notificationLink(SLOT_PUSH, { sample: true }), { href: "/my", label: "Open myTapturf" });
 });

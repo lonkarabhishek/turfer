@@ -10,7 +10,7 @@ import { answerTag } from "@/lib/queries/games";
 import { tagButtons } from "@/lib/games/confirmed";
 import { answerInvite } from "@/lib/ready/client";
 import { INVITE_COPY, answerText } from "@/lib/ready/invites";
-import { APP_LAUNCH, AUCTION_NOW_LISTED, CLAIM_APPROVED, CLAIM_REJECTED, CORPORATE_REQUEST_NEW, INVITE_TO_PLAYER, LISTING_REQUEST_NEW, TAG_PLAYED_ASK, STATS_ADDED, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, notificationLink } from "@/lib/my/claimNotice";
+import { APP_LAUNCH, AUCTION_NOW_LISTED, SLOT_PUSH, CLAIM_APPROVED, CLAIM_REJECTED, CORPORATE_REQUEST_NEW, INVITE_TO_PLAYER, LISTING_REQUEST_NEW, TAG_PLAYED_ASK, STATS_ADDED, TOURNAMENT_HELPER_ADDED, TOURNAMENT_HOST_SHOWN, TOURNAMENT_ON_TURF_PAGE, USERNAME_ASSIGNED, USERNAME_PUBLIC, notificationLink } from "@/lib/my/claimNotice";
 import { ALERTS_MAX, ALERTS_PAGE, alertsLimit, alertsMerge, alertsNext, alertsPage, unreadLess } from "@/lib/dashboard/alerts";
 import type { Notification } from "@/types/notification";
 
@@ -51,6 +51,8 @@ const ICON_MAP: Record<string, typeof Bell> = {
   [LISTING_REQUEST_NEW]: Store,
   // 20270108_app_waitlist.sql: the app is out for this person's phone (they joined its waitlist); it links to the app's page.
   [APP_LAUNCH]: Smartphone,
+  // 20270201_slot_push.sql: the morning reminder to mark the day's free hours; it opens the turf's Slots tab.
+  [SLOT_PUSH]: CalendarClock,
   // 20270101_corporate_requests.sql: an office asked for a turf for a corporate match; it links to the admin's list.
   [CORPORATE_REQUEST_NEW]: Building2,
   // 20261128_usernames_assigned.sql: TapTurf gave this account a username; it links to the card that keeps or changes it.
