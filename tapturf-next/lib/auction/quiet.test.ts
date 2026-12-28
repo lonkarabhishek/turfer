@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ASLEEP_AFTER_MS, AWAY_AFTER_MS, IDLE_PAUSED_LINE, PACE_CHECK_MS, POLL_MS, QUIET_AFTER_MS, idlePaused, paceOf, pollEvery } from "./quiet";
-import type { Auction, FeedItem, Lot } from "./types";
+import { AUCTION_KEPT_S, type Auction, type FeedItem, type Lot } from "./types";
 import { BANNED_COPY } from "../seo/defaults";
 
 const NOW = 1_800_000_000_000;
@@ -99,4 +99,43 @@ test("its line is one plain line", () => {
   assert.ok(IDLE_PAUSED_LINE.length <= 60);
   assert.ok(!/book|!/i.test(IDLE_PAUSED_LINE));
   for (const re of BANNED_COPY) assert.ok(!re.test(IDLE_PAUSED_LINE), String(re));
+});
+
+/* The shared copy on the server (lib/auction/server.ts getAuction): how long it is kept, and what clears it. */
+const serverSrc = readFileSync(join(process.cwd(), "lib/auction/server.ts"), "utf8");
+/** One function's text, from its name to the next function in the file. */
+const fnBody = (name: string): string => {
+  const at = serverSrc.indexOf(`function ${name}(`);
+  assert.ok(at >= 0, `${name} is in lib/auction/server.ts`);
+  const rest = serverSrc.slice(at + 1);
+  const end = rest.search(/\n(?:export )?(?:async )?function /);
+  return end < 0 ? rest : rest.slice(0, end);
+};
+
+test("the server keeps an auction's shared copy 15 to 30 seconds", () => {
+  assert.ok(AUCTION_KEPT_S >= 15 && AUCTION_KEPT_S <= 30, String(AUCTION_KEPT_S));
+  assert.match(fnBody("getAuction"), /revalidate: AUCTION_KEPT_S,/);
+});
+
+test("every change followers can see clears that copy at once, so a longer-kept copy never hides a bid", () => {
+  // The database functions that move an auction's rev, and the server function each is called from.
+  const clears: Record<string, string> = { auction_act: "actAuction", auction_team_tag: "actAuction", auction_team_owner_plays: "actAuction", auction_bid: "bidAuction", auction_settle: "settleAuction", auction_pause_keep: "keepPaused" };
+  for (const [rpc, fn] of Object.entries(clears)) {
+    const body = fnBody(fn);
+    assert.ok(body.includes(`"${rpc}"`), `${fn} calls ${rpc}`);
+    assert.match(body, /\b(?:answer|moved)\(code, /, `${fn} clears the copy`);
+  }
+  assert.match(fnBody("answer"), /told: moved\(code, rev\)/);
+  assert.match(fnBody("moved"), /purgeAuction\(code\)/);
+  // Public or Private is not part of the rev: it clears the copy itself.
+  assert.match(fnBody("setAuctionListed"), /revalidateTag\(`auction:\$\{code\}`/);
+  // Followers see nothing new from these (a new auction, a registration still waiting, another desk, an alert): the rev stays.
+  const unseen = ["auction_create", "auction_register_as", "auction_register", "auction_claim", "auction_follow"];
+  // Reads that go through the write client.
+  const reads = ["auction_manage_get", "auction_listed_get", "auction_owner_tags_manage", "auction_owner_plays", "auction_pause_state"];
+  const known = new Set([...Object.keys(clears), "auction_listed_set", ...unseen, ...reads]);
+  const called = [...serverSrc.matchAll(/liveWriteClient\(\)\s*\.rpc\(\s*"([a-z_]+)"/g)].map((m) => m[1]);
+  assert.ok(called.length >= known.size);
+  // A new write has to be put in one of the lists above: does it clear the copy, or change nothing followers see?
+  for (const rpc of called) assert.ok(known.has(rpc), `${rpc} is not accounted for`);
 });

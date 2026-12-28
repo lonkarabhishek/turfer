@@ -2,6 +2,8 @@
 // Real matches from the Live Cricket Scorer's engine, read the way the server reads a linked scorecard.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { apply, check, derive, newMatch, type BallEvent, type Match, type MatchEvent } from "../cricket/scoring";
 import { flipped, liveNowOf, liveResultOf, orientLive } from "./live";
 import { resolve } from "./standings";
@@ -109,4 +111,15 @@ test("the card while live: each side's score, who bats, home first", () => {
   const done = liveNowOf({ status: "done", closed: false, updatedAt: null }, derive(chased()), "Titans", "Strikers");
   assert.equal(done.result!.outcome, "b");
   assert.equal(done.batting, null);
+});
+
+test("a tournament's linked scorecards are read in one go, and never more of them than the database takes", () => {
+  const src = readFileSync(join(process.cwd(), "lib/tournament/server.ts"), "utf8");
+  const sql = readFileSync(join(process.cwd(), "supabase/migrations/20270201_live_matches_batch.sql"), "utf8");
+  const cap = /const LIVE_READS = (\d+);/.exec(src);
+  const taken = /cardinality\(p_codes\) > (\d+)/.exec(sql);
+  assert.ok(cap && taken, "both say how many");
+  assert.equal(cap![1], taken![1]);
+  const view = src.slice(src.indexOf("export async function tournamentView("));
+  assert.match(view.slice(0, view.indexOf("\nexport ")), /getLives\(/);
 });

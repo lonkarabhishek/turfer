@@ -2,7 +2,7 @@ import { cache } from "react";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { createReadOnlyClient } from "../supabase/server";
 import { derive } from "../cricket/scoring";
-import { currentUsernames, getLive, liveWriteClient, liveWriteKey, type LiveRow } from "../live/server";
+import { currentUsernames, getLive, liveTagsChecked, liveWriteClient, liveWriteKey, toLiveRows, type LiveRow } from "../live/server";
 import { ownerTagNames, withOwnerTags } from "./owners";
 import { logoVersion } from "../logo/server";
 import { isLiveBoard, sanitizeLive } from "../live/match";
@@ -269,14 +269,14 @@ const healed = new Set<string>();
  * result the fixture does not have yet (the scorer's write that finished
  * it could not pass it on) sends it, after the reply.
  */
-export async function liveOf(t: Tournament, f: Tournament["fixtures"][number], now: number): Promise<LiveNow | null> {
+export async function liveOf(t: Tournament, f: Tournament["fixtures"][number], now: number, read: (code: string) => Promise<LiveRow | null> = getLive): Promise<LiveNow | null> {
   const code = f.live;
   if (!code) return null;
   const home = t.teams.find((x) => x.id === f.home)?.name ?? "";
   const away = t.teams.find((x) => x.id === f.away)?.name ?? "";
   let row: LiveRow | null;
   try {
-    row = await getLive(code);
+    row = await read(code);
   } catch (e) {
     console.warn("tournament: live read failed", code, e);
     return null;
@@ -299,6 +299,44 @@ export async function liveOf(t: Tournament, f: Tournament["fixtures"][number], n
 
 /** At most this many linked scorecards are read for one tournament's page: the newest in the organiser's order. */
 const LIVE_READS = 40;
+
+/** Before 20270201_live_matches_batch.sql the function is not there: left alone a minute per instance. */
+let livesOffUntil = 0;
+/** Reads of the same scorecards that miss the cache together share one lookup per instance, as getLive's do. */
+const livesInflight = new Map<string, Promise<Record<string, LiveRow> | "off">>();
+
+/**
+ * Several linked scorecards in one read (public.live_matches_get_k), kept 10 s as getLive keeps one, under every
+ * scorecard's own tag: a scorer's write to any of them purges this copy too. It was one read per scorecard, up to
+ * 40 for a tournament every 10 seconds, and those were the reads timing out. null: read them one by one (a single
+ * scorecard, whose own copy its page shares, or a database without the function). Throws when it could not be read.
+ */
+async function getLives(codes: string[], now = Date.now()): Promise<Record<string, LiveRow> | null> {
+  const sorted = [...new Set(codes)].sort();
+  if (sorted.length < 2 || now < livesOffUntil) return null;
+  const id = sorted.join(",");
+  let p = livesInflight.get(id);
+  if (!p) {
+    const read = async (): Promise<Record<string, LiveRow> | "off"> => {
+      const key = liveWriteKey();
+      if (!key) throw new Error("live read: no write key");
+      const { data, error } = await createReadOnlyClient().rpc("live_matches_get_k", { p_key: key, p_codes: sorted });
+      if (error) {
+        if (missingFn(error.code)) return "off";
+        throw new Error(`live read failed: ${error.message}`);
+      }
+      return toLiveRows(data);
+    };
+    p = unstable_cache(read, ["tournament-lives", id], { revalidate: 10, tags: sorted.map((c) => `live:${c}`) })().finally(() => {
+      livesInflight.delete(id);
+    });
+    livesInflight.set(id, p);
+  }
+  const rows = await p;
+  if (rows !== "off") return rows;
+  livesOffUntil = now + 60_000;
+  return null;
+}
 
 /**
  * What GET /api/tournament/<code> serves: the tournament, for each
@@ -336,9 +374,17 @@ export async function tournamentView(code: string, fresh = false): Promise<Tourn
   const t = tagNames.length ? { ...read, settings: withOwnerTags(read.settings, (await currentUsernames(tagNames)) ?? new Map()) } : read;
   const now = Date.now();
   const linked = t.fixtures.filter((f) => f.live && !f.result).slice(-LIVE_READS);
+  // Their scorecards in one read, with tags checked on every read as getLive checks them. A failed read leaves each card out, as before.
+  const lives = getLives(linked.map((f) => f.live!));
+  const readLive = async (c: string): Promise<LiveRow | null> => {
+    const rows = await lives;
+    if (!rows) return getLive(c);
+    const row = rows[c] ?? null;
+    return row && row.match != null ? { ...row, match: await liveTagsChecked(row.match) } : row;
+  };
   // The organiser is read beside the live scorecards, only for a tournament that is on. It never rejects.
   const [pairs, host, activity, logo] = await Promise.all([
-    Promise.all(linked.map(async (f) => [String(f.id), await liveOf(t, f, now)] as const)),
+    Promise.all(linked.map(async (f) => [String(f.id), await liveOf(t, f, now, readLive)] as const)),
     t.status === "on" ? getTournamentHost(code) : HOST_UNKNOWN,
     // Its log of changes rides in the same answer (the newest few; the rest are asked for only when "Show all" is tapped). It never rejects.
     t.status === "on" ? getTournamentActivity(code, fresh) : ACTIVITY_UNKNOWN,

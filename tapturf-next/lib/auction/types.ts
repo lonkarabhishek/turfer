@@ -285,6 +285,14 @@ export const AUCTION_EVENT = "rev";
 /** How long the CDN may keep the plain read (no ?rev): followers without the live channel poll it. */
 export const AUCTION_CDN_FRESH_S = 1;
 export const AUCTION_CDN_STALE_S = 4;
+/**
+ * How long the server keeps its shared copy of an auction (lib/auction/server.ts getAuction). Every change followers
+ * can see clears the copy at once (lib/auction/quiet.test.ts pins which), so this only caps two things: a copy that a
+ * read begun just before a change stored just after it, and a change the database made by itself (the pause after an
+ * idle hour, the finish after a day paused). It was 3: every open page then had the database read again every 3
+ * seconds, and those reads were the ones timing out.
+ */
+export const AUCTION_KEPT_S = 15;
 
 /** Team colours offered on the setup screen (any #rrggbb is stored). */
 export const TEAM_COLORS = ["#e11d48", "#f59e0b", "#16a34a", "#0ea5e9", "#7c3aed", "#db2777", "#ea580c", "#0d9488", "#2563eb", "#65a30d", "#c026d3", "#475569", "#b91c1c", "#ca8a04", "#059669", "#4f46e5", "#be123c", "#d97706", "#15803d", "#0284c7", "#6d28d9", "#be185d", "#c2410c", "#0f766e", "#1d4ed8", "#4d7c0f", "#a21caf", "#334155", "#9f1239", "#a16207"] as const;

@@ -18,6 +18,7 @@ import {
   parseStopBody,
   readLiveBody,
   toLiveRow,
+  toLiveRows,
 } from "./server";
 import { LIVE_MAX_MATCH_CHARS, LIVE_MAX_REV } from "./types";
 
@@ -355,4 +356,13 @@ test("limiter: a flood of networks is let through uncounted, while counted ones 
   for (let i = 1; i < LIVE_WRITES_PER_MIN; i++) assert.equal(l.write(`first${i}`, "ip0"), null);
   assert.equal(l.write("first", "ip0"), "slow");
   assert.equal(l.write("brand-new", "ip-new"), null);
+});
+
+test("a tournament's scorecards read in one go: each row is checked as a single read's is", () => {
+  const done = { match: null, rev: 3, status: "done", updated_at: "2026-12-28T07:00:00+00:00" };
+  const live = { match: { v: 1 }, rev: 7, status: "live", updated_at: "2026-12-28T07:10:00.123456+00:00" };
+  assert.deepEqual(toLiveRows({ r: "ok", rows: { aaaaaaaaaaaa: done, bbbbbbbbbbbb: live } }), { aaaaaaaaaaaa: toLiveRow(done), bbbbbbbbbbbb: toLiveRow(live) });
+  assert.deepEqual(toLiveRows({ r: "ok", rows: {} }), {});
+  // Anything else throws, so a bad read is never kept as "no scorecards".
+  for (const bad of [null, {}, { r: "unavailable" }, { r: "bad" }, { r: "ok" }, { r: "ok", rows: [] }, { r: "ok", rows: "x" }, { r: "ok", rows: { aaaaaaaaaaaa: { rev: 1 } } }]) assert.throws(() => toLiveRows(bad), /live read/, JSON.stringify(bad));
 });

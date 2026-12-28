@@ -101,6 +101,16 @@ export function toLiveRow(data: unknown): LiveRow {
 }
 
 /**
+ * live_matches_get_k's answer (20270201_live_matches_batch.sql): several links' rows by code, each checked as
+ * toLiveRow checks one. Throws on anything else, so a bad read is never kept as "no scorecards".
+ */
+export function toLiveRows(data: unknown): Record<string, LiveRow> {
+  const d = (data && typeof data === "object" ? data : {}) as { r?: unknown; rows?: unknown };
+  if (d.r !== "ok" || !d.rows || typeof d.rows !== "object" || Array.isArray(d.rows)) throw new Error("live read: unexpected answer");
+  return Object.fromEntries(Object.entries(d.rows).map(([code, row]) => [code, toLiveRow(row)]));
+}
+
+/**
  * Checks tagged usernames for live links (lib/live/tags.ts): who may
  * still be shown, under their current name. Null when it cannot say.
  */

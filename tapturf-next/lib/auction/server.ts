@@ -29,6 +29,7 @@ import {
 } from "./tags";
 import {
   AUCTION_EVENT,
+  AUCTION_KEPT_S,
   auctionTopic,
   type ActAnswer,
   type Auction,
@@ -180,16 +181,17 @@ function sawRev(code: string, rev: number): void {
 /**
  * One auction as followers see it, from Next's data cache: every change
  * made through the routes purges its tag, so the database sees about one
- * read per change however many people watch. 3 s caps how long a copy
- * read just before a change (and stored just after its purge) can stay:
- * a page that follows by polling alone is never further behind than that.
+ * read per change however many people watch. AUCTION_KEPT_S caps how
+ * long a copy read just before a change (and stored just after its purge)
+ * can stay: a page that follows by polling alone is never further behind
+ * than that, and auctionView passes over a copy this instance knows is old.
  * Throws when it could not be read; null: no such auction.
  */
 export function getAuction(code: string): Promise<Auction | null> {
   let p = inflight.get(code);
   if (!p) {
     p = unstable_cache(() => readAuction(code), ["auction", code], {
-      revalidate: 3,
+      revalidate: AUCTION_KEPT_S,
       tags: [`auction:${code}`],
     })().finally(() => {
       inflight.delete(code);
