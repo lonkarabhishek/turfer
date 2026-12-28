@@ -41,3 +41,27 @@ test("cards a match did not keep are not shown; the bottom line names the halves
   assert.equal(footballKind("Football", { halves: 2, halfMinutes: 20, cards: false, penalties: false, shootoutKicks: 5 }), "FOOTBALL, 2 X 20 MIN");
   assert.equal(footballKind("Football", { halves: 1, halfMinutes: 25, cards: false, penalties: false, shootoutKicks: 5 }), "FOOTBALL, ONE HALF OF 25 MIN");
 });
+
+test("padel: a rally for each game, a break said where the board said it, each set, then the result", () => {
+  let b = newBoard("padel", { teamA: "Asha / Ravi", teamB: "Kiran / Neha" } as never, { id: "p1", now: 1_000_000 });
+  let at = 1_000_000;
+  const ev = (e: object) => (b = applyBoard(b, { ...e, at: (at += 40_000) } as BoardEvent));
+  ev({ type: "serve", side: "a" });
+  const game = (w: "a" | "b") => { ev({ type: "point", side: w === "a" ? "b" : "a" }); for (let i = 0; i < 4; i++) ev({ type: "point", side: w }); };
+  for (const w of ["a", "b", "a", "a", "b", "a", "b", "a", "a", "b", "a", "b", "a", "a", "b", "a", "a", "a"] as const) game(w);
+  const s = boardStory(b, { sample: true })!;
+  assert.ok(s, "a finished padel match has a Mini");
+  const kinds = s.steps.map((x) => x.kind);
+  assert.equal(kinds[0], "title");
+  assert.deepEqual(kinds.slice(-2), ["result", "outro"]);
+  assert.equal(kinds.filter((k) => k === "setWon").length, 1, "the first set's celebration; the second is the match");
+  const rallies = s.steps.filter((x) => x.kind === "rally");
+  assert.equal(rallies.length, 17, "every game but the one that won set 1, which has its celebration");
+  assert.ok(rallies.slice(0, -1).every((r) => /^Game to /.test(r.data.line!)), "each rally is the board's own line");
+  assert.equal(rallies.at(-1)!.data.line, "Match to Asha / Ravi, 6-3, 6-3", "the last game, in the board's words");
+  assert.ok(rallies.some((r) => r.data.brk) && rallies.every((r) => r.data.brk === /break of serve/.test(r.data.line!)), "a break only where the board says so");
+  const res = s.steps.find((x) => x.kind === "result")!.data;
+  assert.equal(res.final, "6-3  6-3");
+  assert.deepEqual(res.after, { a: 2, b: 0 });
+  assert.match(res.match.kindLine, /^PADEL DOUBLES, BEST OF 3 SETS, STAR POINT$/);
+});

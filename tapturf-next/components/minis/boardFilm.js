@@ -78,6 +78,31 @@ function studio(ctx, makeCanvas, first) {
    oval(360, 1080, 190, 60, null, '#ffffff99', 4);
    glow(360, 640, 520, '#7fa8ff22')
  }
+ // A padel court at night: glass walls on a metal frame, the blue court, the net across the middle.
+ function courtScenery() {
+   const rand = seeded(8821);
+   box(0, 0, W, H, v(0, 640, '#091339', '#18346a', '#3d4a86', '#6a5a91'));
+   for (let i = 0; i < 70; i++) dot(rand() * W, rand() * 360, rand() * 1.5 + .5, '#deffff9a');
+   for (const x of [70, 650]) { line(x, 560, x, 150, '#0b1433', 9); rr(x - 46, 120, 92, 40, 8, '#0b1433'); for (let i = 0; i < 4; i++) dot(x - 33 + i * 22, 140, 8, '#fffdf0'); glow(x, 140, 300, '#fff6c855') }
+   // The back glass and its frame
+   box(130, 430, 460, 150, '#bfe6ff26'); for (let i = 0; i <= 4; i++) line(130 + i * 115, 430, 130 + i * 115, 580, '#0b1433', 6); line(130, 430, 590, 430, '#0b1433', 6);
+   // The court
+   const top = 580;
+   poly([-60, H, 780, H, 590, top, 130, top], v(top, H, '#1f5fc4', '#2b74e0', '#2569d1'));
+   // The side glass in perspective
+   poly([130, top, 130, 430, -60, 760, -60, H], '#bfe6ff1f'); poly([590, top, 590, 430, 780, 760, 780, H], '#bfe6ff1f');
+   line(130, 430, -60, 760, '#0b1433', 6); line(590, 430, 780, 760, '#0b1433', 6);
+   c.lineWidth = 5;
+   poly([130, top, 590, top, 780, H + 10, -60, H + 10], null, '#ffffffd9', 5);
+   line(360, top, 360, H, '#ffffffb0', 4);
+   const sv = (y) => { const k = (y - top) / (H - top); return [mix(130, -60, k), mix(590, 780, k)] };
+   for (const y of [650, 1110]) { const [a, b] = sv(y); line(a, y, b, y, '#ffffffb0', 4) }
+   // The net
+   const [na, nb] = sv(840); rr(na - 8, 770, 12, 74, 4, '#0b1433'); rr(nb - 4, 770, 12, 74, 4, '#0b1433');
+   box(na, 780, nb - na, 60, '#08183755'); for (let x = na; x < nb; x += 16) line(x, 780, x, 840, '#ffffff33', 1.5); for (let y = 780; y <= 840; y += 12) line(na, y, nb, y, '#ffffff33', 1.5);
+   rr(na, 774, nb - na, 10, 4, paper);
+   glow(360, 760, 520, '#7fa8ff22')
+ }
 
  // ── The players: a football in a team headband ──
  function boot(x, y, p, side, a = 0) {
@@ -152,6 +177,46 @@ function studio(ctx, makeCanvas, first) {
    for (const side of [-1, 1]) mitten(side * (109 + 4 * cheer), 44 - cheer * 116, .84, side * (.46 + cheer * .49), side, keeper ? p : null);
    end()
  }
+ // A padel ball, felt with its white seam.
+ function felt(spin) {
+   save(); c.beginPath(); c.arc(0, 0, 101, 0, tau); c.clip(); rt(spin);
+   for (const q of [-1, 1]) { save(); sz(q, 1); path('M60 -95 C-5 -45 -5 45 60 95', null, '#fffdf2', 12); path('M60 -95 C-5 -45 -5 45 60 95', null, '#d9e7a8', 3); end() }
+   end()
+ }
+ function racket(x, y, k, a, p) {
+   frame(x, y, k, a);
+   rr(-8, -10, 16, 60, 6, '#19274b', ink, 3);
+   for (let i = 0; i < 5; i++) line(-7, -2 + i * 10, 7, 2 + i * 10, '#7894af', 2);
+   oval(0, -62, 44, 54, v(-116, -8, p.c2, p.c3, p.c4), ink, 4);
+   oval(0, -62, 36, 46, null, '#ffffff66', 2.5);
+   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (i * i + j * j < 7) dot(i * 12, -62 + j * 14, 3.4, '#0816376e');
+   end()
+ }
+ function paddler(x, y, k, p, o = {}) {
+   const { lean = 0, hop = 0, walk = 0, cheer = 0, swing = 0, spin = 0 } = o;
+   shadow(x, y + 1, 151 * k, clamp(.98 - hop / 240, .2, 1));
+   frame(x, y - hop * k, k); rt(lean * .35);
+   for (const side of [-1, 1]) boot(side * 46 + walk * side * 18, -16 - Math.max(-walk * side * 20, 0), p, side, .06 * side + walk * .3);
+   tr(0, -114); rt(lean * .65);
+   dot(0, 0, 103, rad(-33, -54, 168, '#fbffb0', '#ecf96a', '#d3ea3a', '#a8c41f', '#7e9614'), ink, 4);
+   felt(spin);
+   dot(0, 0, 103, null, ink, 4);
+   path('M-75 55 Q-9 118 65 60 Q-3 137 -75 55Z', '#4a5a0f22');
+   face(p, o);
+   band(p);
+   // The racket hand swings across; the other hand is free.
+   const sw = swing * 1.9 - .5;
+   frame(118 - cheer * 10, 30 - cheer * 120, 1, sw); racket(0, -10, .95, 0, p); mitten(0, 0, .84, .4, 1); end();
+   mitten(-(109 + 4 * cheer), 44 - cheer * 116, .84, -(.46 + cheer * .49), -1);
+   end()
+ }
+ function feltBall(x, y, r) {
+   frame(x, y, r / 20);
+   dot(0, 0, 20, rad(-7, -9, 30, '#fbffb0', '#e3f24a', '#a8c41f'), ink, 1.8);
+   path('M8 -18 C-3 -8 -3 8 8 18', null, '#fffdf2', 2.5); path('M-8 -18 C3 -8 3 8 -8 18', null, '#fffdf2', 2.5);
+   end()
+ }
+ function player(x, y, k, p, o) { match.sport === 'padel' ? paddler(x, y, k, p, o) : baller(x, y, k, p, o) }
  function kickBall(x, y, r, spin = 0) {
    frame(x, y, r / 20, spin);
    dot(0, 0, 20, rad(-7, -9, 30, '#ffffff', '#e3e9f1', '#9aa7b8'), ink, 1.8);
@@ -169,9 +234,9 @@ function studio(ctx, makeCanvas, first) {
 
  // ── The furniture of a Mini, as film.js has it ──
  const grounds = [];
- { const layer = makeCanvas(W, H); c = layer.getContext('2d'); setup(); scenery(); grounds.push(layer) }
+ for (const draw of [scenery, courtScenery]) { const layer = makeCanvas(W, H); c = layer.getContext('2d'); setup(); draw(); grounds.push(layer) }
  c = ctx; setup();
- const bg = () => c.drawImage(grounds[0], 0, 0, W, H);
+ const bg = () => c.drawImage(grounds[match.sport === 'padel' ? 1 : 0], 0, 0, W, H);
  function camera(x, y, zoom = 1, a = 0) { save(); tr(360, 640); rt(a); sz(zoom); tr(-x, -y) }
  function hdr() {
    box(0, 0, 720, 122, v(0, 122, '#0207218a', '#03062700'));
@@ -190,6 +255,18 @@ function studio(ctx, makeCanvas, first) {
    text(match.home, -207, 10, 22, paper, 'Sans', 'left', 128); text(match.away, 207, 10, 22, paper, 'Sans', 'right', 128);
    text(`${sc.a} - ${sc.b}`, 0, 22, 54, paper, 'Narrow', 'center', 120);
    if (when) text(when, 0, 46, 20, lime, 'Sans', 'center', 160);
+   end();
+   foot('ANIMATED FROM THE SCOREBOARD')
+ }
+ // The racquet strip: games in this set in the middle, sets under them.
+ function setBug(m) {
+   frame(360, 1158, 1);
+   rr(-323, -50, 646, 109, 25, '#071429', '#8fbad752', 2);
+   rr(-311, -39, 92, 87, 17, v(-40, 52, '#308cff', '#1640cc')); text('A', -265, 22, 48, paper, 'Sport');
+   rr(219, -39, 92, 87, 17, v(-40, 52, '#ff8a3d', '#d0331b')); text('B', 265, 22, 48, paper, 'Sport');
+   text(match.home, -207, 10, 22, paper, 'Sans', 'left', 128); text(match.away, 207, 10, 22, paper, 'Sans', 'right', 128);
+   text(`${m.after.a} - ${m.after.b}`, 0, 18, 50, paper, 'Narrow', 'center', 120);
+   text(`SET ${m.set}  ·  SETS ${m.sets.a}-${m.sets.b}`, 0, 46, 18, lime, 'Sans', 'center', 200);
    end();
    foot('ANIMATED FROM THE SCOREBOARD')
  }
@@ -222,8 +299,8 @@ function studio(ctx, makeCanvas, first) {
  // ── The scenes ──
  function title(m) {
    bg(); const a = pop(.15), b = pop(.35);
-   if (a > 0) baller(200, 1000, .95 * a, blue, { look: .5, lean: .05, blink: sin(t * 3) });
-   if (b > 0) baller(520, 1000, .95 * b, red, { look: -.5, lean: -.05 });
+   if (a > 0) player(200, 1000, .95 * a, blue, { look: .5, lean: .05, blink: sin(t * 3) });
+   if (b > 0) player(520, 1000, .95 * b, red, { look: -.5, lean: -.05 });
    frame(360, 300 + (1 - s(0, .4)) * 30, 1, -.04); alpha(s(0, .3));
    text(m.sportName.toUpperCase(), 0, -120, 34, lime, 'Sport', 'center', 600);
    text(match.home.toUpperCase(), 0, -30, 74, paper, 'Sport', 'center', 620, ink, 8);
@@ -287,15 +364,47 @@ function studio(ctx, makeCanvas, first) {
  function result(m) {
    bg(); box(0, 0, W, H, '#0816374d');
    const w = m.winner;
-   if (w) { baller(360, 1060, 1.15, P(w), { face: 'joy', cheer: 1, hop: 30 * Math.abs(sin(t * 6)) }); confetti(.4) }
-   else { baller(220, 1050, .85, blue, { face: 'joy', cheer: .6 }); baller(500, 1050, .85, red, { face: 'joy', cheer: .6 }) }
+   if (w) { player(360, 1060, 1.15, P(w), { face: 'joy', cheer: 1, hop: 30 * Math.abs(sin(t * 6)) }); confetti(.4) }
+   else { player(220, 1050, .85, blue, { face: 'joy', cheer: .6 }); player(500, 1050, .85, red, { face: 'joy', cheer: .6 }) }
    frame(360, 330, pop(.1, .5), -.04);
-   text('FULL TIME', 0, -110, 46, lime, 'Sport', 'center', 600);
-   text(`${m.after.a}  -  ${m.after.b}`, 0, 40, 150, paper, 'Narrow', 'center', 500, ink, 8);
+   text(m.kicker || 'FULL TIME', 0, -110, 46, lime, 'Sport', 'center', 600);
+   text(m.final || `${m.after.a}  -  ${m.after.b}`, 0, 40, m.final ? 110 : 150, paper, 'Narrow', 'center', 600, ink, 8);
    end();
    text(match.home + '   v   ' + match.away, 360, 470, 30, '#ffffffdd', 'Sans', 'center', 640);
    if (m.resultText) ribbon(m.resultText.toUpperCase(), 600, lime, 30);
    foot('')
+ }
+ // One game: a short rally, the winner's shot past the other side. A break of serve gets its word.
+ function rally(m) {
+   bg();
+   const w = m.side, near = blue, far = red;
+   const hits = [.12, .55, .98], winAt = 1.0, endAt = 1.35;
+   // The ball between the near side (team a) and the far side (team b); the last shot is the winner's.
+   const nearXY = [360 + 60 * sin(t * 3), 1000], farXY = [360 - 50 * sin(t * 2.4), 640];
+   let bx, by, r;
+   const seg = (a, b, from, to, peak) => { const q = s(a, b); bx = mix(from[0], to[0], q); by = mix(from[1], to[1], q) - peak * sin(pi * q); r = mix(from === nearXY ? 22 : 13, to === nearXY ? 22 : 13, q) };
+   const starter = w === 'a' ? farXY : nearXY, other = starter === nearXY ? farXY : nearXY;
+   if (t < hits[1]) seg(hits[0], hits[1], other, starter, 160);
+   else if (t < hits[2]) seg(hits[1], hits[2], starter, other, 160);
+   else { const q = s(winAt, endAt), from = w === 'a' ? nearXY : farXY, dir = w === 'a' ? -1 : 1; bx = mix(from[0], from[0] + 180 * (m.aim || 1), q); by = mix(from[1], from[1] + dir * 480, q) - 90 * sin(pi * q); r = mix(w === 'a' ? 22 : 13, w === 'a' ? 10 : 26, q) }
+   const swingAt = (side) => Math.max(...hits.map((h, i) => ((i % 2 === 0) === (side === (w === 'a' ? 'b' : 'a')) ? 0 : pop(h - .1, .25) * (1 - s(h + .15, h + .35)))));
+   const lostFace = t > endAt - .1 ? 'shock' : 'focus';
+   paddler(farXY[0], farXY[1], .5, far, { swing: swingAt('b'), face: w === 'b' && t > endAt ? 'joy' : w === 'a' ? lostFace : 'focus', look: .2 });
+   feltBall(bx, by, r);
+   paddler(nearXY[0], nearXY[1], .92, near, { swing: swingAt('a'), face: w === 'a' && t > endAt ? 'joy' : w === 'b' ? lostFace : 'focus', look: -.2, up: .4 });
+   if (m.brk) bigWord('BREAK!', lime, endAt, 330, 170);
+   else if (t > endAt) ribbon(m.line.toUpperCase(), 330, lime, 30);
+   setBug(t < endAt ? { ...m, after: m.before } : m)
+ }
+ // A set won: the winners' celebration, the set's games.
+ function setWon(m) {
+   box(0, 0, W, H, v(0, H, '#14295f', '#3a3c86', '#7a4c93'));
+   for (let j = 0; j < 30; j++) { save(); tr(360, 760); rt(j * tau / 30 + t * .2); poly([-6, 1200, 0, 240, 6, 1200], j % 2 ? '#bdffeb40' : '#ffffff30'); end() }
+   paddler(360, 1000, 1.2, P(m.side), { face: 'joy', cheer: 1, hop: 36 * Math.abs(sin(t * 7)) });
+   confetti(.2);
+   frame(360, 300, pop(.1, .5), -.05); text(`SET ${m.set}`, 0, 0, 150, lime, 'Sport', 'center', 600, ink, 10); end();
+   ribbon(m.line.toUpperCase(), 470, paper, 30);
+   setBug(m)
  }
  function outro() {
    box(0, 0, W, H, v(0, H, '#081837', '#14295f'));
@@ -304,7 +413,7 @@ function studio(ctx, makeCanvas, first) {
    text('Animated from the live scoreboard', 360, 850, 26, '#aec5df', 'Sans', 'center', 620);
    if (match.sample) text('A sample match, made up to show how it looks', 360, 900, 22, '#ffd24a', 'Sans', 'center', 620)
  }
- const scenes = { title, goal, card, period, result, outro };
+ const scenes = { title, goal, card, period, result, outro, rally, setWon };
  function step(kind, time, m, o = {}) {
    match = { ...match, ...m.match };
    save(); setup(); t = time;
