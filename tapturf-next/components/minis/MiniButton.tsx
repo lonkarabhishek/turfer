@@ -4,16 +4,17 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Clapperboard } from "lucide-react";
 import { useOpenOnArrival } from "@/components/ui/useOpenOnArrival";
-import type { Match } from "@/lib/cricket/scoring";
+import type { LiveMatch } from "@/lib/live/match";
 
 // The sheet carries the film's drawing and the sound: fetched on the first tap, never with the score page.
 const MiniSheet = dynamic(() => import("./MiniSheet").then((m) => m.MiniSheet), { ssr: false });
 
 /**
- * The way into a Mini on a finished cricket scorecard. startOpen: the page was opened at /video/match/<code> (the phone
- * app's link), so the sheet opens by itself.
+ * The way into a Mini on a finished cricket scorecard, or a finished scoreboard of a sport that has one
+ * (lib/minis/boardStory.ts BOARD_MINI_SPORTS). startOpen: the page was opened at /video/match/<code> (the phone app's
+ * link), so the sheet opens by itself.
  */
-export function MiniButton({ match, startOpen = false, className = "" }: { match: Match; startOpen?: boolean; className?: string }) {
+export function MiniButton({ match, startOpen = false, className = "" }: { match: LiveMatch; startOpen?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
   useOpenOnArrival(startOpen, () => setOpen(true));
   return (

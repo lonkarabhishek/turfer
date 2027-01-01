@@ -1,7 +1,7 @@
 // The football Mini's story (lib/minis/boardStory.ts): from the board's own timeline, only what it saved.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyBoard, newBoard } from "../board";
+import { applyBoard, deriveBoard, newBoard } from "../board";
 import type { Board, BoardEvent } from "../board/types";
 import { boardStory, footballKind } from "./boardStory";
 
@@ -64,4 +64,25 @@ test("padel: a rally for each game, a break said where the board said it, each s
   assert.equal(res.final, "6-3  6-3");
   assert.deepEqual(res.after, { a: 2, b: 0 });
   assert.match(res.match.kindLine, /^PADEL DOUBLES, BEST OF 3 SETS, STAR POINT$/);
+});
+
+test("badminton, pickleball, tennis and table tennis: every score shown is one the board had, ending in its result", () => {
+  for (const sport of ["badminton", "pickleball", "tennis", "table-tennis"] as const) {
+    let b = newBoard(sport, { teamA: "Asha", teamB: "Ravi" } as never, { id: "s1", now: 1_000_000 });
+    let at = 1_000_000;
+    const ev = (e: object) => (b = applyBoard(b, { ...e, at: (at += 20_000) } as BoardEvent));
+    ev({ type: "serve", side: "a" });
+    for (let n = 0; n < 800 && !boardStory(b); n++) ev({ type: "point", side: n % 7 < 4 ? "a" : "b" });
+    const s = boardStory(b)!;
+    assert.ok(s, `${sport}: a finished match has a Mini`);
+    const had = new Set(deriveBoard(b).timeline.map((l) => l.score));
+    const key = (x: { a: number; b: number }) => `${x.a}-${x.b}`;
+    for (const st of s.steps.filter((x) => x.kind === "run" || x.kind === "rally" || x.kind === "setWon")) {
+      assert.ok(had.has(key(st.data.after!)), `${sport}: ${key(st.data.after!)} is a score the board had`);
+      for (const q of st.data.seq ?? []) assert.ok(had.has(key(q)), `${sport}: the run's ${key(q)} too`);
+    }
+    assert.deepEqual(s.steps.slice(-2).map((x) => x.kind), ["result", "outro"]);
+    assert.equal(s.steps.at(-2)!.data.resultText, deriveBoard(b).result!.text, `${sport}: the result in the board's words`);
+    assert.ok(s.steps.every((x) => x.cues.every((q) => q.at >= 0 && q.at < x.ms)), `${sport}: every sound inside its scene`);
+  }
 });

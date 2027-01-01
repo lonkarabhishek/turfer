@@ -28,6 +28,7 @@ import { liveAskChips } from "@/lib/ask/live";
 import type { LiveTournament } from "@/lib/tournament/scorecard";
 import { TournamentBanner } from "./TournamentBanner";
 import { MiniButton } from "@/components/minis/MiniButton";
+import { hasBoardMini } from "@/lib/minis/boardStory";
 import { OwnerDelete } from "./OwnerDelete";
 import { ScoredBy } from "./ScoredBy";
 import { REMOVE_LIVE_COPY } from "@/lib/live/remove";
@@ -364,6 +365,8 @@ export function LiveFollow({
         </div>
         {/* A finished cricket scorecard as a TapTurf Mini, made on this phone (the site owner, 26 Dec 2026). */}
         {status === "done" && view && match && !isLiveBoard(match) && <MiniButton match={match} startOpen={openMini} className="px-3 mb-2 sm:px-0" />}
+        {/* A finished scoreboard of a sport with a Mini (the site owner, 1 Jan 2027: football, padel, tennis, badminton, table tennis, pickleball). */}
+        {status === "done" && board && boardView?.status === "done" && hasBoardMini(board.sport) && <MiniButton match={board} startOpen={openMini} className="px-3 mb-2 sm:px-0" />}
         {/* For whoever started this scorecard, and nobody else: nothing is drawn for a follower. */}
         <OwnerDelete
           code={code}

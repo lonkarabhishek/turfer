@@ -6,9 +6,11 @@ import { Sheet } from "@/components/account/Sheet";
 import { saveFile, sharesFile } from "@/components/ui/canvasFile";
 import { VideoUnsupported, makeVideo, soundWay, videoWay } from "@/components/auction/results/videoEncode";
 import { matchStory, type MiniStory } from "@/lib/minis/story";
-import type { Match } from "@/lib/cricket/scoring";
+import { boardStory, type BoardStory } from "@/lib/minis/boardStory";
+import { isLiveBoard, type LiveMatch } from "@/lib/live/match";
 import { SOUND_LOOK_BYTES, soundOk } from "@/lib/video/soundTrack";
 import { loadMiniFonts, playStory } from "./play";
+import { playBoardStory } from "./playBoard";
 import { storySound } from "./sound";
 
 /**
@@ -22,6 +24,8 @@ import { storySound } from "./sound";
 const SIZE = { width: 720, height: 1280, bitrate: 2_000_000 };
 const FPS = 30;
 export const MINI_HONEST = "Every name, score and over is from the scorecard. The players, the shots and how each catch is taken are animated.";
+/** The same line for a scoreboard sport's Mini (lib/minis/boardStory.ts): its names and scores are the board's. */
+export const BOARD_HONEST = "Every name and score is from the scoreboard. The players and the play are animated.";
 
 type Made = { file: File; url: string; shares: boolean; silent: boolean; poster: string | undefined };
 type State = { at: "ready" } | { at: "making"; part: number; sound: boolean; stage: "sound" | "video" } | { at: "made"; made: Made } | { at: "failed"; why: "unsupported" | "error" };
@@ -32,10 +36,12 @@ const minutes = (ms: number) => {
   return s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min ${s % 60} s`;
 };
 
-export function MiniSheet({ match, onClose }: { match: Match; onClose: () => void }) {
+export function MiniSheet({ match, onClose }: { match: LiveMatch; onClose: () => void }) {
   // The match as it was when the sheet opened: it holds still while the Mini is made.
   const [frozen] = useState(() => match);
-  const story = useMemo<MiniStory | null>(() => matchStory(frozen), [frozen]);
+  // A scoreboard sport (football, padel, tennis, badminton, table tennis, pickleball) has its own story and drawing.
+  const board = isLiveBoard(frozen) ? frozen : null;
+  const story = useMemo<MiniStory | BoardStory | null>(() => (isLiveBoard(frozen) ? boardStory(frozen) : matchStory(frozen)), [frozen]);
   const teams = useMemo(() => ({ a: (frozen.setup.teamA || "Team A").toUpperCase(), b: (frozen.setup.teamB || "Team B").toUpperCase() }), [frozen]);
   const [plan, setPlan] = useState<{ how: "encoder" | "recorder"; sound: "encoder" | "recorder" | null } | null | undefined>(undefined);
   const [ready, setReady] = useState(false);
@@ -61,18 +67,25 @@ export function MiniSheet({ match, onClose }: { match: Match; onClose: () => voi
     const cv = preview.current;
     const c = cv?.getContext("2d");
     if (!cv || !c || !story || !ready) return;
-    const p = playStory(c, (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }), story, teams);
+    const p = playOf(c);
     let at = 0;
     let shown = 1600;
     for (const s of story.steps) {
-      if (s.kind === "six" && s.from === 0) {
-        shown = at + 4900;
+      // The first six; on a scoreboard, the first goal, rally or run of points, a moment into it.
+      if ((s.kind === "six" && "from" in s && s.from === 0) || s.kind === "goal" || s.kind === "rally" || s.kind === "run") {
+        shown = at + (s.kind === "six" ? 4900 : 1300);
         break;
       }
       at += s.ms;
     }
     p.draw(Math.min(shown, p.totalMs - 1));
+    // playOf is made from story and teams, which are in the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [story, ready, teams]);
+
+  // The drawing for this story: the cricket film, or the scoreboard sports' (components/minis/playBoard.ts).
+  const layer = (w: number, h: number) => Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const playOf = (c: CanvasRenderingContext2D) => (board ? playBoardStory(c, layer, story as BoardStory) : playStory(c, layer, story as MiniStory, teams));
 
   useEffect(() => () => stop.current?.abort(), []);
   const madeUrl = state.at === "made" ? state.made.url : null;
@@ -99,7 +112,7 @@ export function MiniSheet({ match, onClose }: { match: Match; onClose: () => voi
       cv.height = SIZE.height;
       const c = cv.getContext("2d");
       if (!c) throw new Error("no canvas");
-      const p = playStory(c, (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }), story, teams);
+      const p = playOf(c);
       // The sound first: TapTurf's own synthesised sounds on every ball.
       const audio = plan.sound ? await storySound(story).catch(() => undefined) : undefined;
       if (ctl.signal.aborted) throw new DOMException("stopped", "AbortError");
@@ -143,7 +156,7 @@ export function MiniSheet({ match, onClose }: { match: Match; onClose: () => voi
             Make a Mini
           </h2>
           <p className="mt-0.5 text-[13px] text-primary-600">
-            {story ? `${frozen.setup.teamA} v ${frozen.setup.teamB} as a cartoon, about ${minutes(story.totalMs)}, with sound. Made on this phone, never uploaded.` : "There is nothing to make yet: this scorecard has no balls."}
+            {story ? `${frozen.setup.teamA} v ${frozen.setup.teamB} as a cartoon, about ${minutes(story.totalMs)}, with sound. Made on this phone, never uploaded.` : board ? "There is nothing to make yet: this scoreboard's match isn't finished." : "There is nothing to make yet: this scorecard has no balls."}
           </p>
         </div>
         <button type="button" onClick={close} aria-label="Close" className="-mr-2 -mt-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-primary-500 hover:bg-primary-50">
@@ -160,7 +173,7 @@ export function MiniSheet({ match, onClose }: { match: Match; onClose: () => voi
           )}
         </div>
       )}
-      {story && <p className="mt-2 text-center text-[12px] text-primary-500">{MINI_HONEST}</p>}
+      {story && <p className="mt-2 text-center text-[12px] text-primary-500">{board ? BOARD_HONEST : MINI_HONEST}</p>}
       {state.at === "made" && state.made.silent && (
         <p role="alert" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[14px] font-semibold text-amber-900">
           This video has no sound: this browser couldn&rsquo;t add it. Chrome on a computer can make it with sound (on an iPhone every browser works like Safari).

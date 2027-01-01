@@ -31,12 +31,20 @@ export type BoardMoment = {
   brk?: boolean;
   final?: string;
   kicker?: string;
+  /** "SET" for padel and tennis, "GAME" for the point by point sports. */
+  unit?: "SET" | "GAME";
+  /** A run of a game: the scores the board saved after each of its points, in order ("3-1"). */
+  seq?: Score[];
 };
-export type BoardStep = { kind: "title" | "goal" | "card" | "period" | "result" | "outro" | "rally" | "setWon"; ms: number; bug: boolean; data: BoardMoment; cues: Cue[]; group: number };
+export type BoardStep = { kind: "title" | "goal" | "card" | "period" | "result" | "outro" | "rally" | "setWon" | "run"; ms: number; bug: boolean; data: BoardMoment; cues: Cue[]; group: number };
 export type BoardStory = { steps: BoardStep[]; totalMs: number; moments: number };
 
+/** The scoreboard sports that have a Mini. Others (basketball, volleyball, other) get no button. */
+export const BOARD_MINI_SPORTS = ["football", "padel", "tennis", "badminton", "table-tennis", "pickleball"] as const;
+export const hasBoardMini = (sport: string): boolean => (BOARD_MINI_SPORTS as readonly string[]).includes(sport);
+
 /** Each scene's length, ms. */
-export const BOARD_MS = { title: 3200, goal: 4600, card: 2600, period: 2300, result: 4300, outro: 2600, rally: 1900, setWon: 3000 } as const;
+export const BOARD_MS = { title: 3200, goal: 4600, card: 2600, period: 2300, result: 4300, outro: 2600, rally: 1900, setWon: 3000, run: 2800 } as const;
 /** A game won with a break of serve gets a longer rally, for its word. */
 export const BREAK_MS = 2500;
 /** The goals shown at most; a match with more shows the last ones and says so nowhere it is not true. */
@@ -72,12 +80,19 @@ const CUES = {
     ...(brk ? ([{ at: 1350, k: "cheer", ms: 1100, gain: 0.7 }, { at: 1400, k: "dhol", ms: 900 }] as Cue[]) : ([{ at: 1350, k: "claps", ms: 500, gain: 0.5 }] as Cue[])),
   ],
   setWon: (): Cue[] => [{ at: 0, k: "sting", big: true }, { at: 150, k: "cheer", ms: 2600, gain: 0.85 }, { at: 300, k: "dhol", ms: 2200 }],
+  run: (): Cue[] => [0, 455, 910, 1365, 1820, 2275].flatMap((at): Cue[] => [{ at, k: "tock" }, { at: at + 220, k: "bounce", gain: 0.5 }]),
 };
 
-/** Padel's bottom line from its rules ("PADEL DOUBLES, BEST OF 3 SETS, STAR POINT"). */
-export function rallyKind(sportName: string, r: RallyRules & { deuce?: string; doubles?: boolean; bestOf?: number }): string {
+/**
+ * A racquet sport's bottom line from its rules: "PADEL DOUBLES, BEST OF 3 SETS, STAR POINT", "BADMINTON SINGLES, BEST
+ * OF 3 GAMES TO 21", "PICKLEBALL DOUBLES, ONE GAME TO 11, SIDE-OUT SCORING".
+ */
+export function rallyKind(sportName: string, r: RallyRules & { deuce?: string; doubles?: boolean; bestOf?: number; points?: number; scoring?: string }): string {
   const parts = [`${sportName.toUpperCase()}${r.doubles ? " DOUBLES" : r.doubles === false ? " SINGLES" : ""}`];
-  if (r.bestOf) parts.push(r.bestOf === 1 ? "ONE SET" : `BEST OF ${r.bestOf} SETS`);
+  const to = typeof r.points === "number" ? ` TO ${r.points}` : "";
+  if (r.bestOf) parts.push(typeof r.points === "number" ? (r.bestOf === 1 ? `ONE GAME${to}` : `BEST OF ${r.bestOf} GAMES${to}`) : r.bestOf === 1 ? "ONE SET" : `BEST OF ${r.bestOf} SETS`);
+  if (r.scoring === "sideout") parts.push("SIDE-OUT SCORING");
+  else if (r.scoring === "rally") parts.push("RALLY SCORING");
   if (r.deuce === "star") parts.push("STAR POINT");
   else if (r.deuce === "golden") parts.push("GOLDEN POINT");
   else if (r.deuce === "advantage") parts.push("ADVANTAGE");
@@ -86,7 +101,8 @@ export function rallyKind(sportName: string, r: RallyRules & { deuce?: string; d
 
 /** The Mini for a finished football board; null for any other sport, or a match that is not over. */
 export function boardStory(board: Board, o: { sample?: boolean } = {}): BoardStory | null {
-  if (board.sport === "padel") return racquetStory(board, o);
+  if (board.sport === "padel" || board.sport === "tennis") return racquetStory(board, o);
+  if (board.sport === "badminton" || board.sport === "table-tennis" || board.sport === "pickleball") return pointStory(board, o);
   if (board.sport !== "football") return null;
   const view = deriveBoard(board);
   if (view.status !== "done" || !view.result) return null;
@@ -173,18 +189,76 @@ function racquetStory(board: Board, o: { sample?: boolean }): BoardStory | null 
     games = scoreOf(l.score, games);
     const setNo = l.period + 1;
     if (last) {
-      push("rally", BOARD_MS.rally, { side: l.side, line: l.text, before, after: games, set: setNo, sets: { ...sets }, brk: false, aim: -aim }, CUES.rally(true));
+      push("rally", BOARD_MS.rally, { side: l.side, line: l.text, before, after: games, set: setNo, sets: { ...sets }, brk: false, aim: -aim, unit: "SET" }, CUES.rally(true));
     } else if (/^set \d+ to /i.test(l.text)) {
       sets[l.side]++;
-      push("setWon", BOARD_MS.setWon, { side: l.side, line: l.text, before, after: games, set: setNo, sets: { ...sets } }, CUES.setWon());
+      push("setWon", BOARD_MS.setWon, { side: l.side, line: l.text, before, after: games, set: setNo, sets: { ...sets }, unit: "SET" }, CUES.setWon());
     } else {
       const brk = /break of serve/i.test(l.text);
       aim = -aim;
-      push("rally", brk ? BREAK_MS : BOARD_MS.rally, { side: l.side, line: l.text, before, after: games, set: setNo, sets: { ...sets }, brk, aim }, CUES.rally(brk));
+      push("rally", brk ? BREAK_MS : BOARD_MS.rally, { side: l.side, line: l.text, before, after: games, set: setNo, sets: { ...sets }, brk, aim, unit: "SET" }, CUES.rally(brk));
     }
   }
   const final = view.sets.filter((x) => x.a + x.b > 0).map((x) => `${x.a}-${x.b}`).join("  ");
   push("result", BOARD_MS.result, { after: { a: view.teams.a.score, b: view.teams.b.score }, winner: view.result.winner, resultText: view.result.text, final, kicker: "GAME, SET AND MATCH" }, CUES.result(), false);
+  push("outro", BOARD_MS.outro, {}, CUES.outro(), false);
+  return { steps, totalMs: steps.reduce((n, x) => n + x.ms, 0), moments: steps.length };
+}
+
+/**
+ * Badminton, table tennis and pickleball keep every point ("Point to Asha", "Game 1 to Asha, 21-15", "Game 2 and the
+ * match to Asha, 21-15"; pickleball's side outs are lines of their own, not points). A rally for each of 60 points
+ * would be no Mini, so each game is: a run through its scores as the board saved them, point by point, then its last
+ * two points as rallies, then the point that won it (the game's celebration, or the match's last rally and the
+ * result). Every score shown is one the board had.
+ */
+function pointStory(board: Board, o: { sample?: boolean }): BoardStory | null {
+  const view = deriveBoard(board);
+  if (view.status !== "done" || !view.result) return null;
+  const match = {
+    home: view.teams.a.name,
+    away: view.teams.b.name,
+    sportLine: view.setup.title || view.sportName,
+    kindLine: rallyKind(view.sportName, view.setup.rules as RallyRules),
+    sample: !!o.sample,
+    sport: board.sport,
+  };
+  const base = { match, sportName: view.sportName };
+  const steps: BoardStep[] = [];
+  let group = 0;
+  const push = (kind: BoardStep["kind"], ms: number, data: Omit<BoardMoment, "match" | "sportName">, cues: Cue[], bug = true) =>
+    steps.push({ kind, ms, bug, data: { ...base, unit: "GAME", ...data }, cues, group: group++ });
+  push("title", BOARD_MS.title, { title: view.setup.title || undefined, after: { a: 0, b: 0 } }, CUES.title(), false);
+  // The board's points, game by game: its score lines and the end line (the match's last point).
+  const games = new Map<number, typeof view.timeline>();
+  for (const l of view.timeline) {
+    const point = (l.tone === "score" || (l.tone === "end" && /match to /i.test(l.text))) && !!l.side;
+    if (point) games.set(l.period, [...(games.get(l.period) ?? []), l]);
+  }
+  const sets: Score = { a: 0, b: 0 };
+  let aim = 1;
+  for (const [period, lines] of [...games.entries()].sort((a, b) => a[0] - b[0])) {
+    const set = period + 1;
+    const scores = lines.map((l) => scoreOf(l.score, { a: 0, b: 0 }));
+    const last = lines.length - 1;
+    const runTo = Math.max(0, last - 2);
+    if (runTo > 0) push("run", BOARD_MS.run, { before: { a: 0, b: 0 }, after: scores[runTo - 1], seq: scores.slice(0, runTo), set, sets: { ...sets } }, CUES.run());
+    for (let i = runTo; i < last; i++) {
+      aim = -aim;
+      push("rally", BOARD_MS.rally, { side: lines[i].side!, line: lines[i].text, before: i ? scores[i - 1] : { a: 0, b: 0 }, after: scores[i], set, sets: { ...sets }, brk: false, aim }, CUES.rally(false));
+    }
+    const won = lines[last];
+    const before = last ? scores[last - 1] : { a: 0, b: 0 };
+    sets[won.side!]++;
+    if (won.tone === "end") {
+      aim = -aim;
+      push("rally", BOARD_MS.rally, { side: won.side!, line: won.text, before, after: scores[last], set, sets: { ...sets }, brk: false, aim }, CUES.rally(true));
+    } else {
+      push("setWon", BOARD_MS.setWon, { side: won.side!, line: won.text, before, after: scores[last], set, sets: { ...sets } }, CUES.setWon());
+    }
+  }
+  const final = view.sets.filter((x) => x.a + x.b > 0).map((x) => `${x.a}-${x.b}`).join("  ");
+  push("result", BOARD_MS.result, { after: { a: view.teams.a.score, b: view.teams.b.score }, winner: view.result.winner, resultText: view.result.text, final, kicker: "GAME AND MATCH" }, CUES.result(), false);
   push("outro", BOARD_MS.outro, {}, CUES.outro(), false);
   return { steps, totalMs: steps.reduce((n, x) => n + x.ms, 0), moments: steps.length };
 }

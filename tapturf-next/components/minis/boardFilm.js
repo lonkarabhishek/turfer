@@ -104,6 +104,50 @@ function studio(ctx, makeCanvas, first) {
    glow(360, 760, 520, '#7fa8ff22')
  }
 
+ // The other racquet sports' courts: tennis (a hard court), pickleball (the kitchen by a low net), badminton (an
+ // indoor hall, a high net) and table tennis (a table in a hall). Padel keeps courtScenery, with its glass.
+ function otherCourt(sport) {
+   const rand = seeded(6203), top = 580, indoor = sport === 'badminton' || sport === 'table-tennis';
+   if (indoor) {
+     box(0, 0, W, H, v(0, 700, '#141a3a', '#242d5c', '#34407a'));
+     for (let i = 0; i < 6; i++) { const x = 40 + i * 120; rr(x, 180, 90, 46, 6, ['#ff9738', '#2e9cfb', '#d3ff48', '#ff5a7a', '#76edff', '#ffe282'][i] + '55') }
+     for (const x of [120, 360, 600]) { glow(x, 90, 240, '#fff6c844'); rr(x - 60, 80, 120, 14, 6, '#fffdf0cc') }
+     box(0, 500, W, 80, '#1b2146');
+   } else {
+     box(0, 0, W, H, v(0, 640, '#091339', '#18346a', '#3d4a86', '#6a5a91'));
+     for (let i = 0; i < 70; i++) dot(rand() * W, rand() * 360, rand() * 1.5 + .5, '#deffff9a');
+     for (const x of [70, 650]) { line(x, 560, x, 150, '#0b1433', 9); rr(x - 46, 120, 92, 40, 8, '#0b1433'); for (let i = 0; i < 4; i++) dot(x - 33 + i * 22, 140, 8, '#fffdf0'); glow(x, 140, 300, '#fff6c855') }
+     box(0, 470, W, 110, '#1d2a5c'); for (let i = 0; i < 24; i++) box(i * 32, 470, 20, 110, '#ffffff0a')
+   }
+   const sv = (y) => { const k = (y - top) / (H - top); return [mix(150, -40, k), mix(570, 760, k)] };
+   if (sport === 'table-tennis') {
+     box(0, top, W, H - top, v(top, H, '#8a4b2e', '#a45f3a', '#7a3f26'));
+     // The table, seen from one end, and its net.
+     const ty0 = 700, ty1 = 1080, tx = (y) => { const k = (y - ty0) / (ty1 - ty0); return [mix(230, 90, k), mix(490, 630, k)] };
+     const [a0, b0] = tx(ty0), [a1, b1] = tx(ty1);
+     for (const x of [a1 + 30, b1 - 30]) box(x - 7, ty1, 14, 110, '#0b1433');
+     poly([a0, ty0, b0, ty0, b1, ty1, a1, ty1], v(ty0, ty1, '#1d5bbf', '#2467d4'), '#ffffff', 5);
+     line(360, ty0, 360, ty1, '#ffffffcc', 3);
+     box(a1, ty1, b1 - a1, 16, '#123e86');
+     const [na, nb] = tx(880); box(na - 6, 846, nb - na + 12, 34, '#0816377a'); for (let x = na; x < nb; x += 10) line(x, 846, x, 880, '#ffffff40', 1.2); rr(na - 6, 842, nb - na + 12, 6, 2, paper);
+     return
+   }
+   const surface = { tennis: ['#2f6fd0', '#3c8f5a'], pickleball: ['#2a64c8', '#2f9a6b'], badminton: ['#2f8a5a', '#8a4b2e'] }[sport] || ['#2f6fd0', '#3c8f5a'];
+   box(0, top, W, H - top, surface[1]);
+   poly([-40, H, 760, H, 570, top, 150, top], v(top, H, surface[0], surface[0]));
+   poly([150, top, 570, top, 760, H + 10, -40, H + 10], null, '#ffffffd9', 5);
+   line(360, top, 360, H, '#ffffffa0', 3);
+   const lines = sport === 'pickleball' ? [780, 900] : sport === 'badminton' ? [640, 760, 920, 1180] : [660, 1110];
+   for (const y of lines) { const [a, b] = sv(y); line(a, y, b, y, '#ffffffb0', 4) }
+   if (sport === 'pickleball') { const [a, b] = sv(780), [c2, d] = sv(900); poly([a, 780, b, 780, d, 900, c2, 900], '#ffffff14') }
+   // The net: high for badminton, low for the others.
+   const high = sport === 'badminton', ny = 840, nh = high ? 150 : 64;
+   const [na, nb] = sv(ny); rr(na - 8, ny - nh - 10, 12, nh + 14, 4, '#0b1433'); rr(nb - 4, ny - nh - 10, 12, nh + 14, 4, '#0b1433');
+   box(na, ny - nh, nb - na, nh, '#08183755'); for (let x = na; x < nb; x += 16) line(x, ny - nh, x, ny, '#ffffff33', 1.5); for (let y = ny - nh; y <= ny; y += 12) line(na, y, nb, y, '#ffffff33', 1.5);
+   rr(na, ny - nh - 6, nb - na, 10, 4, paper);
+   glow(360, 760, 520, '#7fa8ff22')
+ }
+
  // ── The players: a football in a team headband ──
  function boot(x, y, p, side, a = 0) {
    frame(x, y, 1, a); sz(side, 1);
@@ -192,21 +236,59 @@ function studio(ctx, makeCanvas, first) {
    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (i * i + j * j < 7) dot(i * 12, -62 + j * 14, 3.4, '#0816376e');
    end()
  }
+ // Each sport's ball as the body: padel's and tennis's felt, pickleball's holes, the ping-pong ball's shine, and
+ // the shuttlecock's cork with its feathers behind as a crown (its band is the team headband, as a real shuttle's is).
+ const BODY = {
+   padel: ['#fbffb0', '#ecf96a', '#d3ea3a', '#a8c41f', '#7e9614'],
+   tennis: ['#fbffa0', '#eeff4d', '#d8f02a', '#aacb14', '#7f9c0c'],
+   pickleball: ['#fff7a8', '#ffe85a', '#f5cf2a', '#d7a916', '#a98010'],
+   'table-tennis': ['#ffffff', '#fbfbf7', '#eceee6', '#c9cec6', '#9aa19a'],
+   badminton: ['#ffffff', '#fffaf0', '#f1e6cf', '#d9c6a0', '#a8916a'],
+ };
+ function surface(sport, spin) {
+   if (sport === 'padel' || sport === 'tennis') return felt(spin);
+   save(); c.beginPath(); c.arc(0, 0, 101, 0, tau); c.clip(); rt(spin);
+   if (sport === 'pickleball') { for (let i = 0; i < 26; i++) { const q = i * 2.4, r = 30 + (i % 3) * 24; dot(r * cos(q), r * sin(q) - 10, 9, '#9a6f0c66', '#7a580a55', 2) } }
+   else if (sport === 'table-tennis') { oval(-44, -52, 30, 18, '#ffffffcc'); star(58, 58, 14, '#ff9738', .2) }
+   else { for (let i = -3; i <= 3; i++) line(i * 26, -101, i * 30, -70, '#d9c6a0', 3) }
+   end()
+ }
+ function feathers() {
+   for (let i = -4; i <= 4; i++) { save(); rt(i * .16); path('M-12 -82 L-20 -196 Q0 -208 20 -196 L12 -82Z', v(-206, -82, '#ffffff', '#f4f6fb', '#d9dfe9'), ink, 3); line(0, -90, 0, -194, '#c8d0dc', 2); end() }
+ }
+ function racketFor(sport, p) {
+   if (sport === 'padel') return racket(0, -10, .95, 0, p);
+   if (sport === 'tennis') { rr(-7, -10, 14, 78, 6, '#19274b', ink, 3); oval(0, -74, 40, 58, null, p.c3, 7); oval(0, -74, 40, 58, null, ink, 2); save(); c.beginPath(); c.ellipse(0, -74, 36, 54, 0, 0, tau); c.clip(); for (let i = -4; i <= 4; i++) { line(i * 9, -130, i * 9, -18, '#ffffffb0', 1.6); line(-40, -74 + i * 12, 40, -74 + i * 12, '#ffffffb0', 1.6) } end(); return }
+   if (sport === 'badminton') { rr(-6, -10, 12, 46, 5, '#19274b', ink, 3); line(0, -10, 0, -70, '#c8d0dc', 4); oval(0, -104, 26, 34, null, p.c3, 5); save(); c.beginPath(); c.ellipse(0, -104, 23, 31, 0, 0, tau); c.clip(); for (let i = -3; i <= 3; i++) { line(i * 7, -140, i * 7, -70, '#ffffffb0', 1.3); line(-26, -104 + i * 9, 26, -104 + i * 9, '#ffffffb0', 1.3) } end(); return }
+   if (sport === 'pickleball') { rr(-8, -10, 16, 52, 6, '#19274b', ink, 3); rr(-38, -112, 76, 96, 30, v(-112, -16, p.c2, p.c3, p.c4), ink, 4); rr(-30, -104, 60, 80, 24, null, '#ffffff55', 2.5); return }
+   // Table tennis: a round bat, red rubber on wood.
+   rr(-8, -10, 16, 46, 6, '#c98a4a', ink, 3); dot(0, -50, 38, v(-88, -12, '#ff6b5e', '#d8342a'), ink, 4); dot(0, -50, 30, null, '#ffffff44', 2)
+ }
+ function smallBall(sport, x, y, r) {
+   if (sport === 'padel' || sport === 'tennis') return feltBall(x, y, r);
+   frame(x, y, r / 20);
+   if (sport === 'badminton') { poly([-12, -4, 12, -4, 22, -34, -22, -34], '#ffffffee', ink, 1.6); dot(0, 2, 9, '#fffaf0', ink, 1.6); end(); return }
+   dot(0, 0, 20, sport === 'pickleball' ? rad(-7, -9, 30, '#fff7a8', '#ffe85a', '#d7a916') : rad(-7, -9, 30, '#ffffff', '#f2f2ee', '#c9cec6'), ink, 1.8);
+   if (sport === 'pickleball') for (const [a, b] of [[-7, -5], [6, -7], [0, 6], [-9, 7], [9, 5]]) dot(a, b, 3, '#9a6f0c88');
+   end()
+ }
  function paddler(x, y, k, p, o = {}) {
    const { lean = 0, hop = 0, walk = 0, cheer = 0, swing = 0, spin = 0 } = o;
    shadow(x, y + 1, 151 * k, clamp(.98 - hop / 240, .2, 1));
    frame(x, y - hop * k, k); rt(lean * .35);
    for (const side of [-1, 1]) boot(side * 46 + walk * side * 18, -16 - Math.max(-walk * side * 20, 0), p, side, .06 * side + walk * .3);
    tr(0, -114); rt(lean * .65);
-   dot(0, 0, 103, rad(-33, -54, 168, '#fbffb0', '#ecf96a', '#d3ea3a', '#a8c41f', '#7e9614'), ink, 4);
-   felt(spin);
+   const sp = match.sport in BODY ? match.sport : 'padel';
+   if (sp === 'badminton') feathers();
+   dot(0, 0, 103, rad(-33, -54, 168, ...BODY[sp]), ink, 4);
+   surface(sp, spin);
    dot(0, 0, 103, null, ink, 4);
    path('M-75 55 Q-9 118 65 60 Q-3 137 -75 55Z', '#4a5a0f22');
    face(p, o);
    band(p);
    // The racket hand swings across; the other hand is free.
    const sw = swing * 1.9 - .5;
-   frame(118 - cheer * 10, 30 - cheer * 120, 1, sw); racket(0, -10, .95, 0, p); mitten(0, 0, .84, .4, 1); end();
+   frame(118 - cheer * 10, 30 - cheer * 120, 1, sw); racketFor(sp, p); mitten(0, 0, .84, .4, 1); end();
    mitten(-(109 + 4 * cheer), 44 - cheer * 116, .84, -(.46 + cheer * .49), -1);
    end()
  }
@@ -216,7 +298,7 @@ function studio(ctx, makeCanvas, first) {
    path('M8 -18 C-3 -8 -3 8 8 18', null, '#fffdf2', 2.5); path('M-8 -18 C3 -8 3 8 -8 18', null, '#fffdf2', 2.5);
    end()
  }
- function player(x, y, k, p, o) { match.sport === 'padel' ? paddler(x, y, k, p, o) : baller(x, y, k, p, o) }
+ function player(x, y, k, p, o) { match.sport === 'football' || !match.sport ? baller(x, y, k, p, o) : paddler(x, y, k, p, o) }
  function kickBall(x, y, r, spin = 0) {
    frame(x, y, r / 20, spin);
    dot(0, 0, 20, rad(-7, -9, 30, '#ffffff', '#e3e9f1', '#9aa7b8'), ink, 1.8);
@@ -234,9 +316,9 @@ function studio(ctx, makeCanvas, first) {
 
  // ── The furniture of a Mini, as film.js has it ──
  const grounds = [];
- for (const draw of [scenery, courtScenery]) { const layer = makeCanvas(W, H); c = layer.getContext('2d'); setup(); draw(); grounds.push(layer) }
+ { const layer = makeCanvas(W, H); c = layer.getContext('2d'); setup(); const sp = first.sport || 'football'; sp === 'football' ? scenery() : sp === 'padel' ? courtScenery() : otherCourt(sp); grounds.push(layer) }
  c = ctx; setup();
- const bg = () => c.drawImage(grounds[match.sport === 'padel' ? 1 : 0], 0, 0, W, H);
+ const bg = () => c.drawImage(grounds[0], 0, 0, W, H);
  function camera(x, y, zoom = 1, a = 0) { save(); tr(360, 640); rt(a); sz(zoom); tr(-x, -y) }
  function hdr() {
    box(0, 0, 720, 122, v(0, 122, '#0207218a', '#03062700'));
@@ -266,7 +348,8 @@ function studio(ctx, makeCanvas, first) {
    rr(219, -39, 92, 87, 17, v(-40, 52, '#ff8a3d', '#d0331b')); text('B', 265, 22, 48, paper, 'Sport');
    text(match.home, -207, 10, 22, paper, 'Sans', 'left', 128); text(match.away, 207, 10, 22, paper, 'Sans', 'right', 128);
    text(`${m.after.a} - ${m.after.b}`, 0, 18, 50, paper, 'Narrow', 'center', 120);
-   text(`SET ${m.set}  ·  SETS ${m.sets.a}-${m.sets.b}`, 0, 46, 18, lime, 'Sans', 'center', 200);
+   const unit = m.unit || 'SET';
+   text(`${unit} ${m.set}  ·  ${unit}S ${m.sets.a}-${m.sets.b}`, 0, 46, 18, lime, 'Sans', 'center', 220);
    end();
    foot('ANIMATED FROM THE SCOREBOARD')
  }
@@ -390,11 +473,23 @@ function studio(ctx, makeCanvas, first) {
    const swingAt = (side) => Math.max(...hits.map((h, i) => ((i % 2 === 0) === (side === (w === 'a' ? 'b' : 'a')) ? 0 : pop(h - .1, .25) * (1 - s(h + .15, h + .35)))));
    const lostFace = t > endAt - .1 ? 'shock' : 'focus';
    paddler(farXY[0], farXY[1], .5, far, { swing: swingAt('b'), face: w === 'b' && t > endAt ? 'joy' : w === 'a' ? lostFace : 'focus', look: .2 });
-   feltBall(bx, by, r);
+   smallBall(match.sport, bx, by, r);
    paddler(nearXY[0], nearXY[1], .92, near, { swing: swingAt('a'), face: w === 'a' && t > endAt ? 'joy' : w === 'b' ? lostFace : 'focus', look: -.2, up: .4 });
    if (m.brk) bigWord('BREAK!', lime, endAt, 330, 170);
    else if (t > endAt) ribbon(m.line.toUpperCase(), 330, lime, 30);
    setBug(t < endAt ? { ...m, after: m.before } : m)
+ }
+ // The run of a game: quick exchanges while the strip climbs through the scores the board saved, point by point.
+ function run(m) {
+   bg();
+   const seq = m.seq || [], i = Math.min(seq.length - 1, Math.floor(u(.2, (m.len || 2.6) - .3) * seq.length)), now = seq[Math.max(0, i)] || m.after;
+   const q = (t * 2.2) % 1, toFar = Math.floor(t * 2.2) % 2 === 0;
+   const nearXY = [360 + 70 * sin(t * 5), 1000], farXY = [360 - 60 * sin(t * 4), 640], a = toFar ? nearXY : farXY, b = toFar ? farXY : nearXY;
+   paddler(farXY[0], farXY[1], .5, red, { swing: toFar ? 0 : pop(.0, .2), look: .2 });
+   smallBall(match.sport, mix(a[0], b[0], q), mix(a[1], b[1], q) - 150 * sin(pi * q), mix(toFar ? 22 : 13, toFar ? 13 : 22, q));
+   paddler(nearXY[0], nearXY[1], .92, blue, { swing: toFar ? pop(.0, .2) : 0, look: -.2, up: .4 });
+   frame(360, 300, pop(.05, .4), -.04); text(`${m.unit || 'GAME'} ${m.set}`, 0, 0, 110, paper, 'Sport', 'center', 600, ink, 8); end();
+   setBug({ ...m, after: now })
  }
  // A set won: the winners' celebration, the set's games.
  function setWon(m) {
@@ -402,7 +497,7 @@ function studio(ctx, makeCanvas, first) {
    for (let j = 0; j < 30; j++) { save(); tr(360, 760); rt(j * tau / 30 + t * .2); poly([-6, 1200, 0, 240, 6, 1200], j % 2 ? '#bdffeb40' : '#ffffff30'); end() }
    paddler(360, 1000, 1.2, P(m.side), { face: 'joy', cheer: 1, hop: 36 * Math.abs(sin(t * 7)) });
    confetti(.2);
-   frame(360, 300, pop(.1, .5), -.05); text(`SET ${m.set}`, 0, 0, 150, lime, 'Sport', 'center', 600, ink, 10); end();
+   frame(360, 300, pop(.1, .5), -.05); text(`${m.unit || 'SET'} ${m.set}`, 0, 0, 150, lime, 'Sport', 'center', 600, ink, 10); end();
    ribbon(m.line.toUpperCase(), 470, paper, 30);
    setBug(m)
  }
@@ -413,11 +508,11 @@ function studio(ctx, makeCanvas, first) {
    text('Animated from the live scoreboard', 360, 850, 26, '#aec5df', 'Sans', 'center', 620);
    if (match.sample) text('A sample match, made up to show how it looks', 360, 900, 22, '#ffd24a', 'Sans', 'center', 620)
  }
- const scenes = { title, goal, card, period, result, outro, rally, setWon };
+ const scenes = { title, goal, card, period, result, outro, rally, setWon, run };
  function step(kind, time, m, o = {}) {
    match = { ...match, ...m.match };
    save(); setup(); t = time;
-   scenes[kind](m);
+   scenes[kind](kind === 'run' ? { ...m, len: o.len } : m);
    if (kind !== 'outro') hdr();
    if (o.wipeIn) transition(0);
    if (o.wipeOut) transition(o.len || 0);
