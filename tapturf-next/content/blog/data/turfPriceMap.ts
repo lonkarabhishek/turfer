@@ -1,9 +1,9 @@
 import type { PriceMap } from "../../../lib/blog/priceMap";
 
 // Written by scripts/blog-price-map.mjs from the reads in scripts/blog-price-map.sql
-// (TapTurf database, 30 Nov 2026, read only). Do not edit by hand: run the script again.
+// (TapTurf database, 1 Jan 2027, read only). Do not edit by hand: run the script again.
 export const PRICE_MAP: PriceMap = {
-  asOf: "2026-11-30",
+  asOf: "2027-01-01",
   minPriced: 10,
   cities: [
     {
@@ -31,13 +31,13 @@ export const PRICE_MAP: PriceMap = {
       listed: 30,
       median: 800,
       low: 500,
-      high: 2000
+      high: 1500
     },
     {
       id: "hyderabad",
       name: "Hyderabad",
       priced: 331,
-      listed: 432,
+      listed: 544,
       median: 900,
       low: 299,
       high: 4400
@@ -54,7 +54,7 @@ export const PRICE_MAP: PriceMap = {
     {
       id: "chennai",
       name: "Chennai",
-      priced: 50,
+      priced: 51,
       listed: 139,
       median: 1000,
       low: 400,
@@ -73,7 +73,7 @@ export const PRICE_MAP: PriceMap = {
       id: "pune",
       name: "Pune",
       priced: 173,
-      listed: 352,
+      listed: 372,
       median: 1000,
       low: 200,
       high: 3000
